@@ -43,6 +43,10 @@
 
 `wifi password {{Network Name}}`
 
+- Show a QR code others can scan to join your current network:
+
+`wifi share`
+
 - Rescan for available networks:
 
 `wifi rescan`

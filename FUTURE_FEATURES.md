@@ -1,0 +1,1 @@
+- `update` should include yay and other package managers like rustup, golang, etc.

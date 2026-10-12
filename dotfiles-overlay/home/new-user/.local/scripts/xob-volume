@@ -17,8 +17,8 @@ case "$1" in
     up)
         # Round down to nearest 5, then add 5
         target=$(( (current / 5) * 5 + 5 ))
-        # Cap at 150%
-        [ "$target" -gt 150 ] && target=150
+        # Cap at 250%
+        [ "$target" -gt 250 ] && target=250
         pactl set-sink-volume @DEFAULT_SINK@ "${target}%"
         ;;
     down)
@@ -31,7 +31,7 @@ case "$1" in
     up1)
         # Increase by exactly 1%
         target=$(( current + 1 ))
-        [ "$target" -gt 150 ] && target=150
+        [ "$target" -gt 250 ] && target=250
         pactl set-sink-volume @DEFAULT_SINK@ "${target}%"
         ;;
     down1)

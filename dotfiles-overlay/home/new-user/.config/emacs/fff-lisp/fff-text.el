@@ -201,6 +201,11 @@
   (interactive)
   (insert (format-time-string "%I:%M:%S %p")))
 
+(defun fff-insert-date-and-time ()
+  "Insert the current date and time in 'YYYY-MM-DD (Day, Mon DD) HH:MM:SS AM/PM' format."
+  (interactive)
+  (insert (format-time-string "%Y-%m-%d (%a, %b %d) %I:%M:%S %p")))
+
 (defun fff-remove-dos-eol ()
   "Do not show ^M in files containing mixed UNIX and DOS line endings."
   (interactive)

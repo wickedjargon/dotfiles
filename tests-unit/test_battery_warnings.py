@@ -82,7 +82,7 @@ class TestBatteryMonitor(unittest.TestCase):
     def test_play_sound(self, mock_popen):
         mon = self.script.BatteryMonitor()
         mon.play_sound()
-        mock_popen.assert_called_with(["paplay", "/usr/share/sounds/freedesktop/stereo/suspend-error.oga"])
+        mock_popen.assert_called_with(["paplay", "/usr/share/sounds/freedesktop/stereo/bell.oga"])
 
 if __name__ == '__main__':
     unittest.main()

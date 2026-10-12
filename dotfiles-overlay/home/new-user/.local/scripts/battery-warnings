@@ -8,7 +8,7 @@ import shutil
 """Battery monitor script"""
 
 BATTERY_PATH = "/sys/class/power_supply/BAT0"
-SOUND_FILE = "/usr/share/sounds/freedesktop/stereo/suspend-error.oga"
+SOUND_FILE = "/usr/share/sounds/freedesktop/stereo/bell.oga"
 
 class BatteryMonitor:
     def __init__(self):

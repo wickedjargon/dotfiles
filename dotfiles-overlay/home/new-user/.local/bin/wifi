@@ -81,6 +81,13 @@ def signal_color(strength):
         return RED
 
 
+def qr_escape(value):
+    """Escape a value for the WIFI: QR payload (\\ ; , : " are special)."""
+    for ch in "\\;,:\"":
+        value = value.replace(ch, "\\" + ch)
+    return value
+
+
 # ── nmcli Parsing ──────────────────────────────────────────────────
 def get_active_connection():
     """Get the active WiFi connection info.
@@ -223,6 +230,47 @@ def get_saved_connections():
                 "uuid": parts[1],
             })
     return connections
+
+
+def get_security_profile(name):
+    """Read the auth details stored in a connection profile.
+
+    Returns a dict with keys key_mgmt, psk, wep_key, hidden — or None if
+    the profile can't be read.
+    """
+    result = nmcli("-s", "-t", "-f",
+                   "802-11-wireless-security.key-mgmt,"
+                   "802-11-wireless-security.psk,"
+                   "802-11-wireless-security.wep-key0,"
+                   "802-11-wireless.hidden",
+                   "connection", "show", name)
+    if result.returncode != 0:
+        return None
+    keys = {
+        "802-11-wireless-security.key-mgmt": "key_mgmt",
+        "802-11-wireless-security.psk": "psk",
+        "802-11-wireless-security.wep-key0": "wep_key",
+        "802-11-wireless.hidden": "hidden",
+    }
+    profile = {"key_mgmt": "", "psk": "", "wep_key": "", "hidden": ""}
+    for line in result.stdout.strip().splitlines():
+        field, _, value = line.partition(":")
+        if field in keys:
+            profile[keys[field]] = value.strip()
+    profile["hidden"] = profile["hidden"] == "yes"
+    return profile
+
+
+def get_saved_password(name):
+    """Return the stored PSK for a connection profile.
+
+    Returns the passphrase, "" if the profile exists but stores none (open
+    network), or None if the profile can't be read.
+    """
+    profile = get_security_profile(name)
+    if profile is None:
+        return None
+    return profile["psk"]
 
 
 # ── Commands ────────────────────────────────────────────────────────
@@ -480,22 +528,70 @@ def cmd_password(args):
         ssid = conn["ssid"]
         name = conn.get("name", ssid)
 
-    # Get password from saved connection
-    result = nmcli("-s", "-t", "-f", "802-11-wireless-security.psk",
-                   "connection", "show", name)
-    if result.returncode != 0:
+    password = get_saved_password(name)
+    if password is None:
         die(f"No saved connection for '{ssid}'")
-
-    password = None
-    for line in result.stdout.strip().splitlines():
-        if line.startswith("802-11-wireless-security.psk:"):
-            password = line.split(":", 1)[1].strip()
-            break
 
     if password:
         print(f"{BOLD}{ssid}{RESET}: {password}")
     else:
         warn(f"No password stored for '{ssid}' (may be an open network)")
+
+
+def cmd_share():
+    """Show a QR code others can scan to join the current network."""
+    from shutil import which
+    if not which("qrencode"):
+        die("qrencode not installed (needed to render the QR code)")
+
+    conn = get_active_connection()
+    if not conn:
+        die("Not connected to any WiFi network")
+
+    ssid = conn["ssid"]
+    name = conn.get("name", ssid)
+    security = (conn.get("security") or "").strip()
+    sec = security.upper()
+
+    profile = get_security_profile(name) or \
+        {"key_mgmt": "", "psk": "", "wep_key": "", "hidden": False}
+
+    # Enterprise auth uses per-user credentials — a QR can't convey them.
+    if (profile["key_mgmt"] in ("wpa-eap", "wpa-eap-suite-b-192", "ieee8021x")
+            or "802.1X" in sec):
+        die(f"{ssid} uses enterprise (802.1X) auth — can't be shared via QR")
+
+    # A stored key or any advertised security means it's not an open network.
+    if "WEP" in sec or profile["wep_key"]:
+        enc, password = "WEP", profile["wep_key"]
+    elif profile["psk"] or (security and security != "--"):
+        enc, password = "WPA", profile["psk"]
+    else:
+        enc, password = "nopass", ""
+
+    if enc != "nopass" and not password:
+        warn(f"No stored password for {BOLD}{ssid}{RESET}; "
+             "the QR omits it and may not let others join.")
+
+    # WIFI: payload format understood by iOS/Android camera apps.
+    payload = f"WIFI:T:{enc};S:{qr_escape(ssid)};"
+    if password:
+        payload += f"P:{qr_escape(password)};"
+    if profile["hidden"]:
+        payload += "H:true;"
+    payload += ";"
+
+    result = subprocess.run(
+        ["qrencode", "-t", "ansiutf8", payload],
+        capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        die(f"qrencode failed: {result.stderr.strip()}")
+
+    print(f"{BOLD}{ssid}{RESET}")
+    print(result.stdout, end="")
+    if enc != "nopass" and password:
+        print(f"{DIM}Password  {password}{RESET}")
 
 
 def cmd_rescan():
@@ -541,6 +637,7 @@ commands:
   saved                         list saved connection profiles
   forget SSID                   delete a saved connection
   password [SSID]               show password of a connection
+  share                         QR code to join the current network
   rescan                        rescan for available networks
   toggle                        toggle wifi radio on/off
 
@@ -557,6 +654,7 @@ examples:
   wifi saved                    list known networks
   wifi forget "Old Network"     remove a saved connection
   wifi password                 show current network's password
+  wifi share                    QR code for a phone to join your network
   wifi toggle                   turn wifi on/off"""
 
 
@@ -585,6 +683,7 @@ def main():
         "saved": lambda: cmd_saved(),
         "forget": lambda: cmd_forget(args),
         "password": lambda: cmd_password(args),
+        "share": lambda: cmd_share(),
         "rescan": lambda: cmd_rescan(),
         "toggle": lambda: cmd_toggle(),
     }
