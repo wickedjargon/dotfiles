@@ -16,6 +16,8 @@
 (use-package ef-themes
   :defer nil
   :straight t
+  :init
+  (modus-themes-include-derivatives-mode 1)
   :config
   (add-to-list 'custom-theme-load-path (expand-file-name "fff-lisp/tty-dark-theme" user-emacs-directory))
   (cond
