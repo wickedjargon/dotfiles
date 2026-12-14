@@ -1,1 +1,27 @@
 - `update` should include yay and other package managers like rustup, golang, etc.
+- create fedora compatibility
+- create macos script for packages
+- super + n for emacs notes
+- schedule meeting with prot regarding help with notes setup
+- touchpad toggle presists over sessions similar to dark/light theme
+- review possible super + s improvements like dotfiles settings, etc
+- make zathura theme match emacs (black)
+- make alacritty match emacs (black)
+- set up gmail in emacs
+- set up a blog
+- improve study tool and come up with new language learning tools. use them to potentially start a language learning program for kids
+- make emacs more like lem in terms of minibuffer / echo area text. all text written into, or displayed in the minibuffer should be higher up on the screen. all searches (invoked by / in evil mode) should be displayed higher up. switching tabs should display a menu. tabs should be hidden unless you're switching between them. a top level buffer name should be displayed on the top left. search for fully functional solution, not a hacky fix.
+- set up org babel for code editing notes for rust
+- see if abbrev-mode can replace ya snippet
+- rewrite sched and other scripts using rust. consider rust script: https://rust-script.org/
+- hitting tab in eshell should produce a completion popup, at least in graphical emacs
+- make update check rustup as well for updates
+- emacs' `SPC x B` should be fully context aware and should have an easy way to set a project base dir
+- make my own topsy.el that behaves as i wish it to:
+    - when between functions, topsy shouldn't show anything
+    - don't show anything unless you are WITHIN that very function
+    - use claude to fix bugs and stuff you know
+- make TTY font/face size larger
+- update emacs monochrome theme so erc buffers look the same as others
+    - also, get dirs to be a different color in dired
+    - update region color to be more visible. maybe make it the same as my last theme.
