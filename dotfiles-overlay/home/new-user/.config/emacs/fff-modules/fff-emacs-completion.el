@@ -58,15 +58,19 @@
 
 (use-package corfu
   :straight t
-  :hook (prog-mode . corfu-mode)
+  :hook ((prog-mode . corfu-mode)
+         (corfu-mode . corfu-popupinfo-mode))
   :init
   (setq corfu-auto t
         corfu-auto-delay 0
         corfu-auto-prefix 3
         corfu-quit-no-match t
         corfu-preview-current nil
-        corfu-count 5)
+        corfu-count 5
+        corfu-popupinfo-delay nil)
   :config
+  (require 'corfu-popupinfo)
+
   (defun corfu-move-to-minibuffer ()
     (interactive)
     (pcase completion-in-region--data
@@ -74,8 +78,26 @@
        (let ((completion-extra-properties extras)
              completion-cycle-threshold completion-cycling)
          (consult-completion-in-region beg end table pred)))))
+
   (keymap-set corfu-map "C-c C-o" #'corfu-move-to-minibuffer)
-  (add-to-list 'corfu-continue-commands #'corfu-move-to-minibuffer))
+  (add-to-list 'corfu-continue-commands #'corfu-move-to-minibuffer)
+
+  ;; Bind C-h in Corfu's maps
+  (keymap-set corfu-map "C-h" #'corfu-popupinfo-toggle)
+  (keymap-set corfu-popupinfo-map "C-h" #'corfu-popupinfo-toggle)
+
+  ;; Ensure C-h is not intercepted by Evil insert state or override-global-map
+  ;; (used by bind-key* / Embark) while the Corfu popup is active.
+  (with-eval-after-load 'evil
+    (evil-make-intercept-map corfu-map 'insert))
+
+  (keymap-set override-global-map "C-h"
+              '(menu-item "" corfu-popupinfo-toggle
+                          :filter (lambda (cmd)
+                                    (when (and (bound-and-true-p corfu-mode)
+                                               corfu--candidates)
+                                      cmd)))))
+
 
 (use-package cape
   :straight t
