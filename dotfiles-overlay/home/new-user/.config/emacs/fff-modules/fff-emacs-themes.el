@@ -85,4 +85,6 @@ TTY frames (standalone non-daemon only) get tty-dark."
 
 (use-package standard-themes :straight t :defer t)
 
+(use-package doric-themes :straight t :defer t)
+
 (provide 'fff-emacs-themes)
