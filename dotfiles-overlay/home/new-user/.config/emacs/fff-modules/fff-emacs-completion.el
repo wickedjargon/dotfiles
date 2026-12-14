@@ -98,6 +98,12 @@
                                                corfu--candidates)
                                       cmd)))))
 
+(use-package corfu-prescient
+  :straight t
+  :after corfu
+  :config
+  (corfu-prescient-mode +1)
+  (prescient-persist-mode +1))
 
 (use-package cape
   :straight t
