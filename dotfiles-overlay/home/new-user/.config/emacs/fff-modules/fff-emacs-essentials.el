@@ -27,7 +27,9 @@
 
 (use-package elec-pair
   :ensure nil
-  :hook (after-init . electric-pair-mode))
+  :hook (after-init . electric-pair-mode)
+  :init
+  (setq electric-pair-delete-adjacent-pairs nil))
 
 (use-package paren
   :ensure nil
