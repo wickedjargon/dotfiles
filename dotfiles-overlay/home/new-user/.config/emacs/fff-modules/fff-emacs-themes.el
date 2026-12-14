@@ -41,8 +41,8 @@ TTY frames (standalone non-daemon only) get tty-dark."
       (with-selected-frame frame
         (if (display-graphic-p frame)
             (if (eq (fff--read-sys-theme) 'light)
-                (load-theme 'ef-tritanopia-light t)
-              (load-theme 'ef-tritanopia-dark t))
+                (modus-themes-load-theme 'ef-tritanopia-light)
+              (modus-themes-load-theme 'ef-tritanopia-dark))
           (unless (daemonp)
             (load-theme 'tty-dark t)))))
 
