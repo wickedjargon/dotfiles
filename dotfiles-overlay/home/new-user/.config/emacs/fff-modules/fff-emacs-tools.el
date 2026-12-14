@@ -40,6 +40,7 @@
       "#python"
       "#javascript"
       "#rust"
+      "##rust-offtopic"
       "#zig"
       "#c"
       "#haskell"
