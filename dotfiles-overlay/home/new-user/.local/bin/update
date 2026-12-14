@@ -120,7 +120,8 @@ UPDATE_COMMANDS = {
     "apt":      "sudo apt update && sudo apt full-upgrade",
     "flatpak":  "flatpak update",
     "firmware": "fwupdmgr refresh; fwupdmgr update",
-    "archbox":  "distrobox enter archbox -- sudo pacman -Syu",
+    # TODO: change the code to also check yay packages
+    "archbox":  "distrobox enter archbox -- yay -Syu",
 }
 
 
