@@ -15,6 +15,21 @@
   :config
   (evil-collection-init)
 
+  ;; Workaround for eshell RET in insert/normal state
+  (with-eval-after-load 'eshell
+    (add-hook 'eshell-first-time-mode-hook
+              (lambda ()
+                (evil-define-key '(normal insert) eshell-mode-map
+                  (kbd "RET") #'eshell-send-input
+                  (kbd "<return>") #'eshell-send-input))
+              t))
+
+  ;; Cover Sly REPL (*sly-mrepl for sbcl*, etc.)
+  (with-eval-after-load 'sly-mrepl
+    (evil-define-key '(normal insert) sly-mrepl-mode-map
+      (kbd "RET") #'sly-mrepl-return
+      (kbd "<return>") #'sly-mrepl-return))
+
   ;; Override PDF keybindings
   (with-eval-after-load 'pdf-view
     (evil-define-key 'normal pdf-view-mode-map
