@@ -268,7 +268,16 @@
                                   (define-key pdf-view-mode-map (kbd "<tab>") 'pdf-outline)
                                   (pdf-view-themed-minor-mode)))
   :config
-  (pdf-tools-install :no-query))
+  (pdf-tools-install :no-query)
+
+  (defun fff-pdf-refresh-theme ()
+    "Re-apply theme colors in all open PDF buffers."
+    (dolist (buf (buffer-list))
+      (with-current-buffer buf
+        (when (derived-mode-p 'pdf-view-mode)
+          (pdf-view-themed-minor-mode 1)))))
+
+  (add-hook 'modus-themes-after-load-theme-hook #'fff-pdf-refresh-theme))
 
 (use-package nov :straight t :defer t
   :init

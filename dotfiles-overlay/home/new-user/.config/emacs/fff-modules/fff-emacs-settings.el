@@ -34,7 +34,6 @@
 
 (fff-configure
   ;; hooks
-  (add-hook 'modus-themes-after-load-theme-hook #'pdf-view-themed-minor-mode)
   (add-hook 'prog-mode-hook #'display-line-numbers-mode)
   (add-hook 'prog-mode-hook (lambda () (setq show-trailing-whitespace t)))
   ;; (add-hook 'dired-mode-hook #'auto-revert-mode)          ;; revert dired buffers, but not buffer list buffers
