@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """update — one view of everything updatable on this machine.
 
-Covers apt, flatpak, firmware (fwupd), self-updating tools
+Covers apt, flatpak, pipx, firmware (fwupd), self-updating tools
 (yt-dlp), and the archbox distrobox container. Strictly read-only:
 it reports what is pending and prints the commands to apply the
 updates, but never runs them itself.
 
-Requires: apt; optional: flatpak, fwupdmgr, yt-dlp, distrobox
+Requires: apt; optional: flatpak, pipx, fwupdmgr, yt-dlp, distrobox
 """
 
+import json
 import os
 import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from shutil import which
 
 # ── Colors ──────────────────────────────────────────────────────────
@@ -80,6 +82,57 @@ def flatpak_updates():
     return len([l for l in result.stdout.splitlines() if l.strip()])
 
 
+def _norm_pkg(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _pipx_venv_outdated(venv_name, pkg_name):
+    """Return True if pkg_name is outdated in venv_name, False if current, None on error."""
+    result = run(
+        ["pipx", "runpip", venv_name, "list", "--outdated", "--format=json"],
+        timeout=60,
+    )
+    if result.returncode != 0:
+        return None
+    try:
+        outdated = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return None
+    target = _norm_pkg(pkg_name)
+    return any(_norm_pkg(item.get("name", "")) == target for item in outdated)
+
+
+def pipx_updates():
+    if not which("pipx"):
+        return None
+    result = run(["pipx", "list", "--json"], timeout=30)
+    if result.returncode != 0:
+        return None
+    try:
+        venvs = json.loads(result.stdout).get("venvs", {})
+    except (json.JSONDecodeError, AttributeError):
+        return None
+    if not venvs:
+        return 0
+
+    checks = []
+    for venv_name, info in venvs.items():
+        main_pkg = (
+            info.get("metadata", {})
+            .get("main_package", {})
+            .get("package")
+            or venv_name
+        )
+        checks.append((venv_name, main_pkg))
+
+    with ThreadPoolExecutor(max_workers=min(8, len(checks))) as pool:
+        results = list(pool.map(lambda c: _pipx_venv_outdated(*c), checks))
+
+    if any(r is None for r in results):
+        return None
+    return sum(1 for r in results if r)
+
+
 def archbox_updates():
     if not which("distrobox"):
         return None
@@ -119,6 +172,7 @@ def _count_line(label, count, stale_note=""):
 UPDATE_COMMANDS = {
     "apt":      "sudo apt update && sudo apt full-upgrade",
     "flatpak":  "flatpak update",
+    "pipx":     "pipx upgrade-all",
     "firmware": "fwupdmgr refresh; fwupdmgr update",
     # TODO: change the code to also check yay packages
     "archbox":  "distrobox enter archbox -- yay -Syu",
@@ -139,12 +193,14 @@ def cmd_status():
     counts = {
         "apt":      apt_upgradable(),
         "flatpak":  flatpak_updates(),
+        "pipx":     pipx_updates(),
         "firmware": firmware_updates(),
         "archbox":  archbox_updates(),
     }
 
     _count_line("apt", counts["apt"], note)
     _count_line("flatpak", counts["flatpak"])
+    _count_line("pipx", counts["pipx"])
     _count_line("firmware", counts["firmware"])
     _count_line("archbox", counts["archbox"])
     if which("yt-dlp"):
@@ -167,9 +223,9 @@ def cmd_status():
 HELP_TEXT = """\
 usage: update
 
-One view of everything updatable: apt, flatpak, firmware, archbox,
-tools. Read-only — reports pending updates and prints the commands
-to apply them, but never runs them itself."""
+One view of everything updatable: apt, flatpak, pipx, firmware,
+archbox, tools. Read-only — reports pending updates and prints the
+commands to apply them, but never runs them itself."""
 
 
 def main():
