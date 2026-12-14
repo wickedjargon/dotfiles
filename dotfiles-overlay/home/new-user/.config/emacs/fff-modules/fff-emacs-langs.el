@@ -112,18 +112,55 @@
     (let ((browse-url-browser-function 'eww-browse-url))
       (hyperspec-lookup (thing-at-point 'symbol)))))
 
-(use-package sly :straight t :defer t
+(use-package sly
+  :straight t
+  :defer t
   :init
   (setq inferior-lisp-program
         (if (eq system-type 'windows-nt)
             "\"c:/Program Files/Steel Bank Common Lisp/sbcl.exe\""
           "/usr/bin/sbcl"))
 
+  (defun my/sly-eldoc-docstring (callback &rest _ignored)
+    "Fetch both the arglist signature and docstring for the symbol at point via SLY."
+    (when (and (bound-and-true-p sly-mode)
+               (sly-connected-p))
+      (let ((sym (sly-symbol-at-point)))
+        (when sym
+          (sly-eval-async
+              `(cl:let* ((s (cl:ignore-errors (cl:read-from-string ,sym)))
+                         (args (cl:when (cl:and (cl:symbolp s) (cl:fboundp s))
+                                        (slynk-backend:arglist s)))
+                         (doc (cl:when (cl:symbolp s)
+                                       (cl:or (cl:documentation s 'cl:function)
+                                              (cl:documentation s 'cl:variable)
+                                              (cl:documentation s 'cl:type)))))
+                        (cl:when (cl:or args doc)
+                                 (cl:format nil "~@[~A~]~@[ — ~A~]"
+                                            (cl:when args
+                                                     (cl:let ((cl:*print-case* :downcase))
+                                                             (cl:format nil "(~A~{ ~A~})" s args)))
+                                            doc)))
+            (lambda (res)
+              (when (and res (not (string-empty-p res)))
+                (funcall callback res
+                         :thing sym
+                         :face 'font-lock-doc-face))))))))
 
   :config
   (define-key lisp-mode-map (kbd "C-j") #'sly-eval-print-last-expression)
   (define-key lisp-mode-map (kbd "C-<return>") #'sly-eval-print-last-expression)
-  (evil-set-initial-state 'sly-mrepl-mode 'normal))
+  (evil-set-initial-state 'sly-mrepl-mode 'normal)
+
+  ;; Allow ElDoc to grow up to 10 lines in the echo area for multi-line docstrings
+  (setq eldoc-echo-area-use-multiline-p t
+        max-mini-window-height 10)
+
+  ;; Combine SLY's arglist output with the custom docstring backend
+  (add-hook 'sly-mode-hook
+            (lambda ()
+              (setq-local eldoc-documentation-strategy #'eldoc-documentation-compose-eagerly)
+              (add-hook 'eldoc-documentation-functions #'my/sly-eldoc-docstring nil t))))
 
 ;; actually used in elisp
 (use-package macrostep :straight t :defer t)
