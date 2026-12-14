@@ -116,4 +116,26 @@
 
 (use-package hacker-typer :straight t :defer t)
 
+;; cozy ascii fireplace
+(use-package fireplace
+  :straight t
+  :defer t
+  :commands (fireplace)
+  :custom
+  (fireplace-smoke-on t)
+  (fireplace-sound-on nil)
+  :config
+  (with-eval-after-load 'evil
+    (evil-define-key 'normal fireplace-mode-map
+      (kbd "q") #'fireplace-off
+      (kbd "s") #'fireplace-toggle-smoke
+      (kbd "+") #'fireplace-up
+      (kbd "=") #'fireplace-up
+      (kbd "-") #'fireplace-down)))
+
+(use-package card-games
+  :straight (card-games :type git :host nil :repo "https://code.bru.st/corwin/card-game.el.git")
+  :defer t
+  :commands (card-games))
+
 (provide 'fff-emacs-tools)
