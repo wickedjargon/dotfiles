@@ -69,10 +69,9 @@ TTY frames (standalone non-daemon only) get tty-dark."
            ;; are born with the correct bg color (no flash)
            (fff-update-default-frame-colors)
            (if (eq sys-theme 'light)
-               (progn (disable-theme 'ef-tritanopia-dark)
-                      (load-theme 'ef-tritanopia-light t))
-             (progn (disable-theme 'ef-tritanopia-light)
-                    (load-theme 'ef-tritanopia-dark t))))))))
+               (modus-themes-load-theme 'ef-tritanopia-light)
+             (modus-themes-load-theme 'ef-tritanopia-dark)))))))
+
    ;; On Windows
    ((eq system-type 'windows-nt)
     ;; Delay theme loading until after frame is initialized
