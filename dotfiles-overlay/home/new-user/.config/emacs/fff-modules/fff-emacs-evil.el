@@ -238,8 +238,6 @@
     (define-key evil-normal-state-map (kbd "Q") #'evil-record-macro)
     (define-key evil-normal-state-map (kbd "ZZ") #'fff-save-and-bury-buffer)
     (define-key evil-normal-state-map (kbd "ZQ") #'fff-revert-and-bury-buffer)
-    (define-key evil-normal-state-map (kbd "<kp-left>") #'winner-undo)
-    (define-key evil-normal-state-map (kbd "<kp-right>") #'winner-redo)
     ;; (evil-global-set-key 'normal (kbd "SPC e e") 'eval-last-sexp)
 
     ;; a new definition for Y that is consistent with K
