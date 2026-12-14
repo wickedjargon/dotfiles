@@ -262,7 +262,7 @@
 ;;; PDF / EPUB
 
 (use-package pdf-tools :straight t :defer t
-  :mode ("\\pdf\\'" . pdf-view-mode)
+  :mode ("\\.pdf\\'" . pdf-view-mode)
   :init
   (add-hook 'pdf-view-mode-hook (lambda ()
                                   (define-key pdf-view-mode-map (kbd "<tab>") 'pdf-outline)
