@@ -52,7 +52,17 @@
   (erc-server-auto-reconnect t)
   (erc-server-reconnect-attempts 5)
   (erc-server-reconnect-timeout 3)
+  (erc-log-channels-directory (locate-user-emacs-file "erc-logs/"))
+  (erc-save-buffer-on-part t)
+  (erc-save-queries-on-quit t)
+  (erc-log-write-after-send t)
+  (erc-log-write-after-insert t)
+  (erc-log-file-coding-system 'utf-8)
   :config
+  (require 'erc-log)
+  (add-to-list 'erc-modules 'log)
+  (erc-update-modules)
+  (make-directory erc-log-channels-directory t)
   (evil-leader/set-key-for-mode 'erc-mode "x B" 'consult-erc))
 
 (use-package consult-erc
