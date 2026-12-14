@@ -50,4 +50,9 @@
   (setq pixel-scroll-precision-use-momentum nil)
   :hook (after-init . pixel-scroll-precision-mode))
 
+(use-package imenu
+  :ensure nil
+  :init
+  (setq imenu-auto-rescan t))
+
 (provide 'fff-emacs-essentials)
