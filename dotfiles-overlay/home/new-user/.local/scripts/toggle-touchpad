@@ -1,0 +1,26 @@
+#!/bin/bash
+
+DEVICE="Elan Touchpad"
+TAP_PROP="libinput Tapping Enabled"
+
+# Grab the numeric device ID
+ID=$(xinput list | grep -i "$DEVICE" | grep -o 'id=[0-9]*' | head -n1 | cut -d= -f2)
+
+if [ -z "$ID" ]; then
+    echo "$DEVICE not found."
+    exit 1
+fi
+
+# Check if the touchpad itself is currently enabled
+ENABLED=$(xinput list-props "$ID" | grep "Device Enabled (" | awk '{print $NF}')
+
+if [ "$ENABLED" = "1" ]; then
+    # Disable the touchpad completely (TrackPoint & its buttons remain active)
+    xinput disable "$ID"
+    echo "Touchpad disabled (ID: $ID)."
+else
+    # Enable the touchpad, then immediately force tap-to-click OFF
+    xinput enable "$ID"
+    xinput set-prop "$ID" "$TAP_PROP" 0
+    echo "Touchpad enabled with tap-to-click disabled (ID: $ID)."
+fi
