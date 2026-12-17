@@ -1,39 +1,5 @@
 ;; works with emacs version 30.1
 
-;; explore these packages:
-;; auctex, org
-;; writing studio (https://leanpub.com/emacswritingstudio)
-;; dired-kill-when-opening-new-dired-buffer
-
-;; a few emacs kick starters:
-;; emacs-kick       https://github.com/LionyxML/emacs-kick
-;; kickstart.emacs  https://github.com/MiniApollo/kickstart.emacs
-;; venom-emacs      https://gitlab.com/dvrbs/venom-emacs
-;; prot's basic     https://protesilaos.com/codelog/2024-11-28-basic-emacs-configuration/
-
-;; Common commands for Prot's Emacs
-;; prot-simple.el
-;; https://protesilaos.com/emacs/dotemacs#h:5f78e837-0d27-4390-bd9a-6d0bca57fa50
-
-;; TODO: start using email in emacs
-;; emacs mail clients:
-;; - Rmail
-;; - MH-E
-;; - Gnus
-;; - Mu4e
-;; - Wanderlust
-;; - Notmuch
-
-;; TODO: packages to consider
-;; - apheleia
-;; - editorconfig
-;; - smartparens
-;; - evil-snipe
-
-;; TODO: improve `space c p' file display:
-;; only display file names (without path) or
-;; display filenames first with path less prominent in grey next to it.
-
 ;;; Initialization
 
 ;; Load straight.el (installed by scripts/emacs-sync-packages.sh)
