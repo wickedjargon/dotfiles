@@ -64,17 +64,11 @@ update
 
 ### 3. Restore Private Files
 
-#TODO: create a rclone wrapper that follows DESIGN_CLI.md for pulling down, and pushing up
-
-Configure `rclone` to authenticate with Google Drive, then pull down your private files:
+Create a Google Drive remote named `gdrive`, then pull down your private files:
 
 ```bash
 rclone config
-rclone sync gdrive:Backup/new-user/d/      ~/d/      --progress
-rclone sync gdrive:Backup/new-user/.ssh/   ~/.ssh/   --progress
-rclone sync gdrive:Backup/new-user/.gnupg/ ~/.gnupg/ --progress
-chmod 700 ~/.ssh ~/.gnupg
-chmod 600 ~/.ssh/id_ed25519
+gdrive pull
 ```
 
 ### 4. Verify Keyring Unlock

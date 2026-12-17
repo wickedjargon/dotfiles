@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""gdrive — back up and restore private files on Google Drive.
+
+Mirrors ~/d, ~/.ssh and ~/.gnupg to gdrive:Backup/new-user/ with rclone.
+Push and pull share one list of paths and excludes, so a restore never
+deletes local files the backup leaves out on purpose (e.g. ~/d/projects).
+Both directions preview deletions and ask before making them.
+
+Requires: rclone, with a Google Drive remote named "gdrive" (rclone config)
+"""
+
+import os
+import re
+import subprocess
+import sys
+from shutil import which
+
+# ── Colors ──────────────────────────────────────────────────────────
+RED    = "\033[0;31m"
+GREEN  = "\033[0;32m"
+YELLOW = "\033[0;33m"
+CYAN   = "\033[0;36m"
+BOLD   = "\033[1m"
+DIM    = "\033[2m"
+RESET  = "\033[0m"
+
+
+# ── Helpers ─────────────────────────────────────────────────────────
+def info(msg):  print(f"{CYAN}▸{RESET} {msg}")
+def ok(msg):    print(f"{GREEN}✓{RESET} {msg}")
+def warn(msg):  print(f"{YELLOW}!{RESET} {msg}")
+def die(msg):
+    print(f"{RED}✗{RESET} {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+# ── Config ──────────────────────────────────────────────────────────
+REMOTE_NAME = "gdrive"
+REMOTE_ROOT = f"{REMOTE_NAME}:Backup/new-user"
+HOME = os.path.expanduser("~")
+
+# name → (path relative to $HOME and to REMOTE_ROOT, rclone excludes).
+# Excluded paths are neither uploaded nor deleted in either direction.
+TARGETS = {
+    "d":     ("d",      ["node_modules/**", "projects/**"]),
+    "ssh":   (".ssh",   []),
+    "gnupg": (".gnupg", []),
+}
+
+
+def local_path(name):
+    return os.path.join(HOME, TARGETS[name][0]) + "/"
+
+
+def remote_path(name):
+    return f"{REMOTE_ROOT}/{TARGETS[name][0]}/"
+
+
+def exclude_args(name):
+    args = []
+    for pattern in TARGETS[name][1]:
+        args += ["--exclude", pattern]
+    return args
+
+
+def endpoints(name, direction):
+    """(source, destination) for a push or pull of one target."""
+    if direction == "push":
+        return local_path(name), remote_path(name)
+    return remote_path(name), local_path(name)
+
+
+def remote_configured():
+    result = subprocess.run(["rclone", "listremotes"],
+                            capture_output=True, text=True)
+    return f"{REMOTE_NAME}:" in result.stdout.split()
+
+
+# ── rclone output parsing ───────────────────────────────────────────
+def parse_check_combined(text):
+    """Count `rclone check --combined -` lines by kind.
+
+    '=' same, '+' only in the source (local), '-' only in the destination
+    (Drive), '*' differs, '!' error. (Checked against rclone 1.60 output.)
+    """
+    counts = {"=": 0, "-": 0, "+": 0, "*": 0, "!": 0}
+    for line in text.splitlines():
+        if len(line) >= 2 and line[0] in counts and line[1] == " ":
+            counts[line[0]] += 1
+    return counts
+
+
+def parse_dry_run_deletes(text):
+    """Paths `rclone sync --dry-run` would delete from the destination."""
+    return re.findall(r"NOTICE: (.+?): Skipped delete as --dry-run is set",
+                      text)
+
+
+# ── Commands ────────────────────────────────────────────────────────
+def cmd_status(names):
+    """Bare command — compare each target with its copy on Drive."""
+    for name in names:
+        result = subprocess.run(
+            ["rclone", "check", local_path(name), remote_path(name),
+             "--combined", "-", *exclude_args(name)],
+            capture_output=True, text=True,
+        )
+        c = parse_check_combined(result.stdout)
+        label = f"~/{TARGETS[name][0]}"
+        if result.returncode not in (0, 1) or c["!"]:
+            print(f"  {YELLOW}!{RESET} {label:<10} {YELLOW}check failed{RESET}")
+        elif not (c["-"] or c["+"] or c["*"]):
+            print(f"  {GREEN}●{RESET} {label:<10} in sync")
+        else:
+            parts = []
+            if c["+"]:
+                parts.append(f"{c['+']} only local")
+            if c["-"]:
+                parts.append(f"{c['-']} only on Drive")
+            if c["*"]:
+                parts.append(f"{c['*']} differ")
+            print(f"  {YELLOW}●{RESET} {label:<10} {', '.join(parts)}")
+
+
+def confirm(prompt):
+    try:
+        return input(f"{prompt} [y/N] ").strip().lower() == "y"
+    except EOFError:
+        return False
+
+
+def sync(names, direction, assume_yes):
+    """Push (local → Drive) or pull (Drive → local) the given targets."""
+    where = "Drive" if direction == "push" else "this machine"
+    failed = []
+    for name in names:
+        src, dst = endpoints(name, direction)
+        base = ["rclone", "sync", src, dst, *exclude_args(name)]
+        label = f"~/{TARGETS[name][0]}"
+
+        preview = subprocess.run(base + ["--dry-run"],
+                                 capture_output=True, text=True)
+        if preview.returncode != 0:
+            warn(f"{label}: preview failed, skipped\n"
+                 f"  {DIM}{preview.stderr.strip()[-300:]}{RESET}")
+            failed.append(name)
+            continue
+
+        deletes = parse_dry_run_deletes(preview.stderr + preview.stdout)
+        cmd = base
+        if deletes and not assume_yes:
+            print(f"{YELLOW}!{RESET} {label}: {len(deletes)} file(s) would be "
+                  f"deleted from {where}:")
+            for path in deletes[:10]:
+                print(f"    {DIM}{path}{RESET}")
+            if len(deletes) > 10:
+                print(f"    {DIM}... and {len(deletes) - 10} more{RESET}")
+            if not confirm("  Delete them? (no = copy without deleting)"):
+                cmd = ["rclone", "copy", *base[2:]]
+
+        info(f"{'Pushing' if direction == 'push' else 'Pulling'} {label}...")
+        if subprocess.run(cmd + ["--progress"]).returncode != 0:
+            warn(f"{label}: rclone sync failed")
+            failed.append(name)
+            continue
+        ok(label)
+
+    if direction == "pull":
+        fix_permissions(names)
+    if failed:
+        die(f"failed: {', '.join(failed)}")
+
+
+def fix_permissions(names):
+    """ssh and gpg refuse keys that other users can read."""
+    for name in ("ssh", "gnupg"):
+        if name not in names:
+            continue
+        top = local_path(name)
+        if not os.path.isdir(top):
+            continue
+        for root, dirs, files in os.walk(top):
+            os.chmod(root, 0o700)
+            for f in files:
+                path = os.path.join(root, f)
+                if os.path.islink(path):
+                    continue
+                os.chmod(path, 0o644 if f.endswith(".pub") else 0o600)
+
+
+# ── Help + Main ─────────────────────────────────────────────────────
+HELP_TEXT = f"""\
+usage: gdrive [command] [{'|'.join(TARGETS)}] [--yes]
+
+Back up and restore private files on Google Drive ({REMOTE_ROOT}/).
+
+commands:
+  (none)                        compare local files with Drive
+  push [TARGET]                 back up to Drive (asks before deleting there)
+  pull [TARGET]                 restore from Drive (asks before deleting here)
+
+Saying no to deleting still copies new and changed files.
+
+targets:
+  d                             ~/d (without projects/ and node_modules/)
+  ssh                           ~/.ssh
+  gnupg                         ~/.gnupg
+  (none)                        all of them
+
+options:
+  -y, --yes                     delete without asking
+
+examples:
+  gdrive                        show what differs from Drive
+  gdrive push                   back up everything
+  gdrive pull                   restore everything on a new machine
+  gdrive pull ssh               restore only ~/.ssh"""
+
+
+def main():
+    if len(sys.argv) >= 2 and sys.argv[1] in ("-h", "--help", "help"):
+        print(HELP_TEXT)
+        sys.exit(0)
+
+    if not which("rclone"):
+        die("rclone not installed")
+    if not remote_configured():
+        die(f"no rclone remote named '{REMOTE_NAME}'.\n"
+            f"  Create a Google Drive remote with that name: rclone config")
+
+    args = sys.argv[1:]
+    assume_yes = False
+    for flag in ("-y", "--yes"):
+        while flag in args:
+            args.remove(flag)
+            assume_yes = True
+
+    command = args[0] if args else None
+    rest = args[1:]
+
+    for name in rest:
+        if name not in TARGETS:
+            die(f"unknown target '{name}' (choose from: {', '.join(TARGETS)})")
+    names = rest or list(TARGETS)
+
+    if command is None:
+        cmd_status(list(TARGETS))
+    elif command in ("push", "pull"):
+        sync(names, command, assume_yes)
+    else:
+        print(f"Error: unknown command '{command}'", file=sys.stderr)
+        print("Run 'gdrive --help' for usage.", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

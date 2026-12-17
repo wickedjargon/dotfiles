@@ -1,0 +1,21 @@
+# bash completion for gdrive
+_gdrive() {
+    local cur prev
+    COMPREPLY=()
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev="${COMP_WORDS[COMP_CWORD-1]}"
+
+    if [ "$COMP_CWORD" -eq 1 ]; then
+        COMPREPLY=( $(compgen -W "push pull help --help" -- "$cur") )
+        return
+    fi
+
+    local cmd="${COMP_WORDS[1]}"
+    case "$cmd" in
+        push|pull)
+            COMPREPLY=( $(compgen -W "d ssh gnupg --yes" -- "$cur") )
+            ;;
+    esac
+}
+
+complete -F _gdrive gdrive
