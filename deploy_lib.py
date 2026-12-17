@@ -1562,9 +1562,14 @@ def user_session_command(username, cmd):
 
 
 def _run_logged(username, cmd, timeout):
-    """Run cmd as the user, appending all output to ARCHBOX_LOG_FILE."""
+    """Run cmd as the user, appending all output to ARCHBOX_LOG_FILE.
+
+    The log is owned by the user (mode 600) so they can read it without sudo.
+    """
+    pw = pwd.getpwnam(username)
     with open(ARCHBOX_LOG_FILE, "a") as log:
         os.chmod(ARCHBOX_LOG_FILE, 0o600)
+        os.chown(ARCHBOX_LOG_FILE, pw.pw_uid, pw.pw_gid)
         log.write(f"\n$ {' '.join(cmd)}\n")
         log.flush()
         subprocess.run(
