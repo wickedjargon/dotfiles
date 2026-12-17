@@ -79,6 +79,40 @@ def get_user_home(username):
         return Path(f"/home/{username}")
 
 
+def chown_paths_to_user(paths, username, home_dir):
+    """Give the user ownership of each path and of its parent directories up
+    to and including home_dir.
+
+    Deliberately NOT recursive over home: a `chown -R` of home rewrites
+    files that must keep other owners, e.g. rootless podman storage under
+    ~/.local/share/containers (archbox), whose files belong to subordinate
+    uids. That broke sudo inside archbox on every deploy rerun.
+    """
+    try:
+        pw = pwd.getpwnam(username)
+    except KeyError as e:
+        log_error(f"chown: unknown user {username}", e)
+        return
+    home_dir = Path(home_dir)
+    targets = set()
+    for path in paths:
+        path = Path(path)
+        targets.add(path)
+        if path != home_dir and home_dir not in path.parents:
+            continue
+        for parent in path.parents:
+            targets.add(parent)
+            if parent == home_dir:
+                break
+    for target in sorted(targets):
+        try:
+            os.lchown(target, pw.pw_uid, pw.pw_gid)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            log_error(f"Failed to chown {target}", e)
+
+
 def get_log_file_path():
     """Create a timestamped log file path for this run.
 
@@ -356,17 +390,9 @@ def clone_and_build_repos(repos, username, tui, start_row):
     # Create .local/src directory
     src_dir.mkdir(parents=True, exist_ok=True)
 
-    # Fix ownership of entire .local directory to prevent root-owned parent dirs
-    local_dir = home_dir / ".local"
-    try:
-        subprocess.run(
-            ["chown", "-R", f"{username}:{username}", str(local_dir)],
-            check=True,
-            capture_output=True,
-        )
-    except subprocess.CalledProcessError as e:
-        # Non-fatal, but log it
-        log_error(f"Warning: Failed to set ownership of {local_dir}", e)
+    # Prevent root-owned ~/.local and ~/.local/src (not recursive: see
+    # chown_paths_to_user).
+    chown_paths_to_user([src_dir], username, home_dir)
 
     failed_repos = []
     progress_row = start_row
@@ -508,7 +534,7 @@ def clone_dotfiles_home(repos, username, tui, start_row):
                 timeout=300,  # 5 minute timeout for clone
             )
 
-            # Set ownership
+            # Set ownership: the repo itself, recursively...
             try:
                 subprocess.run(
                     ["chown", "-R", f"{username}:{username}", str(repo_path)],
@@ -517,6 +543,8 @@ def clone_dotfiles_home(repos, username, tui, start_row):
                 )
             except subprocess.CalledProcessError:
                 pass  # Continue even if chown fails
+            # ...and the parent dirs git created as root (e.g. ~/d/projects).
+            chown_paths_to_user([repo_path], username, home_dir)
 
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
             # Log error
@@ -973,6 +1001,7 @@ def deploy_overlay(username, script_dir):
     backup_dir = None
     backed_up_items = []
     failed_files = []
+    home_dest_files = []
 
     for src_root, dirs, files in os.walk(overlay_dir):
         for file in files:
@@ -1042,10 +1071,9 @@ def deploy_overlay(username, script_dir):
                     ):
                         os.chmod(dest_file, 0o755)
 
-                # Set ownership for home directory files
-                # (Removed per-file chown: we now do a blanket chown of the entire
-                # home directory at the end of deploy_overlay to ensure parent directories
-                # like ~/.config correctly get user ownership)
+                # Ownership is fixed after the loop (file + parent dirs).
+                if is_home_file:
+                    home_dest_files.append(dest_file)
 
             except (OSError, IOError, subprocess.CalledProcessError) as e:
                 log_error(f"Failed to deploy: {src_file} -> {dest_file}", e)
@@ -1063,16 +1091,9 @@ def deploy_overlay(username, script_dir):
         except subprocess.CalledProcessError:
             pass
 
-    # Change ownership of the entire home directory to ensure all newly created
-    # parent directories (like ~/.config) are owned by the user, not root.
-    try:
-        subprocess.run(
-            ["chown", "-R", f"{username}:{username}", str(home_dir)],
-            check=True,
-            capture_output=True,
-        )
-    except subprocess.CalledProcessError as e:
-        log_error(f"Failed to chown home directory {home_dir}", e)
+    # Give the user the deployed files and the directories created for them
+    # (like ~/.config), and nothing else under home.
+    chown_paths_to_user(home_dest_files, username, home_dir)
 
     if failed_files:
         error_msg = f"Failed to deploy: {', '.join([f[0] for f in failed_files])}"
