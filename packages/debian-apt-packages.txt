@@ -155,6 +155,7 @@ gdb                      # GNU debugger
 clangd                   # C/C++ language server
 python3-pytest           # Python test framework (runs tests-unit/ suite)
 pipx                     # Installs Python CLI apps in isolated venvs (edge-tts for the `speak` TTS tool)
+rustup                   # Rust toolchain manager (deploy runs `rustup default stable` per-user)
 libpoppler-glib-dev      # PDF rendering library for pdf-tools (Emacs)
 libpng-dev               # PNG library for pdf-tools (Emacs)
 libx11-dev               # X11 client library development files

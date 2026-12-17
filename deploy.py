@@ -307,6 +307,15 @@ def dry_run_preview(args, script_dir):
             }
         )
 
+    # Rust toolchain (rustup itself comes from the apt list)
+    steps.append(
+        {
+            "step": "rust_toolchain",
+            "action": "install",
+            "detail": "Rust stable toolchain (rustup default stable, per-user)",
+        }
+    )
+
     # Tor Browser
     if (script_dir / "scripts/install-debian-tor-browser.sh").exists():
         steps.append(
@@ -783,6 +792,21 @@ def main(argv=None):
                 sys.exit(1)
             had_errors = True
             row += 3
+
+    # ── Install Rust toolchain (per-user) ──────────────────────────
+
+    success, error, row = deploy_lib.install_rust_toolchain(username, cli, row)
+    if not success:
+        error_last_line = error.strip().splitlines()[-1] if error else "Unknown"
+        err = f"Rust toolchain installation failed: {error_last_line}"
+        json_result["errors"].append(err)
+        if not handle_error(args, cli, err):
+            json_result["success"] = False
+            if args.json:
+                print(json_mod.dumps(json_result))
+            sys.exit(1)
+        had_errors = True
+        row += 3
 
     # ── Install Tor Browser ────────────────────────────────────────
 

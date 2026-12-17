@@ -1027,6 +1027,40 @@ def install_pipx_packages(packages, username, tui, start_row):
     return True, None, start_row
 
 
+def install_rust_toolchain(username, tui, row):
+    """Install the stable Rust toolchain for the user via rustup.
+
+    rustup comes from the apt list; this runs `rustup default stable` as the
+    target user (never root) so the toolchain lands in the user's ~/.rustup.
+    Non-interactive, and a no-op when stable is already installed. Skipped
+    (success) when rustup isn't installed, e.g. if its apt install failed.
+
+    Returns: (success, error_message, row)
+    """
+    if not shutil.which("rustup"):
+        return True, None, row
+
+    tui.show_progress(row, "Installing Rust stable toolchain...", success=None)
+    tui.stdscr.refresh()
+
+    try:
+        subprocess.run(
+            ["runuser", "-u", username, "--", "rustup", "default", "stable"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=1200,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        log_error("Failed to install Rust stable toolchain", e)
+        tui.show_progress(row, "Installing Rust stable toolchain...", success=False)
+        output = getattr(e, "stderr", None) or str(e)
+        return False, output, row + 1
+
+    tui.show_progress(row, "Installing Rust stable toolchain...", success=True)
+    return True, None, row + 1
+
+
 def install_claude_code(username, script_dir, tui, row):
     """Install Claude Code for the target user
 
