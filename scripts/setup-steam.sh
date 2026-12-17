@@ -101,8 +101,17 @@ PACKAGES=(
     xdg-user-dirs
 )
 
+# One batch first. If it fails (pacman installs nothing when, e.g., one name
+# no longer exists in Arch), retry one at a time so the rest still installs
+# and the failures are named.
 info "Installing Steam and dependencies..."
-sudo pacman -S --noconfirm --needed "${PACKAGES[@]}"
+FAILED=()
+if ! sudo pacman -S --noconfirm --needed "${PACKAGES[@]}"; then
+    warn "Batch install failed; installing one at a time..."
+    for pkg in "${PACKAGES[@]}"; do
+        sudo pacman -S --noconfirm --needed "$pkg" || FAILED+=("$pkg")
+    done
+fi
 
 # ── Step 4: Export Steam to host via distrobox ───────────────────────────────
 if command -v distrobox-export &>/dev/null; then
@@ -125,5 +134,11 @@ if pacman -Q steam &>/dev/null; then
     info "On first launch Steam will download its own runtime updates."
 else
     error "Steam does not appear to be installed. Check the errors above."
+    exit 1
+fi
+
+if [ "${#FAILED[@]}" -gt 0 ]; then
+    error "These packages failed to install: ${FAILED[*]}"
+    error "Remove or rename them in scripts/setup-steam.sh if Arch dropped them."
     exit 1
 fi
