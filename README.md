@@ -8,10 +8,12 @@ Here are my dotfiles intended for use on a Debian-based system. Feel free to use
 |---|---|
 | `deploy.py` | CLI entry point — deploys dotfiles and installs packages |
 | `deploy_lib.py` | Business logic library used by `deploy.py` |
+| `CLI_DESIGN.md` | Style guide for the `.local/bin` CLI utilities |
 | `dotfiles-overlay/` | Filesystem mirror copied to matching system paths |
 | `dotfiles-overlay/…/.local/bin/` | `pass`-inspired CLI utilities — see [CLI_DESIGN.md](CLI_DESIGN.md) |
 | `dotfiles-patches/` | Patches applied to system files post-deploy |
 | `firefox/` | Firefox extensions and `user.js` config |
+| `how-to/` | Setup guides (Mullvad VPN, psync, timezone, cpupower) |
 | `packages/` | Package lists |
 | `packages/preseed.cfg` | Debian installer preseed: minimal system with NetworkManager, no desktop |
 | `packages/archbox.ini` | Declarative definition of the `archbox` Arch Distrobox container |
@@ -99,7 +101,15 @@ git config --global user.email "farzineff@gmail.com"
 gh auth login
 ```
 
-### 6. SSH Remotes
+### 6. Claude Code
+
+Log in on first run:
+
+```bash
+claude
+```
+
+### 7. SSH Remotes
 
 Convert the cloned repos from HTTPS to SSH remotes:
 
@@ -107,7 +117,7 @@ Convert the cloned repos from HTTPS to SSH remotes:
 ~/d/projects/dotfiles/scripts/setup-ssh-repos.py
 ```
 
-### 7. Password Manager
+### 8. Password Manager
 
 Clone the password store:
 
@@ -115,7 +125,7 @@ Clone the password store:
 pass git clone git@github.com:wickedjargon/pass-store.git ~/.password-store
 ```
 
-### 8. Android Password Sync
+### 9. Android Password Sync
 
 Install the following from F-Droid:
 
@@ -139,13 +149,13 @@ rm /tmp/private-key.asc
 adb shell rm /sdcard/Download/private-key.asc
 ```
 
-### 9. Mullvad VPN Setup
+### 10. Mullvad VPN Setup
 
 To configure the `vpn` tool to manage your Mullvad WireGuard connections, follow the guide here:
 
 [How to Set Up Mullvad VPN](how-to/mullvad-vpn.md)
 
-### 10. Tailscale & psync
+### 11. Tailscale & psync
 
 Join the tailnet on the laptop:
 
@@ -170,7 +180,7 @@ ssh-copy-id -p 8022 pixel-8
 psync status
 ```
 
-### 11. Bluetooth Setup
+### 12. Bluetooth Setup
 
 Pair and trust your Bluetooth devices via `bluetoothctl`:
 
@@ -185,7 +195,7 @@ trust XX:XX:XX:XX:XX:XX
 connect XX:XX:XX:XX:XX:XX
 ```
 
-### 12. Vimium Key Mappings
+### 13. Vimium Key Mappings
 
 I set `Custom key mappings` in the Vimium extension to the below so that i only have a small subset of the keybindings the extension uses.
 
@@ -207,19 +217,17 @@ map H goBack
 map L goForward
 ```
 
-### 13. Install Offline Speech Models
+### 14. Install Offline Speech Models
 
 ```bash
 kokoro --install   # ~380 MB
 stt --install      # ~200 MB
 ```
 
-### 14. Prefetch Emacs Packages
-
-TODO: i use this script a lot, either its dir should be added to PATH or this script should be moved to .local/scripts/ let's discuess beofe you take action
+### 15. Prefetch Emacs Packages
 
 Pre-clone all straight.el packages so Emacs's first launch is instant:
 
 ```bash
-~/d/projects/dotfiles/scripts/emacs-sync-packages.sh
+emsync
 ```
