@@ -40,11 +40,23 @@ Boot the USB stick and pick `Install`.
 
 ### Option B: Regular netinst ISO, preseed by URL
 
-On the boot menu, highlight `Install`, press `e` (UEFI) or `Tab` (BIOS), append this to the boot line, then boot with `Ctrl-x` (UEFI) or `Enter` (BIOS):
+Boot line to add:
 
 ```
 auto=true url=https://raw.githubusercontent.com/wickedjargon/dotfiles/main/packages/preseed.cfg
 ```
+
+#### UEFI
+
+1. Highlight `Install` and press `e`.
+2. Add the boot line to the end of the line that starts with `linux`.
+3. Boot with `Ctrl-x`.
+
+#### BIOS
+
+1. Highlight `Install` and press `Tab`.
+2. Add the boot line to the end of the line shown.
+3. Boot with `Enter`.
 
 Don't use `Advanced options → Automated install`: it skips the hostname and user questions.
 
