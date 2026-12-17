@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """update — one view of everything updatable on this machine.
 
-Covers apt, flatpak, pipx, firmware (fwupd), self-updating tools
-(yt-dlp), and the archbox distrobox container. Strictly read-only:
+Covers apt, flatpak, pipx, rustup toolchains, firmware (fwupd),
+self-updating tools (yt-dlp), and the archbox distrobox container
+(pacman repos and AUR, reported separately). Strictly read-only:
 it reports what is pending and prints the commands to apply the
 updates, but never runs them itself.
 
-Requires: apt; optional: flatpak, pipx, fwupdmgr, yt-dlp, distrobox
+Requires: apt; optional: flatpak, pipx, rustup, fwupdmgr, yt-dlp, distrobox
 """
 
 import json
@@ -133,15 +134,57 @@ def pipx_updates():
     return sum(1 for r in results if r)
 
 
-def archbox_updates():
+def parse_pending_upgrades(text):
+    """Count 'name old -> new' lines (checkupdates / yay -Qua output)."""
+    return len(re.findall(r"^\S+ \S+ -> \S+", text, re.MULTILINE))
+
+
+def _in_archbox(cmd, timeout=90):
+    return run(["distrobox", "enter", "archbox", "--", *cmd], timeout=timeout)
+
+
+def archbox_pacman_updates():
+    """Pending official-repo updates in archbox (checkupdates: exit 2 = none)."""
     if not which("distrobox"):
         return None
-    result = run(["distrobox", "enter", "archbox", "--", "checkupdates"], timeout=60)
+    result = _in_archbox(["checkupdates"])
     if result.returncode == 2:
         return 0
     if result.returncode != 0:
         return None
-    return len([l for l in result.stdout.splitlines() if l.strip()])
+    return parse_pending_upgrades(result.stdout)
+
+
+def archbox_aur_updates():
+    """Pending AUR updates in archbox. yay -Qua exits 1 with no output when
+    nothing is pending, so only a 1 that printed an error is a failure."""
+    if not which("distrobox"):
+        return None
+    result = _in_archbox(["yay", "-Qua"])
+    if result.returncode == 1 and not result.stdout.strip() \
+            and "error" not in result.stderr.lower():
+        return 0
+    if result.returncode != 0:
+        return None
+    return parse_pending_upgrades(result.stdout)
+
+
+def parse_rustup_check(text):
+    """Count toolchains with 'Update available' in `rustup check` output.
+    The rustup line itself is skipped: the Debian package updates it via apt."""
+    return len([l for l in text.splitlines()
+                if "update available" in l.lower()
+                and not l.startswith("rustup ")])
+
+
+def rustup_updates():
+    if not which("rustup"):
+        return None
+    result = run(["rustup", "check"], timeout=60)
+    # rustup >= 1.28 exits 100 when updates are available.
+    if result.returncode not in (0, 100):
+        return None
+    return parse_rustup_check(result.stdout)
 
 
 def firmware_updates():
@@ -173,9 +216,10 @@ UPDATE_COMMANDS = {
     "apt":      "sudo apt update && sudo apt full-upgrade",
     "flatpak":  "flatpak update",
     "pipx":     "pipx upgrade-all",
+    "rustup":   "rustup update",
     "firmware": "fwupdmgr refresh; fwupdmgr update",
-    # TODO: change the code to also check yay packages
-    "archbox":  "distrobox enter archbox -- yay -Syu",
+    "pacman":   "distrobox enter archbox -- sudo pacman -Syu",
+    "aur":      "distrobox enter archbox -- yay -Sua",
 }
 
 
@@ -190,19 +234,28 @@ def cmd_status():
     else:
         note = f"  {DIM}(lists {age:.0f}h old){RESET}"
 
-    counts = {
-        "apt":      apt_upgradable(),
-        "flatpak":  flatpak_updates(),
-        "pipx":     pipx_updates(),
-        "firmware": firmware_updates(),
-        "archbox":  archbox_updates(),
+    probes = {
+        "apt":      apt_upgradable,
+        "flatpak":  flatpak_updates,
+        "pipx":     pipx_updates,
+        "rustup":   rustup_updates,
+        "firmware": firmware_updates,
+        "pacman":   archbox_pacman_updates,
+        "aur":      archbox_aur_updates,
     }
+    # Probes are independent and mostly wait on the network or on
+    # distrobox, so run them concurrently.
+    with ThreadPoolExecutor(max_workers=len(probes)) as pool:
+        futures = {name: pool.submit(fn) for name, fn in probes.items()}
+        counts = {name: f.result() for name, f in futures.items()}
 
     _count_line("apt", counts["apt"], note)
     _count_line("flatpak", counts["flatpak"])
     _count_line("pipx", counts["pipx"])
+    _count_line("rustup", counts["rustup"])
     _count_line("firmware", counts["firmware"])
-    _count_line("archbox", counts["archbox"])
+    _count_line("pacman", counts["pacman"], f"  {DIM}(archbox){RESET}")
+    _count_line("aur", counts["aur"], f"  {DIM}(archbox){RESET}")
     if which("yt-dlp"):
         print(f"  {DIM}○{RESET} {'yt-dlp':<10} "
               f"{DIM}check with: yt-dlp -U{RESET}")
@@ -223,8 +276,8 @@ def cmd_status():
 HELP_TEXT = """\
 usage: update
 
-One view of everything updatable: apt, flatpak, pipx, firmware,
-archbox, tools. Read-only — reports pending updates and prints the
+One view of everything updatable: apt, flatpak, pipx, rustup,
+firmware, archbox (pacman + AUR), tools. Read-only — reports pending updates and prints the
 commands to apply them, but never runs them itself."""
 
 
