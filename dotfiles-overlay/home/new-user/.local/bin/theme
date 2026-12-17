@@ -69,6 +69,10 @@ THEMES = {
         # Zathura
         "zathura_bg": "#000000",
         "zathura_fg": "#ebdbb2",
+        # Index (Tab) entries use the volume indicator's (xob) palette.
+        "zathura_index_fg": "#d3dae3",
+        "zathura_index_active_bg": "#5294e2",
+        "zathura_index_active_fg": "#ffffff",
         # Alacritty
         "alacritty_bg": "#000000",
         "alacritty_fg": "#ebdbb2",
@@ -149,6 +153,10 @@ THEMES = {
         # Zathura
         "zathura_bg": "#fbf1c7",
         "zathura_fg": "#3c3836",
+        # Index (Tab) entries use the volume indicator's (xob) palette.
+        "zathura_index_fg": "#2e3436",
+        "zathura_index_active_bg": "#3584e4",
+        "zathura_index_active_fg": "#ffffff",
         # Alacritty
         "alacritty_bg": "#fbf1c7",
         "alacritty_fg": "#3c3836",
@@ -772,9 +780,9 @@ def switch_calibre_palette(theme):
     print(f"  calibre palette → {theme['calibre_palette']}")
 
 
-# Every zathura color option, mapped to the theme color it takes. "bg" and
-# "fg" are the theme's zathura_bg/zathura_fg; highlighted rows (the selected
-# index entry and completion) invert them. Covering every surface keeps the
+# Every zathura color option, mapped to the theme color it takes: the role
+# names the THEMES key zathura_<role>. The highlighted completion row inverts
+# bg/fg; the index entries have their own colors. Covering every surface keeps the
 # whole window, including the index (Tab) and the inputbar, on the theme bg.
 ZATHURA_COLORS = [
     ("default-bg", "bg"),
@@ -792,9 +800,9 @@ ZATHURA_COLORS = [
     ("completion-highlight-bg", "fg"),
     ("completion-highlight-fg", "bg"),
     ("index-bg", "bg"),
-    ("index-fg", "fg"),
-    ("index-active-bg", "fg"),
-    ("index-active-fg", "bg"),
+    ("index-fg", "index_fg"),
+    ("index-active-bg", "index_active_bg"),
+    ("index-active-fg", "index_active_fg"),
     ("render-loading-bg", "bg"),
     ("render-loading-fg", "fg"),
     ("recolor-lightcolor", "bg"),
@@ -808,7 +816,7 @@ def switch_zathura(theme):
     if not os.path.exists(path):
         print("  zathura → skipped (config not found)")
         return
-    colors = {"bg": theme["zathura_bg"], "fg": theme["zathura_fg"]}
+    colors = {role: theme[f"zathura_{role}"] for _, role in ZATHURA_COLORS}
     misses = replace_in_file(
         path,
         [
