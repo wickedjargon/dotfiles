@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """gdrive — back up and restore private files on Google Drive.
 
-Mirrors ~/d, ~/.ssh and ~/.gnupg to gdrive:Backup/new-user/ with rclone.
-Push and pull share one list of paths and excludes, so a restore never
+Mirrors ~/d/notes, ~/.ssh and ~/.gnupg to gdrive:Backup/new-user/ with
+rclone. --all backs up all of ~/d instead of just ~/d/notes (videos, books,
+...). Push and pull share one list of paths and excludes, so a restore never
 deletes local files the backup leaves out on purpose (e.g. ~/d/projects).
-Both directions preview deletions and ask before making them.
+Both directions preview deletions and ask first. Push refuses to take total
+Google storage past the free tier (FREE_LIMIT).
 
 Requires: rclone, with a Google Drive remote named "gdrive" (rclone config)
 """
 
+import json
 import os
 import re
 import subprocess
@@ -40,12 +43,22 @@ REMOTE_ROOT = f"{REMOTE_NAME}:Backup/new-user"
 HOME = os.path.expanduser("~")
 
 # name → (path relative to $HOME and to REMOTE_ROOT, rclone excludes).
-# Excluded paths are neither uploaded nor deleted in either direction.
+# Excluded paths are neither uploaded nor deleted in either direction; an
+# unanchored "<dir>/**" matches a directory of that name at any depth.
 TARGETS = {
-    "d":     ("d",      ["node_modules/**", "projects/**"]),
-    "ssh":   (".ssh",   []),
-    "gnupg": (".gnupg", []),
+    "notes": ("d/notes", []),
+    "ssh":   (".ssh",    []),
+    "gnupg": (".gnupg",  []),
+    "d":     ("d",       ["node_modules/**", "projects/**"]),
 }
+
+# What push/pull/status cover with no target named. "d" includes notes.
+DEFAULT_TARGETS = ["notes", "ssh", "gnupg"]
+ALL_TARGETS = ["d", "ssh", "gnupg"]
+
+# Google's free tier: Drive, Gmail and Photos together. Push refuses to go
+# past it.
+FREE_LIMIT = 15 * 10**9
 
 
 def local_path(name):
@@ -54,6 +67,10 @@ def local_path(name):
 
 def remote_path(name):
     return f"{REMOTE_ROOT}/{TARGETS[name][0]}/"
+
+
+def label(name):
+    return f"~/{TARGETS[name][0]}"
 
 
 def exclude_args(name):
@@ -74,6 +91,48 @@ def remote_configured():
     result = subprocess.run(["rclone", "listremotes"],
                             capture_output=True, text=True)
     return f"{REMOTE_NAME}:" in result.stdout.split()
+
+
+def local_size(name):
+    """Bytes in the target's local files, honoring its excludes."""
+    skip = {p[:-3] for p in TARGETS[name][1] if p.endswith("/**")}
+    total = 0
+    for root, dirs, files in os.walk(local_path(name)):
+        dirs[:] = [d for d in dirs if d not in skip]
+        for f in files:
+            path = os.path.join(root, f)
+            if not os.path.islink(path) and os.path.isfile(path):
+                total += os.path.getsize(path)
+    return total
+
+
+def check_free_tier(names):
+    """Die if pushing would take total Google storage past FREE_LIMIT.
+
+    Projection: everything Google counts now (Drive, Gmail, Photos, trash),
+    minus what is already in the backup, plus the files being pushed.
+    """
+    pushing = sum(local_size(name) for name in names)
+    about = subprocess.run(["rclone", "about", f"{REMOTE_NAME}:", "--json"],
+                           capture_output=True, text=True)
+    size = subprocess.run(["rclone", "size", REMOTE_ROOT, "--json"],
+                          capture_output=True, text=True)
+    try:
+        a = json.loads(about.stdout)
+        current = a.get("used", 0) + a.get("other", 0) + a.get("trashed", 0)
+        backed_up = json.loads(size.stdout).get("bytes", 0) \
+            if size.returncode == 0 else 0
+    except ValueError:
+        die("could not read Drive usage (rclone about); not pushing")
+    projected = current - backed_up + pushing
+    gb = lambda b: f"{b / 1e9:.1f} GB"
+    if projected > FREE_LIMIT:
+        die(f"push would use about {gb(projected)} of Google storage, over "
+            f"the {gb(FREE_LIMIT)} free tier.\n"
+            f"  {DIM}now {gb(current)} (Drive, Gmail, Photos), pushing "
+            f"{gb(pushing)}{RESET}")
+    info(f"Google storage after push: about {gb(projected)} of "
+         f"{gb(FREE_LIMIT)} free")
 
 
 # ── rclone output parsing ───────────────────────────────────────────
@@ -106,11 +165,11 @@ def cmd_status(names):
             capture_output=True, text=True,
         )
         c = parse_check_combined(result.stdout)
-        label = f"~/{TARGETS[name][0]}"
         if result.returncode not in (0, 1) or c["!"]:
-            print(f"  {YELLOW}!{RESET} {label:<10} {YELLOW}check failed{RESET}")
+            print(f"  {YELLOW}!{RESET} {label(name):<10} "
+                  f"{YELLOW}check failed{RESET}")
         elif not (c["-"] or c["+"] or c["*"]):
-            print(f"  {GREEN}●{RESET} {label:<10} in sync")
+            print(f"  {GREEN}●{RESET} {label(name):<10} in sync")
         else:
             parts = []
             if c["+"]:
@@ -119,7 +178,7 @@ def cmd_status(names):
                 parts.append(f"{c['-']} only on Drive")
             if c["*"]:
                 parts.append(f"{c['*']} differ")
-            print(f"  {YELLOW}●{RESET} {label:<10} {', '.join(parts)}")
+            print(f"  {YELLOW}●{RESET} {label(name):<10} {', '.join(parts)}")
 
 
 def confirm(prompt):
@@ -131,17 +190,18 @@ def confirm(prompt):
 
 def sync(names, direction, assume_yes):
     """Push (local → Drive) or pull (Drive → local) the given targets."""
+    if direction == "push":
+        check_free_tier(names)
     where = "Drive" if direction == "push" else "this machine"
     failed = []
     for name in names:
         src, dst = endpoints(name, direction)
         base = ["rclone", "sync", src, dst, *exclude_args(name)]
-        label = f"~/{TARGETS[name][0]}"
 
         preview = subprocess.run(base + ["--dry-run"],
                                  capture_output=True, text=True)
         if preview.returncode != 0:
-            warn(f"{label}: preview failed, skipped\n"
+            warn(f"{label(name)}: preview failed, skipped\n"
                  f"  {DIM}{preview.stderr.strip()[-300:]}{RESET}")
             failed.append(name)
             continue
@@ -149,8 +209,8 @@ def sync(names, direction, assume_yes):
         deletes = parse_dry_run_deletes(preview.stderr + preview.stdout)
         cmd = base
         if deletes and not assume_yes:
-            print(f"{YELLOW}!{RESET} {label}: {len(deletes)} file(s) would be "
-                  f"deleted from {where}:")
+            print(f"{YELLOW}!{RESET} {label(name)}: {len(deletes)} file(s) "
+                  f"would be deleted from {where}:")
             for path in deletes[:10]:
                 print(f"    {DIM}{path}{RESET}")
             if len(deletes) > 10:
@@ -158,12 +218,13 @@ def sync(names, direction, assume_yes):
             if not confirm("  Delete them? (no = copy without deleting)"):
                 cmd = ["rclone", "copy", *base[2:]]
 
-        info(f"{'Pushing' if direction == 'push' else 'Pulling'} {label}...")
+        info(f"{'Pushing' if direction == 'push' else 'Pulling'} "
+             f"{label(name)}...")
         if subprocess.run(cmd + ["--progress"]).returncode != 0:
-            warn(f"{label}: rclone sync failed")
+            warn(f"{label(name)}: rclone sync failed")
             failed.append(name)
             continue
-        ok(label)
+        ok(label(name))
 
     if direction == "pull":
         fix_permissions(names)
@@ -190,7 +251,7 @@ def fix_permissions(names):
 
 # ── Help + Main ─────────────────────────────────────────────────────
 HELP_TEXT = f"""\
-usage: gdrive [command] [{'|'.join(TARGETS)}] [--yes]
+usage: gdrive [command] [{'|'.join(TARGETS)}] [--all] [--yes]
 
 Back up and restore private files on Google Drive ({REMOTE_ROOT}/).
 
@@ -202,19 +263,25 @@ commands:
 Saying no to deleting still copies new and changed files.
 
 targets:
-  d                             ~/d (without projects/ and node_modules/)
+  notes                         ~/d/notes
   ssh                           ~/.ssh
   gnupg                         ~/.gnupg
-  (none)                        all of them
+  d                             all of ~/d (no projects/, node_modules/)
+  (none)                        notes, ssh and gnupg
 
 options:
+  -a, --all                     all of ~/d instead of just ~/d/notes
   -y, --yes                     delete without asking
+
+Push refuses to take total Google storage (Drive, Gmail, Photos) past
+the 15 GB free tier.
 
 examples:
   gdrive                        show what differs from Drive
-  gdrive push                   back up everything
-  gdrive pull                   restore everything on a new machine
-  gdrive pull ssh               restore only ~/.ssh"""
+  gdrive push                   back up notes, ~/.ssh and ~/.gnupg
+  gdrive pull                   restore them on a new machine
+  gdrive pull ssh               restore only ~/.ssh
+  gdrive push --all             also back up videos, books, etc. in ~/d"""
 
 
 def main():
@@ -229,11 +296,13 @@ def main():
             f"  Create a Google Drive remote with that name: rclone config")
 
     args = sys.argv[1:]
-    assume_yes = False
-    for flag in ("-y", "--yes"):
-        while flag in args:
-            args.remove(flag)
-            assume_yes = True
+    flags = {"yes": ("-y", "--yes"), "all": ("-a", "--all")}
+    found = {key: False for key in flags}
+    for key, spellings in flags.items():
+        for flag in spellings:
+            while flag in args:
+                args.remove(flag)
+                found[key] = True
 
     command = args[0] if args else None
     rest = args[1:]
@@ -241,12 +310,12 @@ def main():
     for name in rest:
         if name not in TARGETS:
             die(f"unknown target '{name}' (choose from: {', '.join(TARGETS)})")
-    names = rest or list(TARGETS)
+    names = rest or (ALL_TARGETS if found["all"] else DEFAULT_TARGETS)
 
     if command is None:
-        cmd_status(list(TARGETS))
+        cmd_status(names)
     elif command in ("push", "pull"):
-        sync(names, command, assume_yes)
+        sync(names, command, found["yes"])
     else:
         print(f"Error: unknown command '{command}'", file=sys.stderr)
         print("Run 'gdrive --help' for usage.", file=sys.stderr)

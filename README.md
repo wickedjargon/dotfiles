@@ -64,7 +64,7 @@ update
 
 ### 3. Restore Private Files
 
-Create a Google Drive remote named `gdrive`, then pull down your private files:
+Create a Google Drive remote named `gdrive`, then pull down `~/d/notes`, `~/.ssh` and `~/.gnupg`:
 
 ```bash
 rclone config

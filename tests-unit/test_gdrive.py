@@ -37,12 +37,17 @@ def world(tmp_path, monkeypatch):
     """A fake $HOME and a local directory standing in for the remote."""
     home, remote = tmp_path / "home", tmp_path / "remote"
     for base in (home, remote):
-        (base / "d").mkdir(parents=True)
+        (base / "d" / "notes").mkdir(parents=True)
         (base / ".ssh").mkdir()
         (base / ".gnupg").mkdir()
     monkeypatch.setattr(gdrive, "HOME", str(home))
     monkeypatch.setattr(gdrive, "REMOTE_ROOT", str(remote))
+    # The quota check talks to the real Drive; tested separately below.
+    monkeypatch.setattr(gdrive, "check_free_tier", lambda *a: None)
     return home, remote
+
+
+BINARY = b"\x00\x01video bytes\xff"
 
 
 @needs_rclone
@@ -117,3 +122,73 @@ class TestMain:
         monkeypatch.setattr(gdrive, "sync", lambda *a: calls.append(a))
         self._main(monkeypatch, ["--yes", "pull", "ssh"])
         assert calls == [(["ssh"], "pull", True)]
+
+    @pytest.mark.parametrize("argv,expected", [
+        (["push"], ["notes", "ssh", "gnupg"]),
+        (["push", "--all"], ["d", "ssh", "gnupg"]),
+        (["pull", "-a"], ["d", "ssh", "gnupg"]),
+        (["push", "notes"], ["notes"]),
+    ])
+    def test_target_selection(self, monkeypatch, argv, expected):
+        monkeypatch.setattr(gdrive, "which", lambda _: "/usr/bin/rclone")
+        monkeypatch.setattr(gdrive, "remote_configured", lambda: True)
+        calls = []
+        monkeypatch.setattr(gdrive, "sync", lambda names, *a: calls.append(names))
+        self._main(monkeypatch, argv)
+        assert calls == [expected]
+
+
+@needs_rclone
+class TestDefaults:
+    def test_push_defaults_to_notes_ssh_gnupg(self, world):
+        home, remote = world
+        (home / "d" / "notes" / "todo.md").write_text("todo")
+        (home / "d" / "video.mp4").write_bytes(BINARY)
+        (home / ".gnupg" / "pubring.kbx").write_bytes(BINARY)
+        gdrive.sync(gdrive.DEFAULT_TARGETS, "push", assume_yes=True)
+        assert (remote / "d" / "notes" / "todo.md").exists()
+        assert (remote / ".gnupg" / "pubring.kbx").read_bytes() == BINARY
+        assert not (remote / "d" / "video.mp4").exists()
+
+    def test_all_pushes_rest_of_d(self, world):
+        home, remote = world
+        (home / "d" / "notes" / "todo.md").write_text("todo")
+        (home / "d" / "video.mp4").write_bytes(BINARY)
+        gdrive.sync(gdrive.ALL_TARGETS, "push", assume_yes=True)
+        assert (remote / "d" / "video.mp4").read_bytes() == BINARY
+        assert (remote / "d" / "notes" / "todo.md").exists()
+
+    def test_default_pull_leaves_rest_of_d_alone(self, world):
+        home, remote = world
+        (home / "d" / "video.mp4").write_bytes(BINARY)
+        (remote / "d" / "notes" / "todo.md").write_text("todo")
+        gdrive.sync(gdrive.DEFAULT_TARGETS, "pull", assume_yes=True)
+        assert (home / "d" / "video.mp4").exists()
+        assert (home / "d" / "notes" / "todo.md").exists()
+
+
+class TestFreeTier:
+    def _check(self, monkeypatch, used, other, backed_up, pushing):
+        import json as _json
+        import subprocess as sp
+
+        monkeypatch.setattr(gdrive, "local_size", lambda name: pushing)
+
+        def fake_run(cmd, **kw):
+            if "about" in cmd:
+                out = {"used": used, "other": other, "trashed": 0}
+            else:
+                out = {"bytes": backed_up}
+            return sp.CompletedProcess(cmd, 0, _json.dumps(out), "")
+        monkeypatch.setattr(gdrive.subprocess, "run", fake_run)
+        gdrive.check_free_tier(["d"])
+
+    def test_under_limit_passes(self, monkeypatch):
+        self._check(monkeypatch, used=1 * 10**9, other=9 * 10**9,
+                    backed_up=1 * 10**9, pushing=2 * 10**9)
+
+    def test_over_limit_refuses(self, monkeypatch, capsys):
+        with pytest.raises(SystemExit):
+            self._check(monkeypatch, used=1 * 10**9, other=10 * 10**9,
+                        backed_up=0, pushing=13 * 10**9)
+        assert "free tier" in capsys.readouterr().err
