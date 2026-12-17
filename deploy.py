@@ -449,6 +449,20 @@ def handle_error(args, cli, message, is_fatal=False):
         return response == "y"
 
 
+def print_problem_summary(json_result):
+    """Repeat every error and warning at the end of the run, since the
+    original messages have usually scrolled off the screen by then."""
+    for title, items, color in (
+        ("Errors", json_result.get("errors", []), "\033[31m"),
+        ("Warnings", json_result.get("warnings", []), "\033[33m"),
+    ):
+        if not items:
+            continue
+        print(f"  {color}{title}:\033[0m")
+        for item in items:
+            print(f"  {color}  - {item}\033[0m")
+
+
 def _json_exit(data, code=1):
     """Print a consistent JSON result and exit.
 
@@ -912,9 +926,11 @@ def main(argv=None):
             print(
                 f"\033[33m  Deployment complete (with some errors) in {elapsed_str}.\033[0m"
             )
-            print(f"  Check {deploy_lib.LOG_FILE} for details.")
         else:
             print(f"\033[32m  Deployment complete in {elapsed_str}!\033[0m")
+        print_problem_summary(json_result)
+        if had_errors:
+            print(f"  Check {deploy_lib.LOG_FILE} for details.")
 
     sys.exit(0)
 
