@@ -182,17 +182,13 @@ psync status
 
 ### 12. Bluetooth Setup
 
-Pair and trust your Bluetooth devices via `bluetoothctl`:
+Pair (and trust) your Bluetooth devices with `bt`:
 
 ```bash
-bluetoothctl
-power on
-agent on
-default-agent
-scan on
-pair XX:XX:XX:XX:XX:XX
-trust XX:XX:XX:XX:XX:XX
-connect XX:XX:XX:XX:XX:XX
+bt toggle                    # only if Bluetooth is off
+bt scan
+bt pair XX:XX:XX:XX:XX:XX
+bt connect XX:XX:XX:XX:XX:XX
 ```
 
 ### 13. Vimium Key Mappings
