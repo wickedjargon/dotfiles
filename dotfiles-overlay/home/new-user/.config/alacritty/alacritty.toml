@@ -13,7 +13,7 @@ padding = { x = 2, y = 2 }
 [colors]
 # Default colors
 [colors.primary]
-background = "#0d0e1c"
+background = "#000000"
 foreground = "#ebdbb2"
 
 # Normal colors

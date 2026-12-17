@@ -4,6 +4,7 @@ import configparser
 import json
 import os
 import subprocess
+from pathlib import Path
 
 import pytest
 from helpers import get_bin_path, import_script
@@ -462,7 +463,7 @@ class TestAlacritty:
         theme_mod.switch_alacritty(theme_mod.THEMES["light"])
         theme_mod.switch_alacritty(theme_mod.THEMES["dark"])
         content = (fake_home / ".config" / "alacritty" / "alacritty.toml").read_text()
-        assert '"#0d0e1c"' in content  # dark bg
+        assert '"#000000"' in content  # dark bg
         assert '"#ebdbb2"' in content  # dark fg
 
     def test_missing_config(self, fake_home):
@@ -571,12 +572,27 @@ class TestZathura:
         theme_mod.switch_zathura(theme_mod.THEMES["light"])
         theme_mod.switch_zathura(theme_mod.THEMES["dark"])
         content = (fake_home / ".config" / "zathura" / "zathurarc").read_text()
-        assert "set default-bg \\#0d0e1c" in content
-        assert "set recolor-lightcolor \\#0d0e1c" in content
+        assert "set default-bg \\#000000" in content
+        assert "set recolor-lightcolor \\#000000" in content
 
     def test_missing_config(self, fake_home):
         os.remove(str(fake_home / ".config" / "zathura" / "zathurarc"))
         theme_mod.switch_zathura(theme_mod.THEMES["light"])
+
+    def test_overlay_config_has_every_color(self, fake_home):
+        """The shipped zathurarc must set every color the switcher rewrites,
+        so no surface (e.g. the Tab index) falls back to zathura's default."""
+        import shutil
+        overlay = (Path(get_bin_path("theme")).parent.parent.parent
+                   / ".config" / "zathura" / "zathurarc")
+        dest = fake_home / ".config" / "zathura" / "zathurarc"
+        shutil.copy(overlay, dest)
+        theme_mod.switch_zathura(theme_mod.THEMES["dark"])
+        content = dest.read_text()
+        for key, role in theme_mod.ZATHURA_COLORS:
+            color = theme_mod.THEMES["dark"][f"zathura_{role}"]
+            assert f"set {key} \\{color}" in content, key
+        assert "set recolor false" in content
 
 
 # ── Integration Tests ────────────────────────────────────────────────────────

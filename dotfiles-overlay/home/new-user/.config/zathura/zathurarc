@@ -4,18 +4,29 @@ set page-padding 1
 set selection-clipboard clipboard
 # Show pages in their original colors; `ii` toggles inverted colors.
 set recolor false
-set default-bg \#0d0e1c
+# Colors are rewritten by `theme`; every surface uses the theme bg.
+set default-bg \#000000
 set default-fg \#ebdbb2
-set recolor-lightcolor \#0d0e1c
-set recolor-darkcolor \#ebdbb2
-set statusbar-bg \#0d0e1c
+set statusbar-bg \#000000
 set statusbar-fg \#ebdbb2
-set index-bg \#0d0e1c
+set inputbar-bg \#000000
+set inputbar-fg \#ebdbb2
+set notification-bg \#000000
+set notification-fg \#ebdbb2
+set completion-bg \#000000
+set completion-fg \#ebdbb2
+set completion-group-bg \#000000
+set completion-group-fg \#ebdbb2
+set completion-highlight-bg \#ebdbb2
+set completion-highlight-fg \#000000
+set index-bg \#000000
 set index-fg \#ebdbb2
 set index-active-bg \#ebdbb2
-set index-active-fg \#0d0e1c
-set notification-bg \#0d0e1c
-set notification-fg \#ebdbb2
+set index-active-fg \#000000
+set render-loading-bg \#000000
+set render-loading-fg \#ebdbb2
+set recolor-lightcolor \#000000
+set recolor-darkcolor \#ebdbb2
 
 map u scroll half-up
 map d scroll half-down

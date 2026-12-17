@@ -67,10 +67,10 @@ THEMES = {
         "calibre_theme": "sepia-dark",
         "calibre_palette": "dark",
         # Zathura
-        "zathura_bg": "#0d0e1c",
+        "zathura_bg": "#000000",
         "zathura_fg": "#ebdbb2",
         # Alacritty
-        "alacritty_bg": "#0d0e1c",
+        "alacritty_bg": "#000000",
         "alacritty_fg": "#ebdbb2",
         "alacritty_normal": {
             "black": "#1d2021",
@@ -772,64 +772,58 @@ def switch_calibre_palette(theme):
     print(f"  calibre palette → {theme['calibre_palette']}")
 
 
+# Every zathura color option, mapped to the theme color it takes. "bg" and
+# "fg" are the theme's zathura_bg/zathura_fg; highlighted rows (the selected
+# index entry and completion) invert them. Covering every surface keeps the
+# whole window, including the index (Tab) and the inputbar, on the theme bg.
+ZATHURA_COLORS = [
+    ("default-bg", "bg"),
+    ("default-fg", "fg"),
+    ("statusbar-bg", "bg"),
+    ("statusbar-fg", "fg"),
+    ("inputbar-bg", "bg"),
+    ("inputbar-fg", "fg"),
+    ("notification-bg", "bg"),
+    ("notification-fg", "fg"),
+    ("completion-bg", "bg"),
+    ("completion-fg", "fg"),
+    ("completion-group-bg", "bg"),
+    ("completion-group-fg", "fg"),
+    ("completion-highlight-bg", "fg"),
+    ("completion-highlight-fg", "bg"),
+    ("index-bg", "bg"),
+    ("index-fg", "fg"),
+    ("index-active-bg", "fg"),
+    ("index-active-fg", "bg"),
+    ("render-loading-bg", "bg"),
+    ("render-loading-fg", "fg"),
+    ("recolor-lightcolor", "bg"),
+    ("recolor-darkcolor", "fg"),
+]
+
+
 def switch_zathura(theme):
-    """Update ~/.config/zathura/zathurarc recolor background."""
+    """Update every color in ~/.config/zathura/zathurarc."""
     path = os.path.join(HOME, ".config", "zathura", "zathurarc")
     if not os.path.exists(path):
         print("  zathura → skipped (config not found)")
         return
+    colors = {"bg": theme["zathura_bg"], "fg": theme["zathura_fg"]}
     misses = replace_in_file(
         path,
         [
             (
-                r"(set\s+recolor-darkcolor\s+\\*)#[0-9a-fA-F]+",
-                rf'\g<1>{theme["zathura_fg"]}',
-            ),
-            (r"(set\s+default-fg\s+\\*)#[0-9a-fA-F]+", rf'\g<1>{theme["zathura_fg"]}'),
-            (
-                r"(set\s+recolor-lightcolor\s+\\*)#[0-9a-fA-F]+",
-                rf'\g<1>{theme["zathura_bg"]}',
-            ),
-            (r"(set\s+default-bg\s+\\*)#[0-9a-fA-F]+", rf'\g<1>{theme["zathura_bg"]}'),
-            (
-                r"(set\s+statusbar-bg\s+\\*)#[0-9a-fA-F]+",
-                rf'\g<1>{theme["zathura_bg"]}',
-            ),
-            (
-                r"(set\s+statusbar-fg\s+\\*)#[0-9a-fA-F]+",
-                rf'\g<1>{theme["zathura_fg"]}',
-            ),
-            (
-                r"(set\s+index-bg\s+\\*)#[0-9a-fA-F]+",
-                rf'\g<1>{theme["zathura_bg"]}',
-            ),
-            (
-                r"(set\s+index-fg\s+\\*)#[0-9a-fA-F]+",
-                rf'\g<1>{theme["zathura_fg"]}',
-            ),
-            (
-                r"(set\s+index-active-bg\s+\\*)#[0-9a-fA-F]+",
-                rf'\g<1>{theme["zathura_fg"]}',
-            ),
-            (
-                r"(set\s+index-active-fg\s+\\*)#[0-9a-fA-F]+",
-                rf'\g<1>{theme["zathura_bg"]}',
-            ),
-            (
-                r"(set\s+notification-bg\s+\\*)#[0-9a-fA-F]+",
-                rf'\g<1>{theme["zathura_bg"]}',
-            ),
-            (
-                r"(set\s+notification-fg\s+\\*)#[0-9a-fA-F]+",
-                rf'\g<1>{theme["zathura_fg"]}',
-            ),
+                rf"(set\s+{re.escape(key)}\s+\\*)#[0-9a-fA-F]+",
+                rf"\g<1>{colors[role]}",
+            )
+            for key, role in ZATHURA_COLORS
         ],
     )
     report(
         "zathura",
         misses,
         f"zathura → bg:{theme['zathura_bg']} fg:{theme['zathura_fg']}",
-        12,
+        len(ZATHURA_COLORS),
     )
 
 
