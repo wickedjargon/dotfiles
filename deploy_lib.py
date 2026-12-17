@@ -8,6 +8,7 @@ dotfile overlay deployment, patching, and service configuration.
 This module is imported by deploy.py, which is the sole entry point.
 """
 
+import collections
 import datetime
 import os
 import pwd
@@ -16,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -41,14 +43,8 @@ def run_command_with_retry(cmd, max_retries=3, delay=2, **kwargs):
     return None  # Should not be reached due to raise
 
 
-def apt_get(args, check=True, timeout=1800, quiet=True):
-    """Run `apt-get <args>` non-interactively.
-
-    Forces DEBIAN_FRONTEND=noninteractive plus conffile-handling options so a
-    fresh-machine run can never block on a dpkg/debconf prompt (which `-y`
-    alone does not answer), and always applies a timeout so a wedged apt can't
-    hang the deploy forever. Returns the CompletedProcess.
-    """
+def _apt_get_cmd(args):
+    """Build a non-interactive `apt-get <args>` command and its environment."""
     env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
     cmd = ["apt-get", args[0]]
     # Conffile policy only matters for commands that unpack packages.
@@ -60,10 +56,82 @@ def apt_get(args, check=True, timeout=1800, quiet=True):
             "Dpkg::Options::=--force-confdef",
         ]
     cmd += list(args[1:])
+    return cmd, env
+
+
+def apt_get(args, check=True, timeout=1800, quiet=True):
+    """Run `apt-get <args>` non-interactively.
+
+    Forces DEBIAN_FRONTEND=noninteractive plus conffile-handling options so a
+    fresh-machine run can never block on a dpkg/debconf prompt (which `-y`
+    alone does not answer), and always applies a timeout so a wedged apt can't
+    hang the deploy forever. Returns the CompletedProcess.
+    """
+    cmd, env = _apt_get_cmd(args)
     stream = subprocess.DEVNULL if quiet else None
     return subprocess.run(
         cmd, check=check, env=env, timeout=timeout, stdout=stream, stderr=stream
     )
+
+
+def run_streaming(cmd, on_line, timeout, env=None, cwd=None):
+    """Run cmd, calling on_line(line) for each line of stdout+stderr as it
+    arrives.
+
+    Raises CalledProcessError on a non-zero exit and TimeoutExpired if it runs
+    longer than timeout seconds (the process is killed). Both carry the last
+    200 output lines in .output, for log_error.
+    """
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+        env=env,
+        cwd=cwd,
+    )
+    timed_out = threading.Event()
+
+    def kill():
+        timed_out.set()
+        proc.kill()
+
+    timer = threading.Timer(timeout, kill)
+    timer.start()
+    tail = collections.deque(maxlen=200)
+    try:
+        for line in proc.stdout:
+            tail.append(line)
+            on_line(line)
+        proc.wait()
+    finally:
+        timer.cancel()
+        proc.stdout.close()
+    if timed_out.is_set():
+        raise subprocess.TimeoutExpired(cmd, timeout, output="".join(tail))
+    if proc.returncode != 0:
+        raise subprocess.CalledProcessError(
+            proc.returncode, cmd, output="".join(tail)
+        )
+
+
+# apt prints this once per package it finishes installing.
+APT_SETTING_UP = re.compile(r"^Setting up ([^\s:]+)(?::\S+)? \(")
+
+
+def apt_install_batch(packages, on_installed, timeout=3600):
+    """Install all packages in one apt-get call (triggers run once instead of
+    once per package). Calls on_installed(name) as apt sets up each one,
+    dependencies included. Raises like run_streaming."""
+    cmd, env = _apt_get_cmd(["install", "-y", *packages])
+
+    def on_line(line):
+        m = APT_SETTING_UP.match(line)
+        if m:
+            on_installed(m.group(1))
+
+    run_streaming(cmd, on_line, timeout, env=env)
 
 
 def get_user_home(username):
@@ -823,30 +891,68 @@ def install_packages(packages, tui, start_row):
         log_error("Failed to upgrade system packages; continuing", e)
         start_row += 1
 
-    # Install packages one by one
+    # Install everything in one apt call (fast: triggers run once), showing
+    # each listed package as apt finishes it. If the batch fails (e.g. one
+    # unknown package name makes apt refuse all of them), fall back to one
+    # package at a time so the failures name exact packages.
     failed_packages = []
-    already_installed = []
+    already_installed = [p for p in packages if is_package_installed(p)]
+    to_install = [p for p in packages if p not in already_installed]
 
     progress_row = start_row
     start_row += 1
+    shown = 0
 
-    for i, package in enumerate(packages, 1):
-        # Update progress line
-        progress_msg = f"Installing Package {i}/{len(packages)}: {package[:30]}"
+    def show(package):
+        nonlocal shown
+        shown += 1
+        progress_msg = f"Installing Package {shown}/{len(packages)}: {package[:30]}"
         tui.show_message(progress_row, 4, progress_msg.ljust(60), color_pair=0)
         tui.stdscr.refresh()
 
-        # Check if already installed
-        if is_package_installed(package):
-            already_installed.append(package)
-            continue
+    for package in already_installed:
+        show(package)
 
-        # Install the package
+    pending = set(to_install)
+
+    def on_installed(name):
+        if name in pending:
+            pending.discard(name)
+            show(name)
+
+    if to_install:
         try:
-            apt_get(["install", "-y", package], check=True, timeout=600)
+            apt_install_batch(to_install, on_installed)
+            # Names apt doesn't print as-is (e.g. virtual packages).
+            for package in to_install:
+                if package in pending:
+                    pending.discard(package)
+                    show(package)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
-            log_error(f"Failed to install package: {package}", e)
-            failed_packages.append(package)
+            log_error("Batch apt install failed; installing one at a time", e)
+            # Finish configuring anything the failed batch left half-done.
+            try:
+                subprocess.run(
+                    ["dpkg", "--configure", "-a"],
+                    env=dict(os.environ, DEBIAN_FRONTEND="noninteractive"),
+                    capture_output=True,
+                    timeout=1800,
+                )
+            except subprocess.TimeoutExpired as e2:
+                log_error("dpkg --configure -a timed out", e2)
+
+            for package in to_install:
+                if package not in pending:
+                    continue  # finished during the batch, already shown
+                pending.discard(package)
+                show(package)
+                if is_package_installed(package):
+                    continue
+                try:
+                    apt_get(["install", "-y", package], check=True, timeout=600)
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+                    log_error(f"Failed to install package: {package}", e)
+                    failed_packages.append(package)
 
     # Packages that predate this deploy (e.g. pulled in by the installer's
     # desktop task) carry apt's "automatic" mark, so a later autoremove deletes
@@ -1582,8 +1688,15 @@ def user_session_command(username, cmd):
     ]
 
 
-def _run_logged(username, cmd, timeout):
-    """Run cmd as the user, appending all output to ARCHBOX_LOG_FILE.
+# Lines that scripts/install_arch_packages.py prints with this prefix are
+# shown on screen (e.g. "Installing pacman Package 3/63: ripgrep"); all other
+# output only goes to the log. Keep in sync with that script.
+PROGRESS_MARK = "[[progress]] "
+
+
+def _run_logged(username, cmd, timeout, on_progress=None):
+    """Run cmd as the user, appending all output to ARCHBOX_LOG_FILE and
+    passing PROGRESS_MARK lines (without the mark) to on_progress.
 
     The log stays root-owned while it's being written: with the default
     fs.protected_regular, root may not open a file in sticky /tmp that another
@@ -1593,12 +1706,17 @@ def _run_logged(username, cmd, timeout):
         os.chmod(ARCHBOX_LOG_FILE, 0o600)
         log.write(f"\n$ {' '.join(cmd)}\n")
         log.flush()
-        subprocess.run(
+
+        def on_line(line):
+            log.write(line)
+            log.flush()
+            if on_progress and line.startswith(PROGRESS_MARK):
+                on_progress(line[len(PROGRESS_MARK):].strip())
+
+        run_streaming(
             user_session_command(username, cmd),
-            check=True,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            timeout=timeout,
+            on_line,
+            timeout,
             cwd=get_user_home(username),
         )
 
@@ -1647,7 +1765,8 @@ def setup_archbox(username, script_dir, tui, row):
             ("Creating archbox container...",
              ["bash", str(stage / "scripts/create-archbox.sh")], 1800),
             ("Installing Arch packages in archbox...",
-             enter + ["python3", str(stage / "scripts/install_arch_packages.py")], 7200),
+             # -u: unbuffered, so progress lines arrive as they happen.
+             enter + ["python3", "-u", str(stage / "scripts/install_arch_packages.py")], 7200),
             ("Installing Steam in archbox...",
              enter + ["bash", str(stage / "scripts/setup-steam.sh")], 3600),
         ]
@@ -1655,7 +1774,10 @@ def setup_archbox(username, script_dir, tui, row):
             tui.show_progress(row, label, success=None)
             tui.stdscr.refresh()
             try:
-                _run_logged(username, cmd, timeout)
+                _run_logged(
+                    username, cmd, timeout,
+                    on_progress=lambda msg: tui.show_message(row, 4, msg),
+                )
                 tui.show_progress(row, label, success=True)
                 row += 1
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:

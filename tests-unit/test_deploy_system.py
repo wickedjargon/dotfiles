@@ -73,45 +73,34 @@ class TestDeploySystem(unittest.TestCase):
         # It's cleaner to mock deploy_lib.is_package_installed directly.
         pass
 
+    @patch('deploy_lib.run_streaming')
     @patch('deploy_lib.is_package_installed')
     @patch('subprocess.run')
-    def test_install_packages_mixed(self, mock_run, mock_is_installed):
+    def test_install_packages_mixed(self, mock_run, mock_is_installed, mock_stream):
         # Test installing a mix of existing and new packages
         packages = ['already-there', 'new-pkg']
-        MagicMock()
-        
-        # is_package_installed side effect
-        def is_installed_side_effect(pkg):
-            return pkg == 'already-there'
-            
-        mock_is_installed.side_effect = is_installed_side_effect
-        
-        # apt-get update returns success so install proceeds
+        mock_is_installed.side_effect = lambda pkg: pkg == 'already-there'
+
+        # apt-get update/upgrade return success so install proceeds
         mock_run.return_value = MagicMock(returncode=0)
 
-        # Run
         deploy_lib.install_packages(packages, MagicMock(), 0)
 
         calls = mock_run.call_args_list
 
-        # Verify apt-get install called ONLY for new-pkg (not already-there).
-        # Commands now run non-interactively, so match on the command list
-        # rather than the full call signature.
-        install_calls = [
-            c for c in calls if c[0][0][:2] == ['apt-get', 'install']
-        ]
-        self.assertEqual(len(install_calls), 1)
-        install_cmd = install_calls[0][0][0]
+        # The batch apt-get install covers ONLY new-pkg (not already-there).
+        mock_stream.assert_called_once()
+        install_cmd = mock_stream.call_args.args[0]
+        self.assertEqual(install_cmd[:2], ['apt-get', 'install'])
         self.assertIn('new-pkg', install_cmd)
         self.assertNotIn('already-there', install_cmd)
 
         # Non-interactive hardening: noninteractive env, conffile policy, timeout
-        install_kwargs = install_calls[0][1]
         self.assertEqual(
-            install_kwargs['env'].get('DEBIAN_FRONTEND'), 'noninteractive'
+            mock_stream.call_args.kwargs['env'].get('DEBIAN_FRONTEND'), 'noninteractive'
         )
         self.assertIn('Dpkg::Options::=--force-confold', install_cmd)
-        self.assertIn('timeout', install_kwargs)
+        self.assertGreater(mock_stream.call_args.args[2], 0)  # timeout
 
         # Verify apt-get update was called
         update_calls = [c for c in calls if c[0][0][:2] == ['apt-get', 'update']]

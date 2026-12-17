@@ -184,7 +184,7 @@ class TestLogFile(unittest.TestCase):
     def test_run_logged_never_chowns(self, mock_chown, _pw):
         with tempfile.TemporaryDirectory() as d, \
                 patch.object(deploy_lib, "ARCHBOX_LOG_FILE", f"{d}/a.log"), \
-                patch("subprocess.run"):
+                patch.object(deploy_lib, "run_streaming"):
             deploy_lib._run_logged("u", ["true"], timeout=5)
             deploy_lib._run_logged("u", ["true"], timeout=5)
         mock_chown.assert_not_called()

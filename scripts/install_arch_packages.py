@@ -8,12 +8,17 @@ Installs official (pacman) and AUR packages on an Arch Linux system.
 - Enables the [multilib] repo (steam and its lib32-* deps live there).
 - Bootstraps yay from source if not already installed.
 - Skips packages that are already installed.
+- Installs pacman packages in one batch, falling back to one at a time if the
+  batch fails, so failures name exact packages.
+- Prints one "[[progress]] Installing ... Package i/N: name" line per listed
+  package; deploy.py --with-archbox shows those on screen.
 - Reports any packages that failed to install.
 
 Must be run as a normal user (not root).
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -27,6 +32,24 @@ NPM_PACKAGES_FILE = REPO_ROOT / "packages" / "arch-npm-packages.txt"
 YAY_GIT_URL = "https://aur.archlinux.org/yay.git"
 PACMAN_CONF = Path("/etc/pacman.conf")
 MULTILIB_BLOCK = "\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n"
+
+# Keep in sync with deploy_lib.PROGRESS_MARK.
+PROGRESS_MARK = "[[progress]] "
+
+# pacman prints one of these per package when progress bars are off.
+PACMAN_OP = re.compile(r"^(?:installing|upgrading|reinstalling|downgrading) (\S+)\.\.\.$")
+
+
+class Progress:
+    """Prints "Installing <kind> Package i/N: name" lines for deploy.py."""
+
+    def __init__(self, kind: str, total: int):
+        self.kind, self.total, self.count = kind, total, 0
+
+    def show(self, package: str) -> None:
+        self.count += 1
+        print(f"{PROGRESS_MARK}Installing {self.kind} Package "
+              f"{self.count}/{self.total}: {package}", flush=True)
 
 
 def read_package_list(filepath: Path) -> list[str]:
@@ -93,9 +116,36 @@ def is_installed(package: str) -> bool:
     return result.returncode == 0
 
 
+def run_pacman_batch(packages: list[str], on_installed) -> int:
+    """Install packages in one pacman call, echoing its output and calling
+    on_installed(name) as pacman reports each one. Returns the exit code."""
+    proc = subprocess.Popen(
+        ["sudo", "pacman", "-S", "--noconfirm", "--needed", "--noprogressbar",
+         *packages],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        errors="replace",
+    )
+    for line in proc.stdout:
+        sys.stdout.write(line)
+        m = PACMAN_OP.match(line.strip())
+        if m:
+            on_installed(m.group(1))
+    sys.stdout.flush()
+    return proc.wait()
+
+
 def install_pacman_packages(packages: list[str]) -> list[str]:
-    """Install official repo packages via sudo pacman. Returns failed packages."""
+    """Install official repo packages via sudo pacman. Returns failed packages.
+
+    One batch first (faster than a pacman run per package). If it fails, e.g.
+    because one name no longer exists, pacman installs nothing, so retry one
+    at a time and report exactly which packages failed.
+    """
+    progress = Progress("pacman", len(packages))
     to_install = [p for p in packages if not is_installed(p)]
+    for p in packages:
+        if p not in to_install:
+            progress.show(p)
 
     if not to_install:
         print("All pacman packages are already installed.")
@@ -105,16 +155,33 @@ def install_pacman_packages(packages: list[str]) -> list[str]:
     for p in to_install:
         print(f"  - {p}")
 
-    result = subprocess.run(
-        ["sudo", "pacman", "-S", "--noconfirm", "--needed", *to_install]
-    )
+    pending = set(to_install)
 
-    if result.returncode != 0:
-        # Figure out which ones actually failed by re-checking
-        failed = [p for p in to_install if not is_installed(p)]
-        return failed
+    def on_installed(name: str) -> None:
+        if name in pending:
+            pending.discard(name)
+            progress.show(name)
 
-    return []
+    if run_pacman_batch(to_install, on_installed) == 0:
+        for p in to_install:  # names pacman didn't print as-is (groups etc.)
+            if p in pending:
+                pending.discard(p)
+                progress.show(p)
+        return [p for p in to_install if not is_installed(p)]
+
+    print("\nBatch pacman install failed; installing one at a time.")
+    failed = []
+    for p in to_install:
+        if p not in pending:
+            continue  # installed during the batch, already shown
+        pending.discard(p)
+        progress.show(p)
+        if is_installed(p):
+            continue
+        result = subprocess.run(["sudo", "pacman", "-S", "--noconfirm", "--needed", p])
+        if result.returncode != 0 or not is_installed(p):
+            failed.append(p)
+    return failed
 
 
 def install_yay() -> bool:
@@ -147,7 +214,11 @@ def install_yay() -> bool:
 
 def install_aur_packages(packages: list[str]) -> list[str]:
     """Install AUR packages via yay. Returns failed packages."""
+    progress = Progress("AUR", len(packages))
     to_install = [p for p in packages if not is_installed(p)]
+    for p in packages:
+        if p not in to_install:
+            progress.show(p)
 
     if not to_install:
         print("All AUR packages are already installed.")
@@ -159,6 +230,7 @@ def install_aur_packages(packages: list[str]) -> list[str]:
 
     failed = []
     for pkg in to_install:
+        progress.show(pkg)
         result = subprocess.run(
             ["yay", "-S", "--noconfirm", "--needed", pkg]
         )
@@ -184,7 +256,11 @@ def install_npm_packages(packages: list[str]) -> list[str]:
     Globals land in ~/.npm-global via the prefix in ~/.npmrc, so no sudo is
     needed and the home-shared install is visible outside the container.
     """
+    progress = Progress("npm", len(packages))
     to_install = [p for p in packages if not is_npm_installed(p)]
+    for p in packages:
+        if p not in to_install:
+            progress.show(p)
 
     if not to_install:
         print("All npm packages are already installed.")
@@ -196,6 +272,7 @@ def install_npm_packages(packages: list[str]) -> list[str]:
 
     failed = []
     for pkg in to_install:
+        progress.show(pkg)
         result = subprocess.run(["npm", "install", "-g", pkg])
         if result.returncode != 0 or not is_npm_installed(pkg):
             failed.append(pkg)
