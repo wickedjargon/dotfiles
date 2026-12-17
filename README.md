@@ -40,7 +40,7 @@ Boot the USB stick and pick `Install`.
 
 ### Option B: Regular netinst ISO, preseed by URL
 
-On the boot menu, pick `Advanced options → Automated install`, and when asked for the preseed location, enter:
+Select `Advanced options` → `Automated install`. On the `Download debconf preconfiguration file` screen, enter:
 
 ```
 https://raw.githubusercontent.com/wickedjargon/dotfiles/main/packages/preseed.cfg
