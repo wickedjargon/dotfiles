@@ -9,11 +9,49 @@
 
 ;;; Incremental Completion
 
+(defvar fff-completion-source-properties nil
+  "Completion properties saved by `corfu-move-to-minibuffer'.")
+
 (use-package vertico :straight t :defer nil
   :init
   (setq enable-recursive-minibuffers t)
   (vertico-mode +1)
   :config
+  (defun fff-vertico-describe-candidate ()
+    "Show docs for the current candidate, keeping the minibuffer open."
+    (interactive)
+    (let* ((cand (vertico--candidate))
+           ;; Set by `corfu-move-to-minibuffer' (e.g. for Eglot completions).
+           (doc-fn (plist-get fff-completion-source-properties :company-doc-buffer)))
+      (if doc-fn
+          ;; The backend may need the original string with its text properties.
+          (let* ((all (all-completions "" minibuffer-completion-table
+                                       minibuffer-completion-predicate))
+                 (buf (with-current-buffer
+                          (window-buffer (minibuffer-selected-window))
+                        (funcall doc-fn (or (car (member cand all)) cand)))))
+            (if buf
+                (display-buffer buf)
+              (message "No documentation for %s" cand)))
+        (let ((category (completion-metadata-get
+                         (completion-metadata
+                          (buffer-substring (minibuffer-prompt-end) (point))
+                          minibuffer-completion-table
+                          minibuffer-completion-predicate)
+                         'category))
+              (sym (intern-soft cand)))
+          (unless sym
+            (user-error "No documentation for %s" cand))
+          ;; Keep focus in the minibuffer despite `help-window-select'.
+          (let ((help-window-select nil))
+            (pcase category
+              ('command (describe-command sym))
+              ('function (describe-function sym))
+              ('variable (describe-variable sym))
+              ('face (describe-face sym))
+              (_ (describe-symbol sym))))))))
+
+  (define-key vertico-map (kbd "C-h") #'fff-vertico-describe-candidate)
   (define-key vertico-map (kbd "C-c d") 'vertico-exit-input)
   (define-key vertico-map (kbd "C-<backspace>") 'vertico-directory-up)
   (define-key minibuffer-local-map (kbd "C-c C-o") 'embark-collect))
@@ -76,6 +114,7 @@
     (pcase completion-in-region--data
       (`(,beg ,end ,table ,pred ,extras)
        (let ((completion-extra-properties extras)
+             (fff-completion-source-properties extras)
              completion-cycle-threshold completion-cycling)
          (consult-completion-in-region beg end table pred)))))
 
@@ -86,17 +125,9 @@
   (keymap-set corfu-map "C-h" #'corfu-popupinfo-toggle)
   (keymap-set corfu-popupinfo-map "C-h" #'corfu-popupinfo-toggle)
 
-  ;; Ensure C-h is not intercepted by Evil insert state or override-global-map
-  ;; (used by bind-key* / Embark) while the Corfu popup is active.
+  ;; Ensure C-h is not intercepted by Evil insert state while the popup is active.
   (with-eval-after-load 'evil
-    (evil-make-intercept-map corfu-map 'insert))
-
-  (keymap-set override-global-map "C-h"
-              '(menu-item "" corfu-popupinfo-toggle
-                          :filter (lambda (cmd)
-                                    (when (and (bound-and-true-p corfu-mode)
-                                               corfu--candidates)
-                                      cmd)))))
+    (evil-make-intercept-map corfu-map 'insert)))
 
 (use-package corfu-prescient
   :straight t
@@ -116,9 +147,10 @@
   :straight t
   :defer t
   :bind*
-  (("C-c e" . embark-act)
-   ("C-h b" . embark-bindings))
+  (("C-c e" . embark-act))
   :init
+  ;; Not `bind*': a C-h prefix there would shadow C-h in the minibuffer.
+  (global-set-key [remap describe-bindings] #'embark-bindings)
   (setq prefix-help-command #'embark-prefix-help-command)
   (setq embark-prompter #'embark-completing-read-prompter)
   (setq embark-indicators '(embark--vertico-indicator))
