@@ -5,6 +5,7 @@ install_arch_packages.py
 Installs official (pacman) and AUR packages on an Arch Linux system.
 - Reads package lists from packages/arch-pacman-packages.txt and
   packages/arch-aur-packages.txt relative to the repo root.
+- Enables the [multilib] repo (steam and its lib32-* deps live there).
 - Bootstraps yay from source if not already installed.
 - Skips packages that are already installed.
 - Reports any packages that failed to install.
@@ -24,6 +25,8 @@ AUR_PACKAGES_FILE = REPO_ROOT / "packages" / "arch-aur-packages.txt"
 NPM_PACKAGES_FILE = REPO_ROOT / "packages" / "arch-npm-packages.txt"
 
 YAY_GIT_URL = "https://aur.archlinux.org/yay.git"
+PACMAN_CONF = Path("/etc/pacman.conf")
+MULTILIB_BLOCK = "\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n"
 
 
 def read_package_list(filepath: Path) -> list[str]:
@@ -38,6 +41,46 @@ def read_package_list(filepath: Path) -> list[str]:
             if stripped and not stripped.startswith("#"):
                 packages.append(stripped)
     return packages
+
+
+def multilib_enabled_text(text: str) -> str | None:
+    """Return pacman.conf text with [multilib] enabled, or None if it already is.
+
+    Uncomments the stock "#[multilib]" header and the "#Include" line after
+    it; appends a [multilib] block if the header isn't there at all.
+    """
+    lines = text.splitlines(keepends=True)
+    if any(line.strip() == "[multilib]" for line in lines):
+        return None
+    for i, line in enumerate(lines):
+        if line.strip() == "#[multilib]":
+            lines[i] = line.replace("#", "", 1)
+            for j in range(i + 1, len(lines)):
+                if lines[j].lstrip().startswith("#Include"):
+                    lines[j] = lines[j].replace("#", "", 1)
+                    break
+                if lines[j].strip() and not lines[j].lstrip().startswith("#"):
+                    break
+            return "".join(lines)
+    return text.rstrip("\n") + "\n" + MULTILIB_BLOCK
+
+
+def enable_multilib() -> bool:
+    """Enable [multilib] in /etc/pacman.conf and sync. Returns True on success."""
+    new_text = multilib_enabled_text(PACMAN_CONF.read_text())
+    if new_text is None:
+        print("[multilib] is already enabled.")
+        return True
+
+    print("Enabling the [multilib] repository...")
+    write = subprocess.run(
+        ["sudo", "tee", str(PACMAN_CONF)],
+        input=new_text, text=True, stdout=subprocess.DEVNULL,
+    )
+    if write.returncode != 0:
+        print("ERROR: Failed to write /etc/pacman.conf.", file=sys.stderr)
+        return False
+    return subprocess.run(["sudo", "pacman", "-Sy", "--noconfirm"]).returncode == 0
 
 
 def is_installed(package: str) -> bool:
@@ -173,6 +216,10 @@ def main():
     print(f"Reading pacman packages from: {PACMAN_PACKAGES_FILE}")
     pacman_packages = read_package_list(PACMAN_PACKAGES_FILE)
     print(f"Found {len(pacman_packages)} package(s) in list.")
+
+    if not enable_multilib():
+        print("WARNING: [multilib] not enabled; steam will fail to install.",
+              file=sys.stderr)
 
     pacman_failed = install_pacman_packages(pacman_packages)
 
