@@ -49,5 +49,6 @@ fi
 
 echo
 echo ">> Done. ISO saved at: $DEST"
-echo ">> Next: run debian-install to install it into a QEMU disk."
+echo ">> Next: run debian-preseed-iso to build the preseeded ISO,"
+echo ">>       then debian-install to test it in a QEMU VM."
 finish

@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# debian-preseed-iso — build a copy of the /tmp netinst ISO with the dotfiles
+# preseed.cfg built into its installer initrds.
+#
+# The result boots straight into a preseeded install (no boot parameters, no
+# network needed to fetch the preseed), in a VM via debian-install or on real
+# hardware after writing it to a USB stick.
+#
+# Usage:
+#     debian-preseed-iso [ISO] [PRESEED]
+#
+# Defaults: the newest /tmp/debian-*-amd64-netinst.iso (from debian-download)
+# and $DOTFILES_REPO/packages/preseed.cfg (repo default ~/d/projects/dotfiles).
+#
+# Launch from rofi-explorer the same way as debian-download. With no tty it
+# re-execs inside alacritty.
+set -euo pipefail
+
+if [ ! -t 1 ]; then
+    exec alacritty -e "$0" "$@"
+fi
+
+finish() { read -rp "Press Enter to close..."; }
+die() { echo "!! $*" >&2; finish; exit 1; }
+
+REPO="${DOTFILES_REPO:-$HOME/d/projects/dotfiles}"
+
+ISO="${1:-}"
+if [ -z "$ISO" ]; then
+    ISO=$(ls -1t /tmp/debian-*-amd64-netinst.iso 2>/dev/null | head -n1 || true)
+    [ -n "$ISO" ] || die "No Debian ISO in /tmp. Run debian-download first."
+fi
+[ -f "$ISO" ] || die "ISO not found: $ISO"
+
+PRESEED="${2:-$REPO/packages/preseed.cfg}"
+[ -f "$PRESEED" ] || die "Preseed not found: $PRESEED"
+
+for bin in xorriso cpio gzip md5sum; do
+    command -v "$bin" >/dev/null 2>&1 \
+        || die "$bin not found. Install with: sudo apt install xorriso cpio"
+done
+
+OUT="${ISO%.iso}-preseed.iso"
+
+WORK=$(mktemp -d /tmp/debian-preseed-iso.XXXXXX)
+# Files extracted from an ISO are read-only; make them writable to delete.
+cleanup() { chmod -R u+w "$WORK" 2>/dev/null || true; rm -rf "$WORK"; }
+trap cleanup EXIT
+
+echo ">> ISO:     $ISO"
+echo ">> Preseed: $PRESEED"
+
+# The kernel unpacks every cpio archive concatenated in an initrd, and d-i
+# loads /preseed.cfg from the initrd automatically. So appending a small
+# gzipped cpio holding preseed.cfg is enough: no unpacking or root needed.
+mkdir "$WORK/extra"
+cp "$PRESEED" "$WORK/extra/preseed.cfg"
+(cd "$WORK/extra" && echo preseed.cfg | cpio --quiet -H newc -o -R 0:0) \
+    | gzip -9 > "$WORK/preseed.cpio.gz"
+
+echo ">> Extracting installer files..."
+xorriso -osirrox on -indev "$ISO" \
+    -extract /install.amd "$WORK/install.amd" \
+    -extract /md5sum.txt "$WORK/md5sum.txt"
+chmod -R u+w "$WORK/install.amd" "$WORK/md5sum.txt"
+
+# Text installer, graphical installer, and any others (e.g. xen).
+mapfile -t INITRDS < <(cd "$WORK" && find install.amd -name initrd.gz | sort)
+[ "${#INITRDS[@]}" -gt 0 ] || die "No initrd.gz found under /install.amd in $ISO"
+
+MAP_ARGS=()
+for rel in "${INITRDS[@]}"; do
+    echo ">> Adding preseed to /$rel"
+    cat "$WORK/preseed.cpio.gz" >> "$WORK/$rel"
+    MAP_ARGS+=(-map "$WORK/$rel" "/$rel")
+    # Keep the installer's "Check the CD for defects" test passing.
+    sum=$(md5sum "$WORK/$rel" | awk '{ print $1 }')
+    sed -i "s|^[0-9a-f]\{32\}  \./$rel\$|$sum  ./$rel|" "$WORK/md5sum.txt"
+done
+
+echo ">> Writing $OUT"
+rm -f "$OUT"
+# `-boot_image any replay` keeps the original BIOS, UEFI and USB-hybrid boot
+# setup, so the result can still be written to a USB stick with dd.
+xorriso -indev "$ISO" -outdev "$OUT" \
+    "${MAP_ARGS[@]}" \
+    -map "$WORK/md5sum.txt" /md5sum.txt \
+    -boot_image any replay
+
+echo
+echo ">> Done. Preseeded ISO: $OUT"
+echo ">> Test it in a VM:   debian-install"
+echo ">> Or write to USB:   lsblk; sudo dd if=$OUT of=/dev/sdX bs=4M status=progress oflag=sync"
+finish

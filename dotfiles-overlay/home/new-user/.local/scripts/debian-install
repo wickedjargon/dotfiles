@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # debian-install — install Debian from the /tmp netinst ISO into a qcow2 disk.
+# Uses the preseeded ISO from debian-preseed-iso when there is one.
 #
 # The disk is named using rofi-explorer's convention <name>.<arch>.<ramGB>.qcow2
 # so that, once installed, it can be booted straight from rofi-explorer (which
@@ -15,7 +16,15 @@ fi
 
 finish() { read -rp "Press Enter to close..."; }
 
-ISO=$(ls -1t /tmp/debian-*-amd64-netinst.iso 2>/dev/null | head -n1 || true)
+# Prefer the preseeded ISO from debian-preseed-iso; fall back to the plain one.
+ISO=$(ls -1t /tmp/debian-*-amd64-netinst-preseed.iso 2>/dev/null | head -n1 || true)
+if [ -z "$ISO" ]; then
+    ISO=$(ls -1t /tmp/debian-*-amd64-netinst.iso 2>/dev/null | head -n1 || true)
+    if [ -n "$ISO" ]; then
+        echo ">> No preseeded ISO found; using the plain one."
+        echo ">> Run debian-preseed-iso first for a preseeded install."
+    fi
+fi
 if [ -z "$ISO" ]; then
     echo "!! No Debian ISO in /tmp. Run debian-download first." >&2
     finish; exit 1
