@@ -1564,12 +1564,12 @@ def user_session_command(username, cmd):
 def _run_logged(username, cmd, timeout):
     """Run cmd as the user, appending all output to ARCHBOX_LOG_FILE.
 
-    The log is owned by the user (mode 600) so they can read it without sudo.
+    The log stays root-owned while it's being written: with the default
+    fs.protected_regular, root may not open a file in sticky /tmp that another
+    user owns. setup_archbox() hands it to the user once, at the end.
     """
-    pw = pwd.getpwnam(username)
     with open(ARCHBOX_LOG_FILE, "a") as log:
         os.chmod(ARCHBOX_LOG_FILE, 0o600)
-        os.chown(ARCHBOX_LOG_FILE, pw.pw_uid, pw.pw_gid)
         log.write(f"\n$ {' '.join(cmd)}\n")
         log.flush()
         subprocess.run(
@@ -1580,6 +1580,16 @@ def _run_logged(username, cmd, timeout):
             timeout=timeout,
             cwd=get_user_home(username),
         )
+
+
+def give_log_to_user(username):
+    """Make ARCHBOX_LOG_FILE owned by the user so they can read it without
+    sudo. Must run after the last write (see _run_logged). Best effort."""
+    try:
+        pw = pwd.getpwnam(username)
+        os.chown(ARCHBOX_LOG_FILE, pw.pw_uid, pw.pw_gid)
+    except (FileNotFoundError, KeyError, PermissionError):
+        pass
 
 
 def setup_archbox(username, script_dir, tui, row):
@@ -1639,6 +1649,7 @@ def setup_archbox(username, script_dir, tui, row):
             shutil.rmtree(stage, ignore_errors=True)
         if not lingered_before:
             disable_linger(username)
+        give_log_to_user(username)
 
     if errors:
         return False, f"{'; '.join(errors)} failed (log: {ARCHBOX_LOG_FILE})", row

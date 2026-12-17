@@ -103,6 +103,7 @@ class TestSetupArchbox(unittest.TestCase):
             "stage": patch.object(deploy_lib, "stage_archbox_files", return_value=self.stage),
             "run": patch.object(deploy_lib, "_run_logged"),
             "log": patch.object(deploy_lib, "log_error"),
+            "give": patch.object(deploy_lib, "give_log_to_user"),
         }
         self.m = {k: p.start() for k, p in patches.items()}
         self.addCleanup(patch.stopall)
@@ -120,6 +121,18 @@ class TestSetupArchbox(unittest.TestCase):
         self.assertTrue(cmds[2][-1].endswith("setup-steam.sh"))
         self.m["disable"].assert_called_once_with("u")
         self.assertFalse(self.stage.exists())
+
+    def test_log_handed_to_user_after_last_write(self):
+        order = []
+        self.m["run"].side_effect = lambda *a, **k: order.append("run")
+        self.m["give"].side_effect = lambda *a, **k: order.append("give")
+        deploy_lib.setup_archbox("u", REPO, self.tui, 5)
+        self.assertEqual(order, ["run", "run", "run", "give"])
+
+    def test_log_handed_to_user_on_failure_too(self):
+        self.m["enable"].side_effect = RuntimeError("no bus")
+        deploy_lib.setup_archbox("u", REPO, self.tui, 5)
+        self.m["give"].assert_called_once_with("u")
 
     def test_existing_linger_is_kept(self):
         self.m["lingering"].return_value = True
@@ -163,6 +176,24 @@ class TestSetupArchbox(unittest.TestCase):
         self.assertIn("no bus", err)
         self.m["run"].assert_not_called()
         self.m["disable"].assert_called_once_with("u")
+
+
+class TestLogFile(unittest.TestCase):
+    @patch("pwd.getpwnam", return_value=FAKE_PW)
+    @patch("os.chown")
+    def test_run_logged_never_chowns(self, mock_chown, _pw):
+        with tempfile.TemporaryDirectory() as d, \
+                patch.object(deploy_lib, "ARCHBOX_LOG_FILE", f"{d}/a.log"), \
+                patch("subprocess.run"):
+            deploy_lib._run_logged("u", ["true"], timeout=5)
+            deploy_lib._run_logged("u", ["true"], timeout=5)
+        mock_chown.assert_not_called()
+
+    @patch("pwd.getpwnam", return_value=FAKE_PW)
+    @patch("os.chown")
+    def test_give_log_to_user(self, mock_chown, _pw):
+        deploy_lib.give_log_to_user("u")
+        mock_chown.assert_called_once_with(deploy_lib.ARCHBOX_LOG_FILE, 1000, 1000)
 
 
 class TestCLI(unittest.TestCase):
