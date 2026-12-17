@@ -24,7 +24,9 @@ Here are my dotfiles intended for use on a Debian-based system. Feel free to use
 
 ## Installing Debian
 
-Build the preseeded installer on an existing machine:
+Start the installer one of two ways, then follow "During the install".
+
+### Option A: Build preseeded installer on Debian
 
 ```bash
 debian-download        # netinst ISO into /tmp
@@ -34,20 +36,21 @@ lsblk
 sudo dd if=/tmp/debian-*-netinst-preseed.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
+Boot the USB stick and pick `Install`.
 
-On the `Partition disks` step of the install, select `Guided - use entire disk and set up encrypted LVM`.
+### Option B: Regular netinst ISO, preseed by URL
 
-### Without the custom ISO
-
-Boot the regular Debian netinst ISO. On the boot menu, highlight `Install` (or `Graphical install`), press `e` (UEFI) or `Tab` (BIOS), and add this to the end of the line that starts with `linux` (UEFI) or to the end of the shown boot line (BIOS):
+On the boot menu, highlight `Install`, press `e` (UEFI) or `Tab` (BIOS), append this to the boot line, then boot with `Ctrl-x` (UEFI) or `Enter` (BIOS):
 
 ```
 auto=true url=https://raw.githubusercontent.com/wickedjargon/dotfiles/main/packages/preseed.cfg
 ```
 
-Boot it with `Ctrl-x` / `F10` (UEFI) or `Enter` (BIOS). The installer connects to the network first (asking for wifi if needed), then fetches the preseed.
+Don't use `Advanced options → Automated install`: it skips the hostname and user questions.
 
-Don't use `Advanced options → Automated install` for this: it also asks for the URL, but it skips the hostname and user account questions.
+### During the install
+
+Answer wifi, hostname, and user name and password. At `Partition disks`, select `Guided - use entire disk and set up encrypted LVM`.
 
 ## Deployment
 
