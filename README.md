@@ -13,24 +13,45 @@ Here are my dotfiles intended for use on a Debian-based system. Feel free to use
 | `dotfiles-patches/` | Patches applied to system files post-deploy |
 | `firefox/` | Firefox extensions and `user.js` config |
 | `packages/` | Package lists |
+| `packages/preseed.cfg` | Debian installer preseed: minimal system with NetworkManager, no desktop |
 | `packages/archbox.ini` | Declarative definition of the `archbox` Arch Distrobox container |
 | `scripts/` | Install and setup helper scripts |
 | `tests-live/` | Shell-based integration tests |
 | `tests-unit/` | Python unit tests |
 
 
+## Installing Debian
+
+Build the preseeded installer on an existing machine:
+
+```bash
+debian-download        # netinst ISO into /tmp
+debian-preseed-iso     # /tmp/debian-*-netinst-preseed.iso
+debian-install         # optional: test it in a QEMU VM
+lsblk
+sudo dd if=/tmp/debian-*-netinst-preseed.iso of=/dev/sdX bs=4M status=progress oflag=sync
+```
+
+Boot the new machine from the USB stick and pick **Install**. Asked: wifi, hostname, user, partitioning (choose guided encrypted LVM). No desktop is installed and root login is disabled; your user gets sudo.
+
+After the first boot:
+
+```bash
+nmtui                  # only if not already online
+```
+
 ## Deployment
 
 Deploy my dotfiles and install packages to a new Debian system:
 
 ```bash
-su -
-apt update && apt upgrade -y
-apt install -y git python3
-git clone https://github.com/wickedjargon/dotfiles.git
-cd dotfiles
-python3 deploy.py --username myuser --password mypass --yes
+sudo apt update && sudo apt upgrade -y
+git clone https://github.com/wickedjargon/dotfiles.git ~/d/projects/dotfiles
+cd ~/d/projects/dotfiles
+sudo python3 deploy.py --username "$USER" --yes
 ```
+
+Without the preseed (root password set during install), run the same as root via `su -`, with `--username myuser --password mypass`.
 
 Add `--with-archbox` to also create the archbox container and install its packages and Steam (slow; a failure there doesn't stop the deploy). Its output goes to `/tmp/dotfiles-deploy-*-archbox.log`.
 
