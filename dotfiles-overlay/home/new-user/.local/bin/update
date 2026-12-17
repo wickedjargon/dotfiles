@@ -10,6 +10,7 @@ updates, but never runs them itself.
 Requires: apt; optional: flatpak, pipx, rustup, fwupdmgr, yt-dlp, distrobox
 """
 
+import functools
 import json
 import os
 import re
@@ -43,6 +44,12 @@ def run(cmd, timeout=60):
 
 APT_LISTS = "/var/lib/apt/lists"
 
+# What a probe returns when it has no count. Missing tools and a missing
+# archbox are expected setups (dim); a failed check is worth noticing.
+NOT_INSTALLED = "not installed"
+NO_ARCHBOX = "no archbox container"
+CHECK_FAILED = "check failed"
+
 
 # ── Status Probes ──────────────────────────────────────────────────
 def parse_apt_upgradable(text):
@@ -58,8 +65,9 @@ def apt_upgradable():
     result = run(["apt-get", "-s", "-o", "Debug::NoLocking=true",
                   "upgrade"], timeout=120)
     if result.returncode != 0:
-        return None
-    return parse_apt_upgradable(result.stdout)
+        return CHECK_FAILED
+    count = parse_apt_upgradable(result.stdout)
+    return CHECK_FAILED if count is None else count
 
 
 def apt_lists_age_hours():
@@ -76,10 +84,10 @@ def apt_lists_age_hours():
 
 def flatpak_updates():
     if not which("flatpak"):
-        return None
+        return NOT_INSTALLED
     result = run(["flatpak", "remote-ls", "--updates"], timeout=60)
     if result.returncode != 0:
-        return None
+        return CHECK_FAILED
     return len([l for l in result.stdout.splitlines() if l.strip()])
 
 
@@ -105,14 +113,14 @@ def _pipx_venv_outdated(venv_name, pkg_name):
 
 def pipx_updates():
     if not which("pipx"):
-        return None
+        return NOT_INSTALLED
     result = run(["pipx", "list", "--json"], timeout=30)
     if result.returncode != 0:
-        return None
+        return CHECK_FAILED
     try:
         venvs = json.loads(result.stdout).get("venvs", {})
     except (json.JSONDecodeError, AttributeError):
-        return None
+        return CHECK_FAILED
     if not venvs:
         return 0
 
@@ -130,7 +138,7 @@ def pipx_updates():
         results = list(pool.map(lambda c: _pipx_venv_outdated(*c), checks))
 
     if any(r is None for r in results):
-        return None
+        return CHECK_FAILED
     return sum(1 for r in results if r)
 
 
@@ -143,29 +151,45 @@ def _in_archbox(cmd, timeout=90):
     return run(["distrobox", "enter", "archbox", "--", *cmd], timeout=timeout)
 
 
+@functools.lru_cache(maxsize=None)
+def archbox_state():
+    """NOT_INSTALLED, NO_ARCHBOX, or None when the archbox container exists.
+    Cached: both archbox probes ask, possibly at the same time."""
+    if not which("distrobox"):
+        return NOT_INSTALLED
+    result = run(["distrobox", "list", "--no-color"], timeout=30)
+    if result.returncode != 0:
+        return CHECK_FAILED
+    names = [line.split("|")[1].strip() for line in result.stdout.splitlines()
+             if line.count("|") >= 3]
+    return None if "archbox" in names else NO_ARCHBOX
+
+
 def archbox_pacman_updates():
     """Pending official-repo updates in archbox (checkupdates: exit 2 = none)."""
-    if not which("distrobox"):
-        return None
+    state = archbox_state()
+    if state:
+        return state
     result = _in_archbox(["checkupdates"])
     if result.returncode == 2:
         return 0
     if result.returncode != 0:
-        return None
+        return CHECK_FAILED
     return parse_pending_upgrades(result.stdout)
 
 
 def archbox_aur_updates():
     """Pending AUR updates in archbox. yay -Qua exits 1 with no output when
     nothing is pending, so only a 1 that printed an error is a failure."""
-    if not which("distrobox"):
-        return None
+    state = archbox_state()
+    if state:
+        return state
     result = _in_archbox(["yay", "-Qua"])
     if result.returncode == 1 and not result.stdout.strip() \
             and "error" not in result.stderr.lower():
         return 0
     if result.returncode != 0:
-        return None
+        return CHECK_FAILED
     return parse_pending_upgrades(result.stdout)
 
 
@@ -179,32 +203,34 @@ def parse_rustup_check(text):
 
 def rustup_updates():
     if not which("rustup"):
-        return None
+        return NOT_INSTALLED
     result = run(["rustup", "check"], timeout=60)
     # rustup >= 1.28 exits 100 when updates are available.
     if result.returncode not in (0, 100):
-        return None
+        return CHECK_FAILED
     return parse_rustup_check(result.stdout)
 
 
 def firmware_updates():
-    """Count of pending firmware updates, or None if unknowable."""
+    """Count of pending firmware updates, or a status string."""
     if not which("fwupdmgr"):
-        return None
+        return NOT_INSTALLED
     result = run(["fwupdmgr", "get-updates"], timeout=30)
     # Exit 2 with "No updates available" means clean; other failures
     # (no metadata, no daemon) are unknowable.
     if "No updates available" in result.stdout + result.stderr:
         return 0
     if result.returncode != 0:
-        return None
+        return CHECK_FAILED
     return len(re.findall(r"^│?[─└├\s]*New version:", result.stdout,
                           re.MULTILINE)) or 1
 
 
 def _count_line(label, count, stale_note=""):
-    if count is None:
-        print(f"  {DIM}○{RESET} {label:<10} {DIM}unavailable{RESET}")
+    if count == CHECK_FAILED:
+        print(f"  {YELLOW}!{RESET} {label:<10} {YELLOW}{count}{RESET}")
+    elif isinstance(count, str):
+        print(f"  {DIM}○{RESET} {label:<10} {DIM}{count}{RESET}")
     elif count == 0:
         print(f"  {GREEN}●{RESET} {label:<10} up to date{stale_note}")
     else:
@@ -260,7 +286,8 @@ def cmd_status():
         print(f"  {DIM}○{RESET} {'yt-dlp':<10} "
               f"{DIM}check with: yt-dlp -U{RESET}")
 
-    pending = [name for name, count in counts.items() if count]
+    pending = [name for name, count in counts.items()
+               if isinstance(count, int) and count > 0]
     if lists_stale and "apt" not in pending:
         # Stale lists mean the apt count can't be trusted; refresh first.
         pending.insert(0, "apt")
