@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""sched - Set alarms from the command line using systemd timers."""
+"""sched — set alarms from the command line using systemd timers.
+
+Requires: systemd (systemd-run, systemctl), notify-send (libnotify-bin),
+paplay (pulseaudio-utils); optional: google-calendar (for cal/rem)
+"""
 
 import datetime
 import json
@@ -11,6 +15,26 @@ import subprocess
 import sys
 from shutil import which
 
+# ── Colors ──────────────────────────────────────────────────────────
+RED    = "\033[0;31m"
+GREEN  = "\033[0;32m"
+YELLOW = "\033[0;33m"
+CYAN   = "\033[0;36m"
+BOLD   = "\033[1m"
+DIM    = "\033[2m"
+RESET  = "\033[0m"
+
+
+# ── Helpers ─────────────────────────────────────────────────────────
+def info(msg):  print(f"{CYAN}▸{RESET} {msg}")
+def ok(msg):    print(f"{GREEN}✓{RESET} {msg}")
+def warn(msg):  print(f"{YELLOW}!{RESET} {msg}")
+def die(msg):
+    print(f"{RED}✗{RESET} {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+# ── Config ──────────────────────────────────────────────────────────
 ALARM_DIR = os.path.expanduser("~/.local/share/sched")
 ALARM_SOUND = "/usr/share/sounds/freedesktop/stereo/bell.oga"  # same drip as battery-warnings
 UNIT_PREFIX = "sched-"
@@ -25,6 +49,7 @@ def generate_id():
     return ''.join(random.choices(string.ascii_lowercase + string.digits, k=6))
 
 
+# ── Time parsing ────────────────────────────────────────────────────
 def parse_time_str(s):
     """Parse a time string like '2pm', '2:30pm', '14:00'.
 
@@ -128,9 +153,8 @@ def parse_time(args):
     time_str = ' '.join(args).strip()
     if not time_str or time_str.lower() == "tomorrow":
         return None
-    print(f"Error: cannot parse time '{time_str}'", file=sys.stderr)
-    print("Examples: 2pm, 2:30pm, 14:00, +30m, +1h30m, tomorrow 9am", file=sys.stderr)
-    sys.exit(1)
+    die(f"cannot parse time '{time_str}'\n"
+        f"  {DIM}examples: 2pm, 2:30pm, 14:00, +30m, +1h30m, tomorrow 9am{RESET}")
 
 
 def format_eta(delta):
@@ -148,6 +172,7 @@ def format_eta(delta):
     return ' '.join(parts)
 
 
+# ── Alarms ──────────────────────────────────────────────────────────
 def set_alarm(target_dt, label=None):
     """Schedule an alarm at the given datetime."""
     ensure_alarm_dir()
@@ -192,9 +217,8 @@ def set_alarm(target_dt, label=None):
 
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
-        print(f"Error scheduling alarm: {result.stderr.strip()}", file=sys.stderr)
         os.remove(alarm_file)
-        sys.exit(1)
+        die(f"scheduling alarm failed: {result.stderr.strip()}")
 
     # Print confirmation
     eta = format_eta(target_dt - datetime.datetime.now())
@@ -202,8 +226,8 @@ def set_alarm(target_dt, label=None):
     date_str = target_dt.strftime("%a %b %-d")
     label_str = f' "{label}"' if label else ''
 
-    print(f"⏰ Alarm{label_str} set for {time_str} {date_str} (in {eta})")
-    print(f"   ID: {alarm_id}")
+    ok(f"Alarm{label_str} set for {BOLD}{time_str}{RESET} {date_str} (in {eta})")
+    print(f"  {DIM}ID: {alarm_id}{RESET}")
 
 
 def fire_alarm(alarm_id):
@@ -233,6 +257,7 @@ def fire_alarm(alarm_id):
         os.remove(alarm_file)
 
 
+# ── Google Calendar ─────────────────────────────────────────────────
 def _google_event(text, reminder=False):
     """Create a Google Calendar event/reminder and set a local alarm.
 
@@ -244,9 +269,10 @@ def _google_event(text, reminder=False):
     """
     kind = "reminder" if reminder else "event"
     if not text:
-        print(f"Error: provide {kind} text, e.g.: sched {'rem' if reminder else 'cal'} "
-              f'"Dentist Tuesday 10am"', file=sys.stderr)
-        sys.exit(1)
+        die(f"provide {kind} text, e.g.: sched {'rem' if reminder else 'cal'} "
+            f'"Dentist Tuesday 10am"')
+    if not which("google-calendar"):
+        die("google-calendar not installed")
 
     # Call google-calendar add --json [--reminder] to create event
     cmd = ["google-calendar", "add", "--json"]
@@ -257,22 +283,19 @@ def _google_event(text, reminder=False):
     result = subprocess.run(cmd, capture_output=True, text=True)
 
     if result.returncode != 0:
-        print(f"Error creating calendar {kind}: {result.stderr.strip()}", file=sys.stderr)
-        sys.exit(1)
+        die(f"creating calendar {kind} failed: {result.stderr.strip()}")
 
     try:
         event = json.loads(result.stdout)
     except json.JSONDecodeError:
-        print("Error: could not parse google-calendar output", file=sys.stderr)
-        sys.exit(1)
+        die("could not parse google-calendar output")
 
     # Extract the resolved start time
     start = event.get("start", {})
     start_str = start.get("dateTime", start.get("date", ""))
 
     if not start_str:
-        print(f"Error: calendar {kind} has no start time", file=sys.stderr)
-        sys.exit(1)
+        die(f"calendar {kind} has no start time")
 
     try:
         target_dt = datetime.datetime.fromisoformat(start_str)
@@ -282,15 +305,14 @@ def _google_event(text, reminder=False):
         if target_dt.tzinfo is not None:
             target_dt = target_dt.astimezone().replace(tzinfo=None)
     except ValueError:
-        print(f"Error: could not parse start time '{start_str}'", file=sys.stderr)
-        sys.exit(1)
+        die(f"could not parse start time '{start_str}'")
 
     now = datetime.datetime.now()
     if target_dt <= now:
-        print(f"Warning: {kind} time {target_dt.strftime('%-I:%M %p')} is in the past, "
-              f"skipping local alarm.", file=sys.stderr)
+        warn(f"{kind} time {target_dt.strftime('%-I:%M %p')} is in the past, "
+             f"skipping local alarm")
         summary = event.get("summary", text)
-        print(f"📅 Calendar {kind} created: {summary}")
+        ok(f"Calendar {kind} created: {summary}")
         return
 
     # Set the local alarm using the resolved datetime
@@ -299,8 +321,7 @@ def _google_event(text, reminder=False):
 
     # Print the calendar confirmation too
     eid = event.get("id", "")[-8:] or "--------"
-    icon = "🔔" if reminder else "📅"
-    print(f"{icon} Calendar {kind} also created (ID: {eid})")
+    ok(f"Calendar {kind} also created {DIM}(ID: {eid}){RESET}")
 
 
 def cal_event(text):
@@ -313,6 +334,7 @@ def rem_event(text):
     _google_event(text, reminder=True)
 
 
+# ── List + Cancel ───────────────────────────────────────────────────
 def active_alarms():
     """Return metadata for alarms whose systemd timer is still active.
 
@@ -356,8 +378,7 @@ def print_alarms(alarms, file=None):
     file = file or sys.stdout
 
     now = datetime.datetime.now()
-    print(f"{'ID':<9}{'Time':<23}{'ETA':<11}Label", file=file)
-    print("─" * 56, file=file)
+    print(f"  {DIM}{'ID':<9}{'Time':<23}{'ETA':<11}Label{RESET}", file=file)
     for a in alarms:
         target = datetime.datetime.fromisoformat(a['time'])
         delta = target - now
@@ -367,14 +388,15 @@ def print_alarms(alarms, file=None):
         ampm = target.strftime("%p").upper()
         date_str = target.strftime("%a %b %-d")
         time_str = f"{hm:>5} {ampm}  {date_str}"
-        print(f"{a['id']:<9}{time_str:<23}{eta:<11}{a.get('label', '')}", file=file)
+        print(f"{GREEN}●{RESET} {a['id']:<9}{time_str:<23}{eta:<11}"
+              f"{a.get('label', '')}", file=file)
 
 
 def list_alarms():
     """List all active alarms."""
     alarms = active_alarms()
     if not alarms:
-        print("No active alarms.")
+        print(f"{DIM}○{RESET} No active alarms.")
         return
     print_alarms(alarms)
 
@@ -384,8 +406,7 @@ def cancel_only_alarm():
     otherwise list them and ask for an ID."""
     alarms = active_alarms()
     if not alarms:
-        print("No active alarms.", file=sys.stderr)
-        sys.exit(1)
+        die("No active alarms.")
     if len(alarms) == 1:
         cancel_alarm(alarms[0]['id'])
         return
@@ -420,12 +441,12 @@ def cancel_alarm(alarm_id):
             label = ''
         os.remove(alarm_file)
         label_str = f' "{label}"' if label else ''
-        print(f"Alarm {alarm_id}{label_str} canceled.")
+        ok(f"Alarm {alarm_id}{label_str} canceled.")
     else:
-        print(f"Alarm '{alarm_id}' not found.", file=sys.stderr)
-        sys.exit(1)
+        die(f"Alarm '{alarm_id}' not found.")
 
 
+# ── Help + Main ─────────────────────────────────────────────────────
 HELP_TEXT = """\
 usage: sched [TIME [LABEL] | command]
 
@@ -465,6 +486,9 @@ def main():
     if len(sys.argv) >= 2 and sys.argv[1] in ('-h', '--help', 'help'):
         print(HELP_TEXT)
         sys.exit(0)
+
+    if not which("systemd-run"):
+        die("systemd-run not found (sched needs systemd user timers)")
 
     # Bare command shows status: the active alarms.
     if len(sys.argv) < 2 or sys.argv[1] == 'list':
@@ -514,12 +538,10 @@ def main():
     if target is None:
         parse_time(time_args)  # exits with a detailed message on bad input
         # Reached only for incomplete-but-valid forms (e.g. bare "tomorrow").
-        print("Error: alarm time is in the past or invalid.", file=sys.stderr)
-        sys.exit(1)
+        die("alarm time is in the past or invalid.")
 
     if target <= datetime.datetime.now():
-        print("Error: alarm time is in the past or invalid.", file=sys.stderr)
-        sys.exit(1)
+        die("alarm time is in the past or invalid.")
 
     set_alarm(target, label)
 
