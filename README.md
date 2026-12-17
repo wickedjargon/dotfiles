@@ -46,10 +46,12 @@ Deploy my dotfiles and install packages to a new Debian system:
 
 ```bash
 sudo apt update && sudo apt upgrade -y
-git clone https://github.com/wickedjargon/dotfiles.git ~/d/projects/dotfiles
-cd ~/d/projects/dotfiles
+git clone https://github.com/wickedjargon/dotfiles.git ~/dotfiles
+cd ~/dotfiles
 sudo python3 deploy.py --username "$USER" --yes
 ```
+
+Don't clone to `~/d/projects/dotfiles`: `deploy.py` clones there itself and moves anything already there into `~/.backup/`. Delete `~/dotfiles` afterwards.
 
 Without the preseed (root password set during install), run the same as root via `su -`, with `--username myuser --password mypass`.
 
