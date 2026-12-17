@@ -154,7 +154,13 @@ def main():
     commands[command]()
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        # Ctrl-C: exit quietly instead of printing a traceback. The child
+        # process (rsync, yt-dlp, ...) gets the same Ctrl-C and stops itself.
+        print(f"\n{YELLOW}!{RESET} interrupted", file=sys.stderr)
+        sys.exit(130)
 ```
 
 ### Status Indicators
