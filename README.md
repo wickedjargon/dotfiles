@@ -46,7 +46,7 @@ Select `Advanced options` → `Automated install`. On the `Download debconf prec
 https://raw.githubusercontent.com/wickedjargon/dotfiles/main/packages/preseed.cfg
 ```
 
-This skips the hostname question, so the machine is named `debian` (see the last step).
+NOTE: Unfortunately, the install will not prompt for `hostname` and will default to `debian`. Once install is complete, you can change it. See [Rename the machine (optional)](#rename-the-machine-optional).
 
 ### During the install
 
