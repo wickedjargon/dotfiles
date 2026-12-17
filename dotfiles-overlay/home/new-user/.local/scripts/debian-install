@@ -58,7 +58,9 @@ fi
 # Use hardware acceleration when /dev/kvm is usable.
 KVM=()
 if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
-    KVM=(-enable-kvm)
+    # -cpu host: the default QEMU CPU lacks SSE4.2 etc., which some
+    # software needs (e.g. Claude Code's Bun runtime).
+    KVM=(-enable-kvm -cpu host)
 else
     echo "!! /dev/kvm not available — falling back to slow software emulation."
 fi
