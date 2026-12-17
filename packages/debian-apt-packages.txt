@@ -91,7 +91,6 @@ binfmt-support           # Register extra binary formats (transparent foreign-ar
 ovmf                     # UEFI firmware for VMs (vm: Windows guests)
 swtpm                    # TPM 2.0 emulator (vm: Windows 11 guests)
 xorriso                  # ISO image tool (debian-preseed-iso)
-cpio                     # Archive tool (debian-preseed-iso: initrd preseed)
 
 # Graphical Applications
 firefox-esr              # Web browser (Extended Support Release)
