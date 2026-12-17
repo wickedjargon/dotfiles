@@ -12,7 +12,7 @@ import sys
 from shutil import which
 
 ALARM_DIR = os.path.expanduser("~/.local/share/sched")
-ALARM_SOUND = "/usr/share/sounds/freedesktop/stereo/suspend-error.oga"
+ALARM_SOUND = "/usr/share/sounds/freedesktop/stereo/bell.oga"  # same drip as battery-warnings
 UNIT_PREFIX = "sched-"
 
 
