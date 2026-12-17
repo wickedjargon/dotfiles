@@ -10,3 +10,6 @@ xset -b           # disable terminal bell
 
 # display cursor when no window is active
 xsetroot -cursor_name left_ptr
+
+# Restore the touchpad on/off state saved by toggle-touchpad
+toggle-touchpad --apply >/dev/null 2>&1

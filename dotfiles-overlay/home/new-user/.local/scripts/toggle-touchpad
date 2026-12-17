@@ -3,7 +3,7 @@
 # toggle-touchpad - Enable/disable the touchpad, remembering the choice.
 #
 #   toggle-touchpad           flip the touchpad and save the new state
-#   toggle-touchpad --apply   re-apply the saved state (run by bspwmrc at login)
+#   toggle-touchpad --apply   re-apply the saved state (run by xset-settings at login)
 #
 # The state lives in ~/.config/touchpad-mode ("enabled" or "disabled"), like
 # ~/.config/theme-mode. With no saved state the touchpad is enabled.
