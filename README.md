@@ -32,6 +32,8 @@ cd dotfiles
 python3 deploy.py --username myuser --password mypass --yes
 ```
 
+Add `--with-archbox` to also create the archbox container and install its packages and Steam (slow; a failure there doesn't stop the deploy). Its output goes to `/tmp/dotfiles-deploy-*-archbox.log`.
+
 ## Post-Deployment
 
 After successfully running the deployment script, complete these manual steps:
@@ -169,6 +171,8 @@ psync status
 ```
 
 ### 12. archbox (Arch Distrobox)
+
+Skip this if `deploy.py --with-archbox` succeeded. Otherwise, or to rebuild:
 
 ```bash
 # On the HOST:

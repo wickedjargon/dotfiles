@@ -10,6 +10,7 @@ Usage:
     sudo python3 deploy.py --username myuser --password mypass
     sudo python3 deploy.py --username existinguser --yes
     sudo python3 deploy.py --username myuser --password mypass --yes --json
+    sudo python3 deploy.py --username myuser --yes --with-archbox
     python3 deploy.py --username myuser --dry-run
 """
 
@@ -138,6 +139,13 @@ def parse_args(argv=None):
         action="store_true",
         default=False,
         help="Preview what would happen without making any changes",
+    )
+    parser.add_argument(
+        "--with-archbox",
+        action="store_true",
+        default=False,
+        help="Also create the archbox Arch Distrobox container and install its "
+        "packages and Steam (slow; failures are reported but not fatal)",
     )
     parser.add_argument(
         "--json",
@@ -345,6 +353,17 @@ def dry_run_preview(args, script_dir):
                 "step": "firefox_userjs",
                 "action": "install",
                 "detail": "Deploy user.js to Firefox profiles",
+            }
+        )
+
+    # archbox
+    if getattr(args, "with_archbox", False):
+        steps.append(
+            {
+                "step": "archbox",
+                "action": "create",
+                "detail": "Create archbox (Arch Distrobox), install Arch/AUR/npm "
+                "packages and Steam as the user",
             }
         )
 
@@ -847,6 +866,19 @@ def main(argv=None):
             sys.exit(1)
         had_errors = True
         row += 3
+
+    # ── archbox (optional, non-fatal) ──────────────────────────────
+
+    if args.with_archbox:
+        success, error, row = deploy_lib.setup_archbox(username, script_dir, cli, row)
+        if not success:
+            err = f"archbox: {error}"
+            json_result["errors"].append(err)
+            if not args.json:
+                print(f"\033[31m  {err}\033[0m")
+                print("  Rerun later with scripts/create-archbox.sh (README step 12).")
+            had_errors = True
+            row += 2
 
     # ── Cleanup ────────────────────────────────────────────────────
 

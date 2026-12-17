@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from pathlib import Path
@@ -1412,3 +1413,228 @@ def install_tor_browser(username, script_dir, tui, row):
         return False, error_msg, row + 1
 
 
+
+# ── archbox (Arch Distrobox) ─────────────────────────────────────────────────
+
+# Files the archbox scripts need, relative to the repo root. They are copied
+# to a temporary directory the target user can read, because the repo is often
+# cloned under /root (README: `su -` then `git clone`), which the user, and so
+# the rootless container, cannot read.
+ARCHBOX_FILES = [
+    "packages/archbox.ini",
+    "packages/arch-pacman-packages.txt",
+    "packages/arch-aur-packages.txt",
+    "packages/arch-npm-packages.txt",
+    "scripts/create-archbox.sh",
+    "scripts/install_arch_packages.py",
+    "scripts/setup-steam.sh",
+]
+
+ARCHBOX_LOG_FILE = LOG_FILE.replace(".log", "-archbox.log")
+
+SUBID_START = 100000
+SUBID_COUNT = 65536
+
+
+def _next_free_subid(path):
+    """Return the first id after every range in an /etc/subuid-style file."""
+    next_free = SUBID_START
+    try:
+        with open(path) as f:
+            for line in f:
+                parts = line.strip().split(":")
+                if len(parts) != 3:
+                    continue
+                try:
+                    start, count = int(parts[1]), int(parts[2])
+                except ValueError:
+                    continue
+                next_free = max(next_free, start + count)
+    except FileNotFoundError:
+        pass
+    return next_free
+
+
+def _has_subid(path, username):
+    """True if the user already has a range in an /etc/subuid-style file."""
+    try:
+        with open(path) as f:
+            return any(line.split(":", 1)[0] == username for line in f)
+    except FileNotFoundError:
+        return False
+
+
+def ensure_subids(username, subuid_path="/etc/subuid", subgid_path="/etc/subgid"):
+    """Give the user subordinate uid/gid ranges, which rootless podman needs.
+
+    useradd normally assigns them on Debian, so this is usually a no-op.
+    Returns True if ranges were added.
+    """
+    cmd = ["usermod"]
+    if not _has_subid(subuid_path, username):
+        start = _next_free_subid(subuid_path)
+        cmd += ["--add-subuids", f"{start}-{start + SUBID_COUNT - 1}"]
+    if not _has_subid(subgid_path, username):
+        start = _next_free_subid(subgid_path)
+        cmd += ["--add-subgids", f"{start}-{start + SUBID_COUNT - 1}"]
+    if len(cmd) == 1:
+        return False
+    subprocess.run(cmd + [username], check=True, capture_output=True)
+    return True
+
+
+def is_lingering(username):
+    """True if systemd lingering is enabled for the user."""
+    return Path(f"/var/lib/systemd/linger/{username}").exists()
+
+
+def enable_linger(username, wait_seconds=30):
+    """Start the user's systemd manager so rootless podman has a session.
+
+    deploy.py runs from root, so the target user may have no login session:
+    no /run/user/<uid> and no user D-Bus, which rootless podman needs.
+    Lingering starts user@<uid>.service without a login.
+    """
+    if not is_lingering(username):
+        subprocess.run(
+            ["loginctl", "enable-linger", username], check=True, capture_output=True
+        )
+
+    uid = pwd.getpwnam(username).pw_uid
+    bus = Path(f"/run/user/{uid}/bus")
+    deadline = time.monotonic() + wait_seconds
+    while not bus.exists():
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"user session bus {bus} did not appear")
+        time.sleep(1)
+
+
+def disable_linger(username):
+    """Undo enable_linger(). Best effort."""
+    try:
+        subprocess.run(
+            ["loginctl", "disable-linger", username], check=True, capture_output=True
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        log_error(f"Failed to disable linger for {username}", e)
+
+
+def stage_archbox_files(script_dir, username):
+    """Copy ARCHBOX_FILES to a new directory under /tmp owned by the user.
+
+    /tmp is shared with distrobox containers, so the scripts can run inside
+    archbox from there. Returns the staging directory.
+    """
+    pw = pwd.getpwnam(username)
+    stage = Path(tempfile.mkdtemp(prefix="dotfiles-archbox-"))
+    for rel in ARCHBOX_FILES:
+        src = script_dir / rel
+        dest = stage / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
+    for path in [stage, *stage.rglob("*")]:
+        os.chown(path, pw.pw_uid, pw.pw_gid)
+    return stage
+
+
+def user_session_command(username, cmd):
+    """Wrap cmd so it runs as the user with their systemd session environment.
+
+    Uses `env -i` for a predictable environment instead of `runuser -l`,
+    which would read the user's login files (and could start X).
+    """
+    pw = pwd.getpwnam(username)
+    home = pw.pw_dir
+    run_dir = f"/run/user/{pw.pw_uid}"
+    return [
+        "runuser", "-u", username, "--",
+        "env", "-i",
+        f"HOME={home}",
+        f"USER={username}",
+        f"LOGNAME={username}",
+        "SHELL=/bin/bash",
+        f"TERM={os.environ.get('TERM', 'dumb')}",
+        f"PATH={home}/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        f"XDG_RUNTIME_DIR={run_dir}",
+        f"DBUS_SESSION_BUS_ADDRESS=unix:path={run_dir}/bus",
+        *cmd,
+    ]
+
+
+def _run_logged(username, cmd, timeout):
+    """Run cmd as the user, appending all output to ARCHBOX_LOG_FILE."""
+    with open(ARCHBOX_LOG_FILE, "a") as log:
+        os.chmod(ARCHBOX_LOG_FILE, 0o600)
+        log.write(f"\n$ {' '.join(cmd)}\n")
+        log.flush()
+        subprocess.run(
+            user_session_command(username, cmd),
+            check=True,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            timeout=timeout,
+            cwd=get_user_home(username),
+        )
+
+
+def setup_archbox(username, script_dir, tui, row):
+    """Create the archbox container and install its packages and Steam.
+
+    Runs the existing scripts as the target user (rootless podman):
+      1. scripts/create-archbox.sh (skips an existing container)
+      2. scripts/install_arch_packages.py inside archbox
+      3. scripts/setup-steam.sh inside archbox
+
+    Full output goes to ARCHBOX_LOG_FILE. Returns (success, error, row).
+    """
+    for tool in ("distrobox", "podman"):
+        if not shutil.which(tool):
+            return False, f"{tool} is not installed", row
+
+    stage = None
+    lingered_before = is_lingering(username)
+    errors = []
+    try:
+        try:
+            enable_linger(username)
+            if ensure_subids(username):
+                # Existing podman storage must pick up the new id ranges.
+                _run_logged(username, ["podman", "system", "migrate"], timeout=300)
+            stage = stage_archbox_files(script_dir, username)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired,
+                OSError, RuntimeError, KeyError) as e:
+            log_error("archbox: preparing user session failed", e)
+            return False, f"preparing user session failed: {e}", row
+
+        enter = ["distrobox", "enter", "--no-tty", "archbox", "--"]
+        steps = [
+            ("Creating archbox container...",
+             ["bash", str(stage / "scripts/create-archbox.sh")], 1800),
+            ("Installing Arch packages in archbox...",
+             enter + ["python3", str(stage / "scripts/install_arch_packages.py")], 7200),
+            ("Installing Steam in archbox...",
+             enter + ["bash", str(stage / "scripts/setup-steam.sh")], 3600),
+        ]
+        for i, (label, cmd, timeout) in enumerate(steps):
+            tui.show_progress(row, label, success=None)
+            tui.stdscr.refresh()
+            try:
+                _run_logged(username, cmd, timeout)
+                tui.show_progress(row, label, success=True)
+                row += 1
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+                log_error(f"archbox: {label}", e, context=f"See {ARCHBOX_LOG_FILE}")
+                tui.show_progress(row, label, success=False)
+                row += 1
+                errors.append(label.rstrip("."))
+                if i == 0:
+                    break  # no container, nothing else can run
+    finally:
+        if stage is not None:
+            shutil.rmtree(stage, ignore_errors=True)
+        if not lingered_before:
+            disable_linger(username)
+
+    if errors:
+        return False, f"{'; '.join(errors)} failed (log: {ARCHBOX_LOG_FILE})", row
+    return True, None, row
