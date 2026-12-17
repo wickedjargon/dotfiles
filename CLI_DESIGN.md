@@ -218,7 +218,7 @@ They still require tldr pages and bash completions.
 | `displays`   | ✓             | xrandr/wlr-randr   | ✓    | ✓          |
 | `psync`      | ✓             | rsync, tailscale   | ✓    | ✓          |
 | `upload`     | ✓             | curl               | ✓    | ✓          |
-| `sched`      | ✓             | at, aplay          | ✓    | ✓          |
+| `sched`      | ✓             | systemd-run, notify-send, paplay | ✓ | ✓    |
 | `rss`        | ✓             | (stdlib only)      | ✓    | ✓          |
 | `svc`        | ✓             | systemctl          | ✓    | ✓          |
 | `vpn`        | ✓             | nmcli, curl        | ✓    | ✓          |

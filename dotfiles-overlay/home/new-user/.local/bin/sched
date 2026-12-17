@@ -313,8 +313,11 @@ def rem_event(text):
     _google_event(text, reminder=True)
 
 
-def list_alarms():
-    """List all active alarms."""
+def active_alarms():
+    """Return metadata for alarms whose systemd timer is still active.
+
+    Metadata left behind by a timer that is gone is removed as a side effect.
+    """
     ensure_alarm_dir()
     alarms = []
 
@@ -345,14 +348,17 @@ def list_alarms():
 
         alarms.append(data)
 
-    if not alarms:
-        print("No active alarms.")
-        return
+    return sorted(alarms, key=lambda x: x['time'])
+
+
+def print_alarms(alarms, file=None):
+    """Print alarms as a table (to stdout unless file is given)."""
+    file = file or sys.stdout
 
     now = datetime.datetime.now()
-    print(f"{'ID':<9}{'Time':<23}{'ETA':<11}Label")
-    print("─" * 56)
-    for a in sorted(alarms, key=lambda x: x['time']):
+    print(f"{'ID':<9}{'Time':<23}{'ETA':<11}Label", file=file)
+    print("─" * 56, file=file)
+    for a in alarms:
         target = datetime.datetime.fromisoformat(a['time'])
         delta = target - now
 
@@ -361,7 +367,32 @@ def list_alarms():
         ampm = target.strftime("%p").upper()
         date_str = target.strftime("%a %b %-d")
         time_str = f"{hm:>5} {ampm}  {date_str}"
-        print(f"{a['id']:<9}{time_str:<23}{eta:<11}{a.get('label', '')}")
+        print(f"{a['id']:<9}{time_str:<23}{eta:<11}{a.get('label', '')}", file=file)
+
+
+def list_alarms():
+    """List all active alarms."""
+    alarms = active_alarms()
+    if not alarms:
+        print("No active alarms.")
+        return
+    print_alarms(alarms)
+
+
+def cancel_only_alarm():
+    """`sched del` with no ID: cancel the alarm if there is exactly one,
+    otherwise list them and ask for an ID."""
+    alarms = active_alarms()
+    if not alarms:
+        print("No active alarms.", file=sys.stderr)
+        sys.exit(1)
+    if len(alarms) == 1:
+        cancel_alarm(alarms[0]['id'])
+        return
+    print("Multiple active alarms found:", file=sys.stderr)
+    print_alarms(alarms, file=sys.stderr)
+    print(f"\nSpecify one, e.g.: sched del {alarms[0]['id']}", file=sys.stderr)
+    sys.exit(1)
 
 
 def cancel_alarm(alarm_id):
@@ -395,46 +426,21 @@ def cancel_alarm(alarm_id):
         sys.exit(1)
 
 
-def main():
-    # Handle the hidden --fire flag before argparse (it's an internal interface
-    # used by the systemd timer, so we don't want it polluting help output).
-    if len(sys.argv) >= 3 and sys.argv[1] == '--fire':
-        fire_alarm(sys.argv[2])
-        return
-
-    # Subcommand dispatch: list, cancel
-    if len(sys.argv) >= 2 and sys.argv[1] == 'list':
-        list_alarms()
-        return
-
-    if len(sys.argv) >= 3 and sys.argv[1] == 'del':
-        cancel_alarm(sys.argv[2])
-        return
-
-    if len(sys.argv) >= 3 and sys.argv[1] == 'cal':
-        cal_event(' '.join(sys.argv[2:]))
-        return
-
-    if len(sys.argv) >= 3 and sys.argv[1] == 'rem':
-        rem_event(' '.join(sys.argv[2:]))
-        return
-
-    if len(sys.argv) < 2 or sys.argv[1] in ('-h', '--help'):
-        print("""usage: sched TIME [LABEL]
-       sched cal TEXT
-       sched rem TEXT
-       sched list
-       sched del ID
+HELP_TEXT = """\
+usage: sched [TIME [LABEL] | command]
 
 Set alarms from the command line (backed by systemd timers).
 
 commands:
-  cal TEXT                          create alarm + Google Calendar event (1hr block)
-  rem TEXT                          create alarm + calendar reminder (no time block)
-  list                              list active alarms
-  del ID                            cancel an alarm by ID
+  (none)                        list active alarms
+  TIME [LABEL]                  set an alarm
+  cal TEXT                      create alarm + Google Calendar event (1hr block)
+  rem TEXT                      create alarm + calendar reminder (no time block)
+  list                          list active alarms
+  del [ID]                      cancel an alarm (the only one if no ID)
 
 examples:
+  sched                         list active alarms
   sched 2pm                     alarm at 2 PM (today or tomorrow)
   sched 2:30pm "Take medicine"  alarm with a label
   sched 14:00                   24-hour format
@@ -443,10 +449,44 @@ examples:
   sched 30min                   30 minutes from now
   sched 1hr30min "Meeting"      relative with label
   sched +1h30m "Meeting"        same (terse form)
+  sched del                     cancel the only alarm
   sched cal "Dentist next Tuesday at 10am"
   sched rem "get laundry 9:55am today"
-  sched cal "Lunch Friday noon for 1 hour\"""")
-        sys.exit(0 if '--help' in sys.argv or '-h' in sys.argv else 1)
+  sched cal "Lunch Friday noon for 1 hour\""""
+
+
+def main():
+    # Handle the hidden --fire flag first (it's an internal interface used by
+    # the systemd timer, so it stays out of the help output).
+    if len(sys.argv) >= 3 and sys.argv[1] == '--fire':
+        fire_alarm(sys.argv[2])
+        return
+
+    if len(sys.argv) >= 2 and sys.argv[1] in ('-h', '--help', 'help'):
+        print(HELP_TEXT)
+        sys.exit(0)
+
+    # Bare command shows status: the active alarms.
+    if len(sys.argv) < 2 or sys.argv[1] == 'list':
+        list_alarms()
+        return
+
+    command, rest = sys.argv[1], sys.argv[2:]
+
+    if command == 'del':
+        if rest:
+            cancel_alarm(rest[0])
+        else:
+            cancel_only_alarm()
+        return
+
+    if command == 'cal':
+        cal_event(' '.join(rest))
+        return
+
+    if command == 'rem':
+        rem_event(' '.join(rest))
+        return
 
     # Default action: set an alarm
     # Separate time args from an optional trailing label.

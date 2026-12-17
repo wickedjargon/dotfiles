@@ -433,3 +433,67 @@ class TestTryParseTime:
 
     def test_valid_returns_datetime(self):
         assert cal_mod.try_parse_time(["14:00"]) is not None
+
+
+# ── main() dispatch ────────────────────────────────────────────────
+
+
+class TestMainDispatch:
+    """Bare command, help, and subcommands with missing arguments."""
+
+    def _main(self, monkeypatch, argv):
+        monkeypatch.setattr(cal_mod.sys, "argv", ["sched"] + argv)
+        cal_mod.main()
+
+    def test_bare_command_lists_alarms(self, monkeypatch):
+        called = MagicMock()
+        monkeypatch.setattr(cal_mod, "list_alarms", called)
+        self._main(monkeypatch, [])
+        called.assert_called_once()
+
+    @pytest.mark.parametrize("flag", ["help", "-h", "--help"])
+    def test_help_exits_zero(self, monkeypatch, capsys, flag):
+        with pytest.raises(SystemExit) as e:
+            self._main(monkeypatch, [flag])
+        assert e.value.code == 0
+        assert "usage: sched" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("command", ["cal", "rem"])
+    def test_cal_rem_without_text_explains(self, monkeypatch, capsys, command):
+        with pytest.raises(SystemExit) as e:
+            self._main(monkeypatch, [command])
+        assert e.value.code == 1
+        err = capsys.readouterr().err
+        assert "provide" in err and "cannot parse time" not in err
+
+    def _alarms(self, ids):
+        return [{"id": i, "time": f"2099-01-0{n + 1}T09:00:00", "label": ""}
+                for n, i in enumerate(ids)]
+
+    def test_del_without_id_cancels_only_alarm(self, monkeypatch):
+        monkeypatch.setattr(cal_mod, "active_alarms",
+                            lambda: self._alarms(["abc123"]))
+        cancel = MagicMock()
+        monkeypatch.setattr(cal_mod, "cancel_alarm", cancel)
+        self._main(monkeypatch, ["del"])
+        cancel.assert_called_once_with("abc123")
+
+    def test_del_without_id_lists_when_several(self, monkeypatch, capsys):
+        monkeypatch.setattr(cal_mod, "active_alarms",
+                            lambda: self._alarms(["abc123", "def456"]))
+        cancel = MagicMock()
+        monkeypatch.setattr(cal_mod, "cancel_alarm", cancel)
+        with pytest.raises(SystemExit) as e:
+            self._main(monkeypatch, ["del"])
+        assert e.value.code == 1
+        cancel.assert_not_called()
+        out = capsys.readouterr()
+        assert "abc123" in out.out + out.err and "def456" in out.out + out.err
+        assert "sched del abc123" in out.err
+
+    def test_del_without_id_and_no_alarms(self, monkeypatch, capsys):
+        monkeypatch.setattr(cal_mod, "active_alarms", lambda: [])
+        with pytest.raises(SystemExit) as e:
+            self._main(monkeypatch, ["del"])
+        assert e.value.code == 1
+        assert "No active alarms" in capsys.readouterr().err

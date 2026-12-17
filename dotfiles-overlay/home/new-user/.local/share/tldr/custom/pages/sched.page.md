@@ -6,6 +6,10 @@
 > Alarms persist across terminal closure (managed by systemd).
 > Data: ~/.local/share/sched/
 
+- List active alarms:
+
+`sched`
+
 - Set an alarm for a specific time (rolls to tomorrow if past):
 
 `sched {{2pm}}`
@@ -34,13 +38,13 @@
 
 `sched {{2025-04-02}} {{2pm}}`
 
-- List active alarms:
-
-`sched list`
-
 - Delete an alarm by ID:
 
 `sched del {{ID}}`
+
+- Delete the only active alarm (lists them if there are several):
+
+`sched del`
 
 - Create an alarm + Google Calendar 1-hour block event using natural language:
 

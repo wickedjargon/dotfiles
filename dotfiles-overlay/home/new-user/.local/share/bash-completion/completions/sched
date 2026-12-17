@@ -18,7 +18,7 @@ _sched() {
 
     # First positional arg: subcommand
     if [[ "$COMP_CWORD" -eq 1 ]]; then
-        COMPREPLY=( $(compgen -W "list del cal rem" -- "$cur") )
+        COMPREPLY=( $(compgen -W "list del cal rem help --help" -- "$cur") )
         return
     fi
 }
