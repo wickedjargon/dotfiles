@@ -40,29 +40,26 @@ Boot the USB stick and pick `Install`.
 
 ### Option B: Regular netinst ISO, preseed by URL
 
-Boot line to add:
+On the boot menu, pick `Advanced options → Automated install`, and when asked for the preseed location, enter:
 
 ```
-auto=true url=https://raw.githubusercontent.com/wickedjargon/dotfiles/main/packages/preseed.cfg
+https://raw.githubusercontent.com/wickedjargon/dotfiles/main/packages/preseed.cfg
 ```
 
-#### UEFI
-
-1. Highlight `Install` and press `e`.
-2. Add the boot line to the end of the line that starts with `linux`.
-3. Boot with `Ctrl-x`.
-
-#### BIOS
-
-1. Highlight `Install` and press `Tab`.
-2. Add the boot line to the end of the line shown.
-3. Boot with `Enter`.
-
-Don't use `Advanced options → Automated install`: it skips the hostname and user questions.
+This skips the hostname question, so the machine is named `debian` (see the last step).
 
 ### During the install
 
-Answer wifi, hostname, and user name and password. At `Partition disks`, select `Guided - use entire disk and set up encrypted LVM`.
+Answer wifi, hostname (Option A only), and user name and password. At `Partition disks`, select `Guided - use entire disk and set up encrypted LVM`.
+
+### Rename the machine (optional)
+
+After an Option B install, replace `debian` with your hostname:
+
+```bash
+sudo hostnamectl set-hostname NAME
+sudo sed -i 's/\bdebian\b/NAME/g' /etc/hosts
+```
 
 ## Deployment
 
