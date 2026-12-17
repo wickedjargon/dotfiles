@@ -167,6 +167,42 @@ class TestDefaults:
         assert (home / "d" / "notes" / "todo.md").exists()
 
 
+@needs_rclone
+class TestGitExcluded:
+    def test_push_skips_git_dirs(self, world):
+        home, remote = world
+        (home / "d" / "notes" / ".git" / "objects").mkdir(parents=True)
+        (home / "d" / "notes" / ".git" / "objects" / "ab").write_text("obj")
+        (home / "d" / "notes" / "todo.md").write_text("todo")
+        gdrive.sync(["notes"], "push", assume_yes=True)
+        assert (remote / "d" / "notes" / "todo.md").exists()
+        assert not (remote / "d" / "notes" / ".git").exists()
+
+    def test_push_removes_git_already_on_drive(self, world):
+        home, remote = world
+        (remote / "d" / "notes" / ".git").mkdir()
+        (remote / "d" / "notes" / ".git" / "HEAD").write_text("ref")
+        (home / "d" / "notes" / "todo.md").write_text("todo")
+        gdrive.sync(["notes"], "push", assume_yes=True)
+        assert not (remote / "d" / "notes" / ".git" / "HEAD").exists()
+
+    def test_pull_keeps_local_git(self, world):
+        home, remote = world
+        (home / "d" / "notes" / ".git").mkdir()
+        (home / "d" / "notes" / ".git" / "HEAD").write_text("ref")
+        (remote / "d" / "notes" / "todo.md").write_text("todo")
+        gdrive.sync(["notes"], "pull", assume_yes=True)
+        assert (home / "d" / "notes" / ".git" / "HEAD").exists()
+        assert (home / "d" / "notes" / "todo.md").exists()
+
+    def test_local_size_skips_git(self, world):
+        home, _ = world
+        (home / "d" / "notes" / ".git").mkdir()
+        (home / "d" / "notes" / ".git" / "pack").write_text("x" * 100)
+        (home / "d" / "notes" / "todo.md").write_text("12345")
+        assert gdrive.local_size("notes") == 5
+
+
 class TestFreeTier:
     def _check(self, monkeypatch, used, other, backed_up, pushing):
         import json as _json

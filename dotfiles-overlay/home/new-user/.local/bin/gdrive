@@ -52,6 +52,10 @@ TARGETS = {
     "d":     ("d",       ["node_modules/**", "projects/**"]),
 }
 
+# Excluded from every target: git repositories (e.g. ~/d/notes) are backed
+# up by their own remotes, and their many small object files make Drive slow.
+GLOBAL_EXCLUDES = [".git/**"]
+
 # What push/pull/status cover with no target named. "d" includes notes.
 DEFAULT_TARGETS = ["notes", "ssh", "gnupg"]
 ALL_TARGETS = ["d", "ssh", "gnupg"]
@@ -73,9 +77,13 @@ def label(name):
     return f"~/{TARGETS[name][0]}"
 
 
+def excludes(name):
+    return TARGETS[name][1] + GLOBAL_EXCLUDES
+
+
 def exclude_args(name):
     args = []
-    for pattern in TARGETS[name][1]:
+    for pattern in excludes(name):
         args += ["--exclude", pattern]
     return args
 
@@ -95,7 +103,7 @@ def remote_configured():
 
 def local_size(name):
     """Bytes in the target's local files, honoring its excludes."""
-    skip = {p[:-3] for p in TARGETS[name][1] if p.endswith("/**")}
+    skip = {p[:-3] for p in excludes(name) if p.endswith("/**")}
     total = 0
     for root, dirs, files in os.walk(local_path(name)):
         dirs[:] = [d for d in dirs if d not in skip]
@@ -197,6 +205,11 @@ def sync(names, direction, assume_yes):
     for name in names:
         src, dst = endpoints(name, direction)
         base = ["rclone", "sync", src, dst, *exclude_args(name)]
+        if direction == "push":
+            # Also remove excluded files already on Drive (e.g. a .git
+            # uploaded before it was excluded). Never on pull: that would
+            # delete local .git directories.
+            base.append("--delete-excluded")
 
         preview = subprocess.run(base + ["--dry-run"],
                                  capture_output=True, text=True)
@@ -269,6 +282,8 @@ targets:
   d                             all of ~/d (no projects/, node_modules/)
   (none)                        notes, ssh and gnupg
 
+.git directories are always skipped (and removed from Drive on push).
+
 options:
   -a, --all                     all of ~/d instead of just ~/d/notes
   -y, --yes                     delete without asking
@@ -323,4 +338,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print(f"\n{YELLOW}!{RESET} interrupted", file=sys.stderr)
+        sys.exit(130)
