@@ -62,6 +62,7 @@
   ;; key bindings
 
   (global-unset-key (kbd "C-h ?")) ;; this allows me to use embark for entering prefix + ? to find possible completions
+  (global-unset-key (kbd "C-h C-h")) ;; so C-h ? (translated to C-h C-h, see below) gets prefix help too
   (global-unset-key (kbd "M-ESC ESC"))
 
   ;; adding a few back that I actually might use:
@@ -78,6 +79,19 @@
   (global-set-key [remap beginning-of-line] #'beginning-of-visual-line) ;; use visual line for beginning and end of line
   (global-set-key [remap end-of-line] #'end-of-visual-line)             ;; same here.
   (global-set-key (kbd "C-j") #'fff-elisp-eval-and-print-last-sexp))
+
+;; Make PREFIX ? list the prefix's bindings, like PREFIX C-h.
+(fff-configure
+  (defun fff-question-as-help (_prompt)
+    "Treat ? as C-h when it follows a prefix key and is otherwise unbound."
+    (let* ((keys (this-single-command-keys))
+           (prefix (and (> (length keys) 1) (seq-subseq keys 0 -1))))
+      (if (and prefix
+               (keymapp (key-binding prefix))
+               (not (key-binding keys)))
+          (vector help-char)
+        [??])))
+  (define-key key-translation-map [??] #'fff-question-as-help))
 
 (fff-configure
   ;; backup and auto save
