@@ -914,7 +914,7 @@ def main(argv=None):
             json_result["errors"].append(err)
             if not args.json:
                 print(f"\033[31m  {err}\033[0m")
-                print("  Rerun later with scripts/create-archbox.sh (README step 12).")
+                print("  Rerun later with: ~/d/projects/dotfiles/scripts/create-archbox.sh")
             had_errors = True
             row += 2
 

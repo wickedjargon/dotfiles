@@ -32,13 +32,8 @@ lsblk
 sudo dd if=/tmp/debian-*-netinst-preseed.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
-Boot the new machine from the USB stick and pick **Install**. Asked: wifi, hostname, user, partitioning (choose guided encrypted LVM). No desktop is installed and root login is disabled; your user gets sudo.
 
-After the first boot:
-
-```bash
-nmtui                  # only if not already online
-```
+On the `Partition disks` step of the install, select `Guided - use entire disk and set up encrypted LVM`.
 
 ## Deployment
 
@@ -48,18 +43,10 @@ Deploy my dotfiles and install packages to a new Debian system:
 sudo apt update && sudo apt upgrade -y
 git clone https://github.com/wickedjargon/dotfiles.git ~/dotfiles
 cd ~/dotfiles
-sudo python3 deploy.py --username "$USER" --yes
+sudo python3 deploy.py --username "$USER" --yes --with-archbox
 ```
 
-Don't clone to `~/d/projects/dotfiles`: `deploy.py` clones there itself and moves anything already there into `~/.backup/`. Delete `~/dotfiles` afterwards.
-
-Without the preseed (root password set during install), run the same as root via `su -`, with `--username myuser --password mypass`.
-
-Add `--with-archbox` to also create the archbox container and install its packages and Steam (slow; a failure there doesn't stop the deploy). Its output goes to `/tmp/dotfiles-deploy-*-archbox.log`.
-
 ## Post-Deployment
-
-After successfully running the deployment script, complete these manual steps:
 
 ### 1. Verify Deployment
 
@@ -67,25 +54,15 @@ After successfully running the deployment script, complete these manual steps:
 sudo ~/d/projects/dotfiles/tests-live/run_tests.sh "$USER"
 ```
 
-### 2. Remove Xfce (if installed)
-
-If Xfce was selected during Debian installation:
+### 2. Run `update` script
 
 ```bash
-~/d/projects/dotfiles/scripts/remove-debian-xfce.sh
+update
 ```
 
-### 3. Firmware Update
+### 3. Restore Private Files
 
-Update system firmware. Keep laptop on AC power.
-
-```bash
-fwupdmgr refresh --force
-fwupdmgr get-updates
-fwupdmgr update
-```
-
-### 4. Restore Private Files
+#TODO: create a rclone wrapper that follows DESIGN_CLI.md for pulling down, and pushing up
 
 Configure `rclone` to authenticate with Google Drive, then pull down your private files:
 
@@ -98,7 +75,7 @@ chmod 700 ~/.ssh ~/.gnupg
 chmod 600 ~/.ssh/id_ed25519
 ```
 
-### 5. Verify Keyring Unlock
+### 4. Verify Keyring Unlock
 
 Log out and back in, then confirm the login keyring unlocks without a prompt:
 
@@ -114,7 +91,7 @@ If prompted for a keyring password, delete stale keyrings and log in again:
 rm -rf ~/.local/share/keyrings/*
 ```
 
-### 6. Git & GitHub
+### 5. Git & GitHub
 
 ```bash
 git config --global user.name "Farzin Firouzi"
@@ -122,7 +99,7 @@ git config --global user.email "farzineff@gmail.com"
 gh auth login
 ```
 
-### 7. SSH Remotes
+### 6. SSH Remotes
 
 Convert the cloned repos from HTTPS to SSH remotes:
 
@@ -130,7 +107,7 @@ Convert the cloned repos from HTTPS to SSH remotes:
 ~/d/projects/dotfiles/scripts/setup-ssh-repos.py
 ```
 
-### 8. Password Manager
+### 7. Password Manager
 
 Clone the password store:
 
@@ -138,7 +115,7 @@ Clone the password store:
 pass git clone git@github.com:wickedjargon/pass-store.git ~/.password-store
 ```
 
-### 9. Android Password Sync
+### 8. Android Password Sync
 
 Install the following from F-Droid:
 
@@ -162,13 +139,13 @@ rm /tmp/private-key.asc
 adb shell rm /sdcard/Download/private-key.asc
 ```
 
-### 10. Mullvad VPN Setup
+### 9. Mullvad VPN Setup
 
 To configure the `vpn` tool to manage your Mullvad WireGuard connections, follow the guide here:
 
 [How to Set Up Mullvad VPN](how-to/mullvad-vpn.md)
 
-### 11. Tailscale & psync
+### 10. Tailscale & psync
 
 Join the tailnet on the laptop:
 
@@ -193,21 +170,7 @@ ssh-copy-id -p 8022 pixel-8
 psync status
 ```
 
-### 12. archbox (Arch Distrobox)
-
-Skip this if `deploy.py --with-archbox` succeeded. Otherwise, or to rebuild:
-
-```bash
-# On the HOST:
-~/d/projects/dotfiles/scripts/create-archbox.sh   # add --replace to rebuild from scratch
-
-# Inside the container:
-distrobox enter archbox
-python3 ~/d/projects/dotfiles/scripts/install_arch_packages.py
-~/d/projects/dotfiles/scripts/setup-steam.sh
-```
-
-### 13. Bluetooth Setup
+### 11. Bluetooth Setup
 
 Pair and trust your Bluetooth devices via `bluetoothctl`:
 
@@ -222,7 +185,7 @@ trust XX:XX:XX:XX:XX:XX
 connect XX:XX:XX:XX:XX:XX
 ```
 
-### 14. Vimium Key Mappings
+### 12. Vimium Key Mappings
 
 I set `Custom key mappings` in the Vimium extension to the below so that i only have a small subset of the keybindings the extension uses.
 
@@ -244,14 +207,16 @@ map H goBack
 map L goForward
 ```
 
-### 15. Install Offline Speech Models
+### 13. Install Offline Speech Models
 
 ```bash
 kokoro --install   # ~380 MB
 stt --install      # ~200 MB
 ```
 
-### 16. Prefetch Emacs Packages
+### 14. Prefetch Emacs Packages
+
+TODO: i use this script a lot, either its dir should be added to PATH or this script should be moved to .local/scripts/ let's discuess beofe you take action
 
 Pre-clone all straight.el packages so Emacs's first launch is instant:
 
