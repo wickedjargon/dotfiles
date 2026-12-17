@@ -37,6 +37,18 @@ sudo dd if=/tmp/debian-*-netinst-preseed.iso of=/dev/sdX bs=4M status=progress o
 
 On the `Partition disks` step of the install, select `Guided - use entire disk and set up encrypted LVM`.
 
+### Without the custom ISO
+
+Boot the regular Debian netinst ISO. On the boot menu, highlight `Install` (or `Graphical install`), press `e` (UEFI) or `Tab` (BIOS), and add this to the end of the line that starts with `linux` (UEFI) or to the end of the shown boot line (BIOS):
+
+```
+auto=true url=https://raw.githubusercontent.com/wickedjargon/dotfiles/main/packages/preseed.cfg
+```
+
+Boot it with `Ctrl-x` / `F10` (UEFI) or `Enter` (BIOS). The installer connects to the network first (asking for wifi if needed), then fetches the preseed.
+
+Don't use `Advanced options → Automated install` for this: it also asks for the URL, but it skips the hostname and user account questions.
+
 ## Deployment
 
 Deploy my dotfiles and install packages to a new Debian system:
