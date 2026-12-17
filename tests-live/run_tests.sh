@@ -1,7 +1,8 @@
 #!/bin/sh
 
 # Run all deployment verification tests.
-# Usage: ./tests-live/run_tests.sh <username>
+# Usage: sudo ./tests-live/run_tests.sh <username>
+# (root is needed: apt-health.sh takes the dpkg lock)
 
 
 TARGET_USER="$1"

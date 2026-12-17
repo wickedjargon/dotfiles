@@ -64,7 +64,7 @@ After successfully running the deployment script, complete these manual steps:
 ### 1. Verify Deployment
 
 ```bash
-~/d/projects/dotfiles/tests-live/run_tests.sh myuser
+sudo ~/d/projects/dotfiles/tests-live/run_tests.sh "$USER"
 ```
 
 ### 2. Remove Xfce (if installed)

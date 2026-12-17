@@ -5,6 +5,13 @@
 echo "Testing apt health..."
 FAILED=0
 
+# apt-get check needs the dpkg lock, which only root can take. Without it,
+# the failure would be misreported as broken dependencies.
+if [ "$(id -u)" -ne 0 ]; then
+    echo "  [FAIL] needs root: run the tests with sudo"
+    exit 1
+fi
+
 # Check for partially installed or broken packages
 audit_output=$(dpkg --audit 2>&1)
 if [ -n "$audit_output" ]; then
