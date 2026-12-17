@@ -193,7 +193,7 @@ def fake_home(tmp_path, monkeypatch):
     zathura = home / ".config" / "zathura"
     zathura.mkdir(parents=True)
     (zathura / "zathurarc").write_text(
-        "set recolor true\n"
+        "set recolor false\n"
         "set default-bg \\#0d0e1c\n"
         "set recolor-lightcolor \\#0d0e1c\n"
     )
