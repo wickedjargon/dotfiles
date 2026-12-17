@@ -89,7 +89,6 @@ PACKAGES=(
     lib32-libxss
     lib32-alsa-plugins
     lib32-libpulse
-    lib32-openal
     lib32-nss
     lib32-sqlite
     lib32-libcurl-gnutls
