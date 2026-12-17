@@ -22,7 +22,7 @@ set completion-highlight-fg \#000000
 set index-bg \#000000
 set index-fg \#d3dae3
 set index-active-bg \#5294e2
-set index-active-fg \#ffffff
+set index-active-fg \#000000
 set render-loading-bg \#000000
 set render-loading-fg \#ebdbb2
 set recolor-lightcolor \#000000

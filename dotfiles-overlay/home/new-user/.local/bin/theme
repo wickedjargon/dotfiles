@@ -72,7 +72,7 @@ THEMES = {
         # Index (Tab) entries use the volume indicator's (xob) palette.
         "zathura_index_fg": "#d3dae3",
         "zathura_index_active_bg": "#5294e2",
-        "zathura_index_active_fg": "#ffffff",
+        "zathura_index_active_fg": "#000000",
         # Alacritty
         "alacritty_bg": "#000000",
         "alacritty_fg": "#ebdbb2",
