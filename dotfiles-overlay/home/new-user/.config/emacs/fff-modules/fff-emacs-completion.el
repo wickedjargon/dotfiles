@@ -61,14 +61,6 @@
   (setq prescient-filter-method  '(literal regexp initialism))
   (vertico-prescient-mode +1))
 
-(use-package savehist :ensure nil
-  :init
-  (setq history-length 100)
-  (setq history-delete-duplicates t)
-  (setq savehist-additional-variables '(kill-ring))       ;; persist the kill-ring across sessions
-  :config
-  (savehist-mode))
-
 (use-package marginalia
   :straight t
   :init

@@ -1,4 +1,4 @@
-;;; fff-emacs-ai.el --- AI assistants and key-chord -*- lexical-binding: t; -*-
+;;; fff-emacs-ai.el --- AI assistants -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -56,11 +56,5 @@
                     qwen/qwen3-32b
                     deepseek-r1-distill-llama-70b))
         gptel-model 'llama-3.3-70b-versatile))
-
-(use-package key-chord
-  :straight t
-  :config
-  (key-chord-mode 1)
-  (key-chord-define-global ";;" ":"))
 
 (provide 'fff-emacs-ai)

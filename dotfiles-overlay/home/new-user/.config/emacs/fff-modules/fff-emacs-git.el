@@ -46,4 +46,9 @@
 
 (use-package consult-gh :straight t :defer t)
 
+(use-package gitignore-mode
+  :straight (:host github :repo "magit/git-modes")
+  :mode "\\.gitignore\\'"
+  :defer t)
+
 (provide 'fff-emacs-git)

@@ -1,4 +1,4 @@
-;;; fff-emacs-ide.el --- flymake, eglot, navigation, editing aids -*- lexical-binding: t; -*-
+;;; fff-emacs-ide.el --- diagnostics, LSP, code navigation, editing aids, debugging -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -7,7 +7,7 @@
 
 ;;; Code:
 
-;;; General Text/Code Editing / IDE / Navigation / Jumping
+;;; Diagnostics / LSP
 
 (use-package flymake
   :ensure nil
@@ -39,16 +39,29 @@
   (add-to-list 'eglot-server-programs
                '(csharp-mode . ("csharp-ls"))))
 
+(use-package treesit-auto :straight t
+  :after emacs
+  :config
+  (global-treesit-auto-mode t))
+
+(use-package editorconfig
+  :ensure nil
+  :config
+  (editorconfig-mode 1))
+
+;;; Code Navigation
+
+(use-package imenu
+  :ensure nil
+  :init
+  (setq imenu-auto-rescan t))
+
 (use-package flimenu :straight t :defer t
   :init
   ;; load on first imenu use (e.g. `SPC i m' consult-imenu)
   (with-eval-after-load 'imenu
     (require 'flimenu)
     (flimenu-global-mode)))
-
-(use-package saveplace :ensure nil :init (save-place-mode))
-
-(use-package expand-region :straight t :defer t)
 
 ;; jump to definition without ctags in many supported languages
 (use-package dumb-jump :straight t
@@ -74,21 +87,33 @@ to limit the search scope to just that directory."
   ;; Apply advice to dumb-jump's project detection
   (advice-add 'dumb-jump-get-project-root :around #'fff-dumb-jump-get-project-root))
 
+;;; Editing Aids
+
+(use-package expand-region :straight t :defer t)
+
 (use-package edit-indirect :straight t :defer t)
 
-(use-package treesit-auto :straight t
-  :after emacs
-  :config
-  (global-treesit-auto-mode t))
+(use-package aggressive-indent
+  :straight t
+  :hook
+  ((emacs-lisp-mode lisp-mode lisp-interaction-mode) . aggressive-indent-mode))
 
-(use-package editorconfig
-  :ensure nil
+;; sets indentation variables
+(use-package dtrt-indent :straight t :defer t
+  :hook (prog-mode . dtrt-indent-mode)
   :config
-  (editorconfig-mode 1))
+  ;; run `dtrt-indent-try-set-offset` whenever running a function that changes the indentation
+  (dolist (fn '(eglot-format-buffer
+                eglot-format-region
+                indent-region
+                tabify
+                untabify))
+    (advice-add fn :after (lambda (&rest _args)
+                            (when (called-interactively-p 'any)
+                              (dtrt-indent-try-set-offset))))))
 
-(use-package webjump
-  :ensure nil
-  :custom
-  (webjump-use-internal-browser t))
+;;; Debugging
+
+(use-package realgud :straight t :defer t)
 
 (provide 'fff-emacs-ide)

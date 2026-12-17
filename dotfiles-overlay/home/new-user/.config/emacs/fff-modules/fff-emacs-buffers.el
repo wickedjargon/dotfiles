@@ -1,4 +1,4 @@
-;;; fff-emacs-buffers.el --- dired, buffers, tabs, windows, web browser -*- lexical-binding: t; -*-
+;;; fff-emacs-buffers.el --- dired, buffers, tabs, windows -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -104,34 +104,5 @@
 
 (use-package winner :ensure nil :defer t
   :init (winner-mode +1))
-
-;;; Web Browser
-
-(use-package browse-url
-  :ensure nil
-  :init
-  (cond
-   ;; --- Windows ---
-   ((eq system-type 'windows-nt)
-    ;; Adjust this path if Edge is installed elsewhere
-    (setq browse-url-program
-          "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"))
-
-   ;; --- Linux ---
-   ((eq system-type 'gnu/linux)
-    (setq browse-url-program "firefox")))
-
-  (defun browse-url-new-window (url &optional _new-window)
-    "Open URL in a new Edge or Chrome window depending on OS."
-    (interactive (browse-url-interactive-arg "URL: "))
-    (start-process
-     "browser" nil
-     browse-url-program "--new-window" url))
-
-  (setq browse-url-browser-function 'browse-url-new-window))
-
-(use-package eww :ensure nil :defer t
-  :init
-  (setq eww-search-prefix "https://wiby.me/?q="))
 
 (provide 'fff-emacs-buffers)

@@ -89,10 +89,13 @@
                    fff-emacs-themes
                    fff-emacs-evil
                    fff-emacs-langs
+                   fff-emacs-lisp
+                   fff-emacs-writing
                    fff-emacs-completion
                    fff-emacs-git
-                   fff-emacs-tools
+                   fff-emacs-apps
                    fff-emacs-project
+                   fff-emacs-docs
                    fff-emacs-shell
                    fff-emacs-ui
                    fff-emacs-ide

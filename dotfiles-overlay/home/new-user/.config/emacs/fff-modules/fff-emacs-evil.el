@@ -1,4 +1,4 @@
-;;; fff-emacs-evil.el --- evil and friends, hydras -*- lexical-binding: t; -*-
+;;; fff-emacs-evil.el --- evil and friends, key bindings -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -371,5 +371,11 @@
     "c" #'popper-cycle)
 
   (repeat-mode +1))
+
+(use-package key-chord
+  :straight t
+  :config
+  (key-chord-mode 1)
+  (key-chord-define-global ";;" ":"))
 
 (provide 'fff-emacs-evil)

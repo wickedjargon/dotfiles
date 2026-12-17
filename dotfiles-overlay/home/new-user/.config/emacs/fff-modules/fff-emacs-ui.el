@@ -99,9 +99,11 @@
 (use-package rainbow-delimiters :straight t :defer t
   :hook (prog-mode . rainbow-delimiters-mode))
 
-(use-package so-long :ensure nil
-  :config
-  (global-so-long-mode +1))
+(use-package pixel-scroll
+  :ensure nil
+  :init
+  (setq pixel-scroll-precision-use-momentum nil)
+  :hook (after-init . pixel-scroll-precision-mode))
 
 (use-package hl-todo :straight t :defer t
   :custom-face

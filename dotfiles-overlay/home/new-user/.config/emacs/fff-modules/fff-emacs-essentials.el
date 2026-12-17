@@ -1,4 +1,4 @@
-;;; fff-emacs-essentials.el --- small built-in modes -*- lexical-binding: t; -*-
+;;; fff-emacs-essentials.el --- small built-in modes and session persistence -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -7,9 +7,7 @@
 
 ;;; Code:
 
-(use-package fff-stt
-  :ensure nil
-  :commands (fff-stt-toggle fff-stt-cancel))
+;;; Editing Defaults
 
 (use-package delsel
   :ensure nil
@@ -37,22 +35,27 @@
   (show-paren-mode -1)
   :hook (prog-mode . show-paren-local-mode))
 
+(use-package so-long :ensure nil
+  :config
+  (global-so-long-mode +1))
+
+;;; Session Persistence
+
+(use-package savehist :ensure nil
+  :init
+  (setq history-length 100)
+  (setq history-delete-duplicates t)
+  (setq savehist-additional-variables '(kill-ring))       ;; persist the kill-ring across sessions
+  :config
+  (savehist-mode))
+
+(use-package saveplace :ensure nil :init (save-place-mode))
+
 (use-package recentf
   :ensure nil
   :init
   (setq recentf-max-menu-items 25)
   (setq recentf-max-saved-items 25)
   :hook (after-init . recentf-mode))
-
-(use-package pixel-scroll
-  :ensure nil
-  :init
-  (setq pixel-scroll-precision-use-momentum nil)
-  :hook (after-init . pixel-scroll-precision-mode))
-
-(use-package imenu
-  :ensure nil
-  :init
-  (setq imenu-auto-rescan t))
 
 (provide 'fff-emacs-essentials)
