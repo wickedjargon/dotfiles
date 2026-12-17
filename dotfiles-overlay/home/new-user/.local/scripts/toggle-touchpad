@@ -1,7 +1,17 @@
 #!/bin/bash
+#
+# toggle-touchpad - Enable/disable the touchpad, remembering the choice.
+#
+#   toggle-touchpad           flip the touchpad and save the new state
+#   toggle-touchpad --apply   re-apply the saved state (run by bspwmrc at login)
+#
+# The state lives in ~/.config/touchpad-mode ("enabled" or "disabled"), like
+# ~/.config/theme-mode. With no saved state the touchpad is enabled.
+# The TrackPoint and its buttons are a separate device and stay active.
 
 DEVICE="Elan Touchpad"
 TAP_PROP="libinput Tapping Enabled"
+STATE_FILE="$HOME/.config/touchpad-mode"
 
 # Grab the numeric device ID
 ID=$(xinput list | grep -i "$DEVICE" | grep -o 'id=[0-9]*' | head -n1 | cut -d= -f2)
@@ -11,16 +21,44 @@ if [ -z "$ID" ]; then
     exit 1
 fi
 
-# Check if the touchpad itself is currently enabled
-ENABLED=$(xinput list-props "$ID" | grep "Device Enabled (" | awk '{print $NF}')
-
-if [ "$ENABLED" = "1" ]; then
-    # Disable the touchpad completely (TrackPoint & its buttons remain active)
-    xinput disable "$ID"
-    echo "Touchpad disabled (ID: $ID)."
-else
+enable_touchpad() {
     # Enable the touchpad, then immediately force tap-to-click OFF
     xinput enable "$ID"
     xinput set-prop "$ID" "$TAP_PROP" 0
     echo "Touchpad enabled with tap-to-click disabled (ID: $ID)."
-fi
+}
+
+disable_touchpad() {
+    xinput disable "$ID"
+    echo "Touchpad disabled (ID: $ID)."
+}
+
+save_state() {
+    mkdir -p "$(dirname "$STATE_FILE")"
+    echo "$1" > "$STATE_FILE"
+}
+
+case "$1" in
+    --apply)
+        saved=$(cat "$STATE_FILE" 2>/dev/null | tr -d '[:space:]')
+        if [ "$saved" = "disabled" ]; then
+            disable_touchpad
+        else
+            enable_touchpad
+        fi
+        ;;
+    "")
+        ENABLED=$(xinput list-props "$ID" | grep "Device Enabled (" | awk '{print $NF}')
+        if [ "$ENABLED" = "1" ]; then
+            disable_touchpad
+            save_state disabled
+        else
+            enable_touchpad
+            save_state enabled
+        fi
+        ;;
+    *)
+        echo "usage: toggle-touchpad [--apply]" >&2
+        exit 1
+        ;;
+esac
