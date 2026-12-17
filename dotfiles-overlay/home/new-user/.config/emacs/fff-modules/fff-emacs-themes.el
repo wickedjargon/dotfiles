@@ -83,8 +83,9 @@ TTY frames (standalone non-daemon only) get tty-dark."
 
 (use-package zenburn-theme :straight t :defer t)
 
-(use-package standard-themes :straight t :defer t)
-
 (use-package doric-themes :straight t :defer t)
+
+;; `dommand t` so that it's included when using `modus-themes-select'
+(use-package standard-themes :straight t :demand t)
 
 (provide 'fff-emacs-themes)
