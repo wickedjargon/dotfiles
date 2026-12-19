@@ -34,6 +34,10 @@ curl -L -o "$EXT_DIR/idcac-pub@guus.ninja.xpi" \
 curl -L -o "$EXT_DIR/{9d6e7f41-8d33-4145-a164-5ca4358c7960}.xpi" \
     "https://addons.mozilla.org/firefox/downloads/latest/defund-wikipedia/latest.xpi"
 
+# ActivityWatch Web Watcher
+curl -L -o "$EXT_DIR/{ef87d84c-2127-493f-b952-5b4e744245bc}.xpi" \
+    "https://addons.mozilla.org/firefox/downloads/latest/aw-watcher-web/latest.xpi"
+
 echo ""
 echo "Firefox extensions downloaded to $EXT_DIR"
 echo "They will be prompted for installation the next time you open Firefox:"
@@ -43,5 +47,6 @@ echo "  - Vimium (keyboard navigation)"
 echo "  - SponsorBlock (skip YouTube sponsors)"
 echo "  - I Still Don't Care About Cookies"
 echo "  - Defund Wikipedia"
+echo "  - ActivityWatch Web Watcher (browser activity tracking)"
 echo ""
 echo "Note: You must approve their installation inside Firefox."
