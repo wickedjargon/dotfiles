@@ -121,6 +121,13 @@
   (with-eval-after-load 'evil
     (evil-make-intercept-map corfu-map 'insert)))
 
+(use-package corfu-terminal
+  :straight t
+  :after corfu
+  :config
+  (unless (display-graphic-p)
+    (corfu-terminal-mode +1)))
+
 (use-package corfu-prescient
   :straight t
   :after corfu
