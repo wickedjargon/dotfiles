@@ -66,6 +66,23 @@ if [ "${1:-0}" = "0" ]; then
 
 	# Launch Polybar (single launch point — the ONLY place polybar starts on login)
 	launch-polybar &
+
+	# Launch ActivityWatch (inside archbox Distrobox, no system tray popup)
+	if ! pgrep -f '[o]pt/activitywatch/aw-server/aw-server' > /dev/null; then
+		(
+			distrobox enter archbox -- /opt/activitywatch/aw-server/aw-server </dev/null >/tmp/aw-server.log 2>&1 &
+			i=0
+			while [ "$i" -lt 30 ]; do
+				if curl -sf http://127.0.0.1:5600/api/0/info >/dev/null 2>&1; then
+					break
+				fi
+				sleep 1
+				i=$((i + 1))
+			done
+			pgrep -f '[a]w-watcher-window' > /dev/null || distrobox enter archbox -- aw-watcher-window </dev/null >/tmp/aw-watcher-window.log 2>&1 &
+			pgrep -f '[a]w-watcher-afk' > /dev/null || distrobox enter archbox -- aw-watcher-afk </dev/null >/tmp/aw-watcher-afk.log 2>&1 &
+		) &
+	fi
 fi
 
 # set Qalculate-gtk to float
