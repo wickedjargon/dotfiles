@@ -22,8 +22,6 @@
   (setq web-mode-enable-auto-pairing t)
   (setq web-mode-enable-auto-closing t))
 
-(use-package typescript-mode :straight t :defer t)
-
 (use-package svelte-mode :straight t :mode "\\.svelte\\'")
 
 ;; live-reload preview server for HTML
@@ -53,8 +51,6 @@
 
 ;;; Other Language Support Packages
 
-(use-package go-mode :straight t :defer t)
-
 (use-package asm-mode
   :ensure nil
   :mode ("\\.s\\'" "\\.asm\\'")
@@ -70,8 +66,6 @@
     ;; 2. THE FIX: Stop ':' from triggering asm-colon logic
     (local-set-key (kbd ":") #'self-insert-command)
     (local-set-key (kbd ";") #'self-insert-command)))
-
-(use-package rust-mode :straight t :defer t)
 
 (use-package csharp-mode :ensure nil :defer t
   :hook (csharp-mode . (lambda ()

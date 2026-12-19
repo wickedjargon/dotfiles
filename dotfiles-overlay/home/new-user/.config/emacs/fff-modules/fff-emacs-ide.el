@@ -19,17 +19,16 @@
 
 (use-package eglot
   :ensure nil
-  :hook ((rust-mode
-          rust-ts-mode
+  :hook ((rust-ts-mode
           svelte-mode
           c-ts-mode c++-ts-mode
           c-mode
           csharp-mode
-          typescript-mode typescript-ts-mode
+          typescript-ts-mode tsx-ts-mode
           js-ts-mode javascript-mode
           python-mode python-ts-mode
           d-mode
-          go-mode
+          go-ts-mode
           java-mode java-ts-mode) . eglot-ensure)
   :init
   (setq eglot-ignored-server-capabilities
@@ -39,10 +38,24 @@
   (add-to-list 'eglot-server-programs
                '(csharp-mode . ("csharp-ls"))))
 
+(defvar fff-treesit-langs '(rust go gomod typescript tsx)
+  "Languages whose files open in their built-in -ts-mode.
+No classic major mode is installed for these, so they need their
+tree-sitter grammar: scripts/emacs-sync-packages.sh reads this list
+and installs the missing ones.")
+
 (use-package treesit-auto :straight t
   :after emacs
   :config
-  (global-treesit-auto-mode t))
+  (treesit-auto-add-to-auto-mode-alist fff-treesit-langs)
+  (global-treesit-auto-mode t)
+  (add-hook 'emacs-startup-hook
+            (lambda ()
+              (when-let* ((missing (seq-remove #'treesit-language-available-p
+                                               fff-treesit-langs)))
+                (message "⚠ tree-sitter grammar(s) not installed: %s"
+                         (mapconcat #'symbol-name missing " "))
+                (message "  Run ~/d/projects/dotfiles/scripts/emacs-sync-packages.sh")))))
 
 (use-package editorconfig
   :ensure nil

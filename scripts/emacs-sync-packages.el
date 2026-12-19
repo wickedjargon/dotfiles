@@ -111,6 +111,53 @@ straight-use-package is a no-op for already-cloned repos."
        (push (cons name (error-message-string err)) fff-sync--failed)
        (message "  ✗ %s: %s" name (error-message-string err))))))
 
+;; ---- Tree-sitter grammars ----
+(defun fff-sync--treesit-langs ()
+  "Return the value of `fff-treesit-langs' as written in the config files."
+  (catch 'found
+    (dolist (file (fff-sync--config-files))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (goto-char (point-min))
+        (condition-case nil
+            (while t
+              (let ((form (read (current-buffer))))
+                (when (and (eq (car-safe form) 'defvar)
+                           (eq (nth 1 form) 'fff-treesit-langs))
+                  (throw 'found (eval (nth 2 form) t)))))
+          (end-of-file nil))))
+    nil))
+
+(defun fff-sync--install-grammars ()
+  "Install the missing grammars for `fff-treesit-langs'.
+Uses treesit-auto's recipes, which pin revisions to the tree-sitter
+ABI this Emacs was built with."
+  (let ((langs (fff-sync--treesit-langs))
+        (out-dir (expand-file-name "tree-sitter"
+                                   (or (bound-and-true-p straight-base-dir)
+                                       user-emacs-directory))))
+    (when langs
+      (message "")
+      (message "Tree-sitter grammars (%s)" out-dir)
+      (straight-use-package 'treesit-auto)
+      (require 'treesit-auto)
+      (add-to-list 'treesit-extra-load-path out-dir)
+      (let ((treesit-language-source-alist
+             (treesit-auto--build-treesit-source-alist)))
+        (dolist (lang langs)
+          (if (treesit-language-available-p lang)
+              (message "  ✓ %s (already installed)" lang)
+            (condition-case err
+                (progn
+                  (treesit-install-language-grammar lang out-dir)
+                  (if (treesit-language-available-p lang)
+                      (message "  ✓ %s" lang)
+                    (error "Built, but Emacs cannot load it")))
+              (error
+               (message "  ✗ %s: %s" lang (error-message-string err))
+               (push (cons (format "grammar:%s" lang) (error-message-string err))
+                     fff-sync--failed)))))))))
+
 ;; ---- Main ----
 (defun fff-sync--main ()
   "Main entry point for the sync script."
@@ -132,6 +179,9 @@ straight-use-package is a no-op for already-cloned repos."
     ;; Sync each package
     (dolist (pkg packages)
       (fff-sync--sync-package pkg))
+
+    ;; Tree-sitter grammars
+    (fff-sync--install-grammars)
 
     ;; Summary
     (message "")
