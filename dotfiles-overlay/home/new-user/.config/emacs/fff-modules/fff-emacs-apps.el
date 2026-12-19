@@ -128,7 +128,7 @@
   (add-to-list 'erc-modules 'log)
   (erc-update-modules)
   (make-directory erc-log-channels-directory t)
-  (evil-leader/set-key-for-mode 'erc-mode "x B" 'consult-erc))
+  (fff-leader-set-key-for-mode 'erc-mode "x B" #'consult-erc))
 
 (use-package consult-erc
   :ensure nil

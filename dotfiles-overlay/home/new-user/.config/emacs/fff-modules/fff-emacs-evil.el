@@ -41,143 +41,10 @@
     (evil-define-key 'normal dired-mode-map
       (kbd "S-<return>") 'fff-dired-open-other-window-no-focus)))
 
-(use-package evil-leader :defer nil :straight t
-  :commands (evil-leader-mode)
-  :config
-  (global-evil-leader-mode)
-
-  (evil-leader/set-leader "<SPC>")
-  (evil-leader/set-key "<escape> <escape> <escape>" 'keyboard-escape-quit)
-
-  ;; single key
-  (evil-leader/set-key "SPC" 'execute-extended-command)
-  (evil-leader/set-key "d" 'delete-blank-lines)
-  (evil-leader/set-key "k" 'er/expand-region)
-  (evil-leader/set-key "o" 'other-window)
-  (evil-leader/set-key "q" 'fff-delete-window-and-bury-buffer)
-  (evil-leader/set-key "w" 'save-buffer)
-
-  ;; project
-  (evil-leader/set-key "p p" 'project-find-file)
-  (evil-leader/set-key "c p" 'fff-project-find-file)
-
-  ;; eval
-  (evil-leader/set-key "e e" 'eval-last-sexp)
-
-  ;; popper
-  (evil-leader/set-key "TAB TAB" 'popper-toggle)
-  (evil-leader/set-key "TAB t" 'popper-toggle-type)
-  (evil-leader/set-key "TAB c" 'popper-cycle)
-
-  ;; text scaling
-  (evil-leader/set-key "0" 'fff-set-scale-to-zero)
-  (evil-leader/set-key "=" 'text-scale-increase)
-  (evil-leader/set-key "-" 'text-scale-decrease)
-
-  ;; embark
-  (evil-leader/set-key "RET" 'embark-dwim)
-  (evil-leader/set-key "c e" 'embark-act)
-
-  ;; shell, compile, eval
-  (evil-leader/set-key "x x" 'shell-command)
-  (evil-leader/set-key "x X" 'async-shell-command)
-  (evil-leader/set-key "c c" 'compile)
-  (evil-leader/set-key "v v" 'eval-expression)
-
-  ;; left / right new window prefix and move current window
-  (evil-leader/set-key "x h" 'fff-other-window-prefix-left)
-  (evil-leader/set-key "x l" 'fff-other-window-prefix-right)
-  (evil-leader/set-key "x H" 'fff-move-current-window-left)
-  (evil-leader/set-key "x L" 'fff-move-current-window-right)
-
-  ;; yasnippet
-  (evil-leader/set-key "c s" 'yas-insert-snippet)
-
-  ;; paragraph navigation
-  (evil-leader/set-key "[" 'evil-backward-paragraph)
-  (evil-leader/set-key "]" 'evil-forward-paragraph)
-
-  ;; window size adjustment
-  (evil-leader/set-key "H" 'windsize-left)
-  (evil-leader/set-key "L" 'windsize-right)
-  (evil-leader/set-key "J" 'windsize-down)
-  (evil-leader/set-key "K" 'windsize-up)
-
-  ;; search and replace
-  (evil-leader/set-key "r r" 'fff-evil-regex-search)
-
-  ;; narrow
-  (evil-leader/set-key "n n" 'narrow-to-region)
-  (evil-leader/set-key "n N" 'widen)
-
-  ;; magit
-  (evil-leader/set-key "m m" 'magit)
-
-  ;; f: shortcut to file or dired buffer
-  (evil-leader/set-key "f f" 'fff-transient-find)
-  (evil-leader/set-key "f b" 'fff-access-bookmarks)
-  (evil-leader/set-key "f n" 'fff-access-notes)
-  (evil-leader/set-key "f B" 'fff-access-books)
-  (evil-leader/set-key "f h" 'fff-access-hosts)
-
-  ;; switch to scratch
-  (evil-leader/set-key "i i" 'fff-switch-to-scratch-buffer)
-  (evil-leader/set-key "i I" 'fff-switch-to-new-scratch-buffer)
-
-  ;; imenu
-  (evil-leader/set-key "i m" 'consult-imenu)
-
-  ;; terminal / shell
-  (evil-leader/set-key "t t" 'fff-switch-or-create-eshell)
-  (evil-leader/set-key "t T" 'fff-open-new-eshell)
-  (evil-leader/set-key "t p" 'terminal-here)
-
-  ;; claude code
-  (evil-leader/set-key "g g" 'agent-shell-anthropic-start-claude-code)
-
-  ;; x: C-x prefixes
-  (evil-leader/set-key "x b" 'switch-to-buffer)
-  (evil-leader/set-key "x B" 'fff-project-switch-to-buffer)
-  (evil-leader/set-key "x 0" 'delete-window)
-  (evil-leader/set-key "x 1" 'delete-other-windows)
-  (evil-leader/set-key "x 2" 'split-window-below)
-  (evil-leader/set-key "x 3" 'split-window-right)
-  (evil-leader/set-key "x 4 4" 'other-window-prefix)
-  (evil-leader/set-key "x 4 1" 'same-window-prefix)
-  (evil-leader/set-key "x o" 'other-window)
-  (evil-leader/set-key "x k" 'bury-buffer)
-  (evil-leader/set-key "x K" 'kill-buffer)
-  (evil-leader/set-key "x D" 'make-directory)
-  (evil-leader/set-key "x f" 'find-file)
-  (evil-leader/set-key "x r" 'recentf)
-  (evil-leader/set-key "x w" 'write-file)
-  (evil-leader/set-key "x SPC b" 'ibuffer)
-  (evil-leader/set-key "x SPC B" 'fff-project-ibuffer)
-  (evil-leader/set-key "X C" 'save-buffers-kill-terminal)
-
-  ;; window placement prefix
-  (evil-leader/set-key "4 4" 'other-window-prefix)
-  (evil-leader/set-key "4 1" 'same-window-prefix)
-
-  ;; access dirs
-  (evil-leader/set-key "x m" 'fff-access-home-dir)
-  (evil-leader/set-key "x n" 'fff-open-file-in-notes)
-  (evil-leader/set-key "x p" 'fff-open-file-in-projects)
-  (evil-leader/set-key "x s" 'fff-find-file-ssh)
-  (evil-leader/set-key "x t" 'fff-open-file-in-tmp)
-  (evil-leader/set-key "x /" 'fff-open-file-in-root-dir)
-  (evil-leader/set-key "x F" 'fff-find-file-in-project-root)
-
-  ;; back to previous buffer commands
-  (evil-leader/set-key "j j" 'evil-switch-to-windows-last-buffer)
-
-  ;; tooltip hover
-  (evil-leader/set-key "h h" 'fff-display-tooltip-at-point))
-
 (use-package evil :defer nil :straight t
   :init
-  ;; evil-want-* options live in the `use-package emacs' block at the top:
-  ;; evil is already loaded (by evil-leader) when this :init runs.
+  ;; evil-want-* options are set in fff-emacs-settings.el, which loads
+  ;; before this module.
   (setq evil-regexp-search nil)
   (setq evil-insert-state-message nil)
   (setq evil-search-wrap nil)
@@ -277,6 +144,178 @@
     ;; instead of `vi(' or `di[' use  `vib' or `dib' instead
     (define-key evil-inner-text-objects-map "b" #'evil-textobj-anyblock-inner-block)
     (define-key evil-outer-text-objects-map "b" #'evil-textobj-anyblock-a-block)))
+
+;;; Leader Key
+
+;; SPC opens `fff-leader-map' in normal, visual and motion states, and
+;; C-SPC does in insert and emacs states.  Built on evil alone (no
+;; evil-leader).  The binding lives in an intercept map, so it wins over
+;; mode keymaps such as dired's, magit's and pdf-view's.
+
+(defvar-keymap fff-leader-map
+  :doc "Commands under the leader key."
+  "<escape> <escape> <escape>" #'keyboard-escape-quit
+
+  ;; single key
+  "SPC" #'execute-extended-command
+  "d" #'delete-blank-lines
+  "k" #'er/expand-region
+  "o" #'other-window
+  "q" #'fff-delete-window-and-bury-buffer
+  "w" #'save-buffer
+
+  ;; project
+  "p p" #'project-find-file
+  "c p" #'fff-project-find-file
+
+  ;; eval
+  "e e" #'eval-last-sexp
+
+  ;; popper
+  "TAB TAB" #'popper-toggle
+  "TAB t" #'popper-toggle-type
+  "TAB c" #'popper-cycle
+
+  ;; text scaling
+  "0" #'fff-set-scale-to-zero
+  "=" #'text-scale-increase
+  "-" #'text-scale-decrease
+
+  ;; embark
+  "RET" #'embark-dwim
+  "c e" #'embark-act
+
+  ;; shell, compile, eval
+  "x x" #'shell-command
+  "x X" #'async-shell-command
+  "c c" #'compile
+  "v v" #'eval-expression
+
+  ;; left / right new window prefix and move current window
+  "x h" #'fff-other-window-prefix-left
+  "x l" #'fff-other-window-prefix-right
+  "x H" #'fff-move-current-window-left
+  "x L" #'fff-move-current-window-right
+
+  ;; yasnippet
+  "c s" #'yas-insert-snippet
+
+  ;; paragraph navigation
+  "[" #'evil-backward-paragraph
+  "]" #'evil-forward-paragraph
+
+  ;; window size adjustment
+  "H" #'windsize-left
+  "L" #'windsize-right
+  "J" #'windsize-down
+  "K" #'windsize-up
+
+  ;; search and replace
+  "r r" #'fff-evil-regex-search
+
+  ;; narrow
+  "n n" #'narrow-to-region
+  "n N" #'widen
+
+  ;; magit
+  "m m" #'magit
+
+  ;; f: shortcut to file or dired buffer
+  "f f" #'fff-transient-find
+  "f b" #'fff-access-bookmarks
+  "f n" #'fff-access-notes
+  "f B" #'fff-access-books
+  "f h" #'fff-access-hosts
+
+  ;; switch to scratch
+  "i i" #'fff-switch-to-scratch-buffer
+  "i I" #'fff-switch-to-new-scratch-buffer
+
+  ;; imenu
+  "i m" #'consult-imenu
+
+  ;; terminal / shell
+  "t t" #'fff-switch-or-create-eshell
+  "t T" #'fff-open-new-eshell
+  "t p" #'terminal-here
+
+  ;; claude code
+  "g g" #'agent-shell-anthropic-start-claude-code
+
+  ;; x: C-x prefixes
+  "x b" #'switch-to-buffer
+  "x B" #'fff-project-switch-to-buffer
+  "x 0" #'delete-window
+  "x 1" #'delete-other-windows
+  "x 2" #'split-window-below
+  "x 3" #'split-window-right
+  "x 4 4" #'other-window-prefix
+  "x 4 1" #'same-window-prefix
+  "x o" #'other-window
+  "x k" #'bury-buffer
+  "x K" #'kill-buffer
+  "x D" #'make-directory
+  "x f" #'find-file
+  "x r" #'recentf
+  "x w" #'write-file
+  "x SPC b" #'ibuffer
+  "x SPC B" #'fff-project-ibuffer
+  "X C" #'save-buffers-kill-terminal
+
+  ;; window placement prefix
+  "4 4" #'other-window-prefix
+  "4 1" #'same-window-prefix
+
+  ;; access dirs
+  "x m" #'fff-access-home-dir
+  "x n" #'fff-open-file-in-notes
+  "x p" #'fff-open-file-in-projects
+  "x s" #'fff-find-file-ssh
+  "x t" #'fff-open-file-in-tmp
+  "x /" #'fff-open-file-in-root-dir
+  "x F" #'fff-find-file-in-project-root
+
+  ;; back to previous buffer commands
+  "j j" #'evil-switch-to-windows-last-buffer
+
+  ;; tooltip hover
+  "h h" #'fff-display-tooltip-at-point)
+
+(defvar fff-leader-mode-alist nil
+  "Alist of (MAJOR-MODE . KEYMAP): extra leader keys for one major mode.
+Set entries with `fff-leader-set-key-for-mode'.")
+
+(defun fff-leader-set-key-for-mode (mode key command)
+  "Bind KEY to COMMAND under the leader key, in MODE buffers only."
+  (let ((map (or (alist-get mode fff-leader-mode-alist)
+                 (setf (alist-get mode fff-leader-mode-alist)
+                       (make-sparse-keymap)))))
+    (keymap-set map key command)))
+
+(defun fff-leader--current-map (_)
+  "Return the leader keymap for the current buffer."
+  (if-let* ((mode-map (alist-get major-mode fff-leader-mode-alist)))
+      (make-composed-keymap mode-map fff-leader-map)
+    fff-leader-map))
+
+(defvar fff-leader-mode-map (make-sparse-keymap)
+  "Keymap of `fff-leader-mode': only the leader key itself.")
+
+(define-minor-mode fff-leader-mode
+  "Make the leader key open `fff-leader-map' in every buffer."
+  :global t
+  :keymap fff-leader-mode-map)
+
+(with-eval-after-load 'evil
+  (let ((leader `(menu-item "" ,fff-leader-map
+                            :filter fff-leader--current-map)))
+    (dolist (state '(normal visual motion))
+      (evil-define-key state fff-leader-mode-map (kbd "SPC") leader)
+      (evil-make-intercept-map fff-leader-mode-map state t))
+    (dolist (state '(insert emacs))
+      (evil-define-key state fff-leader-mode-map (kbd "C-SPC") leader)
+      (evil-make-intercept-map fff-leader-mode-map state t)))
+  (fff-leader-mode +1))
 
 (use-package evil-surround :straight t
   :config

@@ -12,18 +12,15 @@
 ;;; Code:
 
 (fff-configure
-  ;; Must be set before evil loads. Note: evil is loaded as a dependency
-  ;; of evil-leader, so setting these in `use-package evil' :init is too
-  ;; late — they would silently have no effect.
+  ;; Must be set before evil loads.  Other packages may pull evil in
+  ;; before `use-package evil' runs, so its :init would be too late:
+  ;; these would silently have no effect.
   (setq evil-want-integration t)
   (setq evil-want-keybinding nil)
   (setq evil-undo-system 'undo-redo)
   (setq evil-want-C-u-scroll t)
   (setq evil-want-C-d-scroll t)
-  (setq evil-want-fine-undo t)
-
-  ;; Must be set before evil-leader loads (global-evil-leader-mode reads it)
-  (setq evil-leader/in-all-states t))
+  (setq evil-want-fine-undo t))
 
 (fff-configure
   ;; for youtube change it to this:
