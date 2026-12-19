@@ -42,6 +42,11 @@ cat > /tmp/policies.json << 'EOF'
         "installation_mode": "normal_installed",
         "install_url": "https://addons.mozilla.org/firefox/downloads/latest/defund-wikipedia/latest.xpi",
         "private_browsing": true
+      },
+      "{ef87d84c-2127-493f-b952-5b4e744245bc}": {
+        "installation_mode": "normal_installed",
+        "install_url": "https://addons.mozilla.org/firefox/downloads/latest/aw-watcher-web/latest.xpi",
+        "private_browsing": true
       }
     }
   }
@@ -60,5 +65,6 @@ echo "  - Vimium (keyboard navigation)"
 echo "  - SponsorBlock (skip YouTube sponsors)"
 echo "  - I Still Don't Care About Cookies (remove cookie banners)"
 echo "  - Defund Wikipedia (remove donation banners)"
+echo "  - ActivityWatch Web Watcher (browser activity tracking)"
 echo ""
 echo "Note: Extensions are enabled in private browsing mode by default"
