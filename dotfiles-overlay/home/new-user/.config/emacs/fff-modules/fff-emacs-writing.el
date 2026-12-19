@@ -60,4 +60,14 @@
 
 (use-package mw-thesaurus :straight t :defer t)
 
+(use-package denote
+  :straight t
+  :init
+  (setq denote-directory (expand-file-name "~/d/notes/life/daily/"))
+  (setq denote-file-type 'markdown-yaml)
+  (setq denote-save-buffers nil)
+  (setq denote-date-prompt-use-org-read-date t)
+  :config
+  (denote-rename-buffer-mode 1))
+
 (provide 'fff-emacs-writing)

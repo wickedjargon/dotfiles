@@ -356,5 +356,13 @@ With a prefix ARG always prompt for command to use."
         (shell-command (concat "start \"\" \"" current-file-name "\""))
       (call-process program nil 0 nil current-file-name))))
 
+
+(defun fff-denote-daily ()
+  "Create today's daily note in `denote-directory' with no prompts."
+  (interactive)
+  (let ((title (downcase (format-time-string "%a-%b-%d-%Y")))
+        (denote-prompts nil))
+    (denote-create-note title nil)))
+
 (provide 'fff-files)
 ;;; fff-files.el ends here
