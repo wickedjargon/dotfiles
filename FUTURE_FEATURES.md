@@ -26,3 +26,4 @@
     - also, get dirs to be a different color in dired
     - update region color to be more visible. maybe make it the same as my last theme.
 - doom-ir-black theme in emacs looks nice. update emacs so settings a theme updates it for all current frames, and all future sessions
+- emacs in a tty should be modified so that we have alternatives for graphical features. for example, use minibuffer completion instead of corfu graphical popup
