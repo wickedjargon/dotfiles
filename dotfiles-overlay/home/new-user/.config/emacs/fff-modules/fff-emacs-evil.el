@@ -278,8 +278,6 @@
     (define-key evil-inner-text-objects-map "b" #'evil-textobj-anyblock-inner-block)
     (define-key evil-outer-text-objects-map "b" #'evil-textobj-anyblock-a-block)))
 
-(use-package undo-fu :straight t :defer t)
-
 (use-package evil-surround :straight t
   :config
   (global-evil-surround-mode +1))
