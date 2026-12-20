@@ -88,7 +88,7 @@ update
 
 ### 3. Restore Keys
 
-Log in to GitHub (choose **Skip** for the SSH key), then restore the SSH and GPG keys, syncthing's identity and rclone's config, and clone the password store and `~/d/notes`:
+Log in to GitHub (choose **Skip** for the SSH key), then restore the SSH and GPG keys, syncthing's identity, rclone's config and the Mullvad key, and clone the password store and `~/d/notes`:
 
 ```bash
 gh auth login
@@ -159,13 +159,7 @@ ssh -p 8022 pixel-8 'rm storage/downloads/private-key.asc storage/downloads/id_e
 shred -u /tmp/private-key.asc
 ```
 
-### 9. Mullvad VPN Setup
-
-To configure the `vpn` tool to manage your Mullvad WireGuard connections, follow the guide here:
-
-[How to Set Up Mullvad VPN](how-to/mullvad-vpn.md)
-
-### 10. Tailscale & psync
+### 9. Tailscale & psync
 
 Join the tailnet on the laptop:
 
@@ -190,7 +184,7 @@ ssh-copy-id -p 8022 pixel-8
 psync status
 ```
 
-### 11. Bluetooth Setup
+### 10. Bluetooth Setup
 
 Pair (and trust) your Bluetooth devices with `bt`:
 
@@ -201,7 +195,7 @@ bt pair XX:XX:XX:XX:XX:XX
 bt connect XX:XX:XX:XX:XX:XX
 ```
 
-### 12. Vimium Key Mappings
+### 11. Vimium Key Mappings
 
 I set `Custom key mappings` in the Vimium extension to the below so that i only have a small subset of the keybindings the extension uses.
 
@@ -223,14 +217,14 @@ map H goBack
 map L goForward
 ```
 
-### 13. Install Offline Speech Models
+### 12. Install Offline Speech Models
 
 ```bash
 kokoro --install   # ~380 MB
 stt --install      # ~200 MB
 ```
 
-### 14. Prefetch Emacs Packages
+### 13. Prefetch Emacs Packages
 
 Pre-clone all straight.el packages so Emacs's first launch is instant:
 

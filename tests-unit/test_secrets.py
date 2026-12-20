@@ -33,6 +33,9 @@ def home(tmp_path, monkeypatch):
         (st / f).write_text(f.upper())
     (home / ".config/rclone").mkdir(parents=True)
     (home / ".config/rclone/rclone.conf").write_text("[gdrive]")
+    (home / ".config/mullvad").mkdir()
+    (home / ".config/mullvad/identity.conf").write_text("PrivateKey = K")
+    os.chmod(home / ".config/mullvad/identity.conf", 0o644)
     monkeypatch.setattr(secrets, "HOME", home)
     # No gpg calls and no systemd in tests.
     monkeypatch.setattr(secrets, "which", lambda tool: None)
@@ -50,7 +53,7 @@ class TestCollect:
     def test_bundles_only_the_listed_files(self, home, tmp_path):
         stage = tmp_path / "stage"
         stage.mkdir()
-        assert secrets.collect(stage) == ["ssh", "syncthing", "rclone"]
+        assert secrets.collect(stage) == ["ssh", "syncthing", "rclone", "mullvad"]
         assert sorted(p.name for p in (stage / "ssh").iterdir()) == [
             "id_ed25519", "id_ed25519.pub", "known_hosts"]
         assert sorted(p.name for p in (stage / "syncthing").iterdir()) == [
@@ -72,7 +75,7 @@ class TestRestore:
         stage.mkdir()
         secrets.collect(stage)
         wipe(home)
-        assert secrets.restore(stage) == ["ssh", "syncthing", "rclone"]
+        assert secrets.restore(stage) == ["ssh", "syncthing", "rclone", "mullvad"]
         assert (home / ".ssh/id_ed25519").read_text() == "PRIVATE"
         assert mode(home / ".ssh") == 0o700
         assert mode(home / ".ssh/id_ed25519") == 0o600
@@ -81,6 +84,9 @@ class TestRestore:
         assert (st / "key.pem").read_text() == "KEY.PEM"
         assert mode(st) == 0o700 and mode(st / "key.pem") == 0o600
         assert mode(home / ".config/rclone/rclone.conf") == 0o600
+        # The WireGuard key comes back private, whatever it was before.
+        assert (home / ".config/mullvad/identity.conf").read_text() == "PrivateKey = K"
+        assert mode(home / ".config/mullvad/identity.conf") == 0o600
 
     def test_never_overwrites_a_different_file(self, home, tmp_path):
         stage = tmp_path / "stage"
@@ -225,4 +231,10 @@ def test_fingerprint_sees_gpg_key_files(home):
     (keydir / "A.key").write_text("protected")
     first = secrets.keys_fingerprint()
     (keydir / "B.key").write_text("another")
+    assert secrets.keys_fingerprint() != first
+
+
+def test_fingerprint_sees_a_new_mullvad_key(home):
+    first = secrets.keys_fingerprint()
+    (home / ".config/mullvad/identity.conf").write_text("PrivateKey = NEW")
     assert secrets.keys_fingerprint() != first

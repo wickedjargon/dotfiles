@@ -4,7 +4,7 @@ The `vpn` script manages WireGuard connections to Mullvad servers and allows you
 
 Connections are managed through **NetworkManager** (`nmcli`), so no `sudo` or sudoers configuration is needed — importing and activating the tunnel goes through polkit for your active desktop session. The script never writes to `/etc/wireguard` and never calls `sudo`.
 
-When you first deploy your dotfiles, `vpn` will fail until the identity file (step 2) is created.
+`secrets pull` restores the identity file (`~/.config/mullvad/identity.conf`) on a new machine. Follow this guide only for a new key; afterwards run `secrets push` to back it up.
 
 ## 1. Generate WireGuard Configuration
 
