@@ -312,7 +312,8 @@ def dry_run_preview(args, script_dir):
         {
             "step": "rust_toolchain",
             "action": "install",
-            "detail": "Rust stable toolchain (rustup default stable, per-user)",
+            "detail": "Rust stable toolchain (rustup default stable, per-user)"
+            + "".join(f", {c}" for c in deploy_lib.read_rustup_components_file(script_dir)),
         }
     )
 
@@ -802,7 +803,8 @@ def main(argv=None):
 
     # ── Install Rust toolchain (per-user) ──────────────────────────
 
-    success, error, row = deploy_lib.install_rust_toolchain(username, cli, row)
+    success, error, row = deploy_lib.install_rust_toolchain(
+        username, cli, row, deploy_lib.read_rustup_components_file(script_dir))
     if not success:
         error_last_line = error.strip().splitlines()[-1] if error else "Unknown"
         err = f"Rust toolchain installation failed: {error_last_line}"

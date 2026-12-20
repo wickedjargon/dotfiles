@@ -390,6 +390,35 @@ def read_pipx_packages_file(script_dir):
     return packages
 
 
+def read_rustup_components_file(script_dir):
+    """Read rustup component names from the rustup-components file.
+
+    Format: one component per line, `#` for comments (full-line or inline).
+    Added to the stable toolchain by install_rust_toolchain.
+    """
+    packages_file = script_dir / "packages/debian-rustup-components.txt"
+    if not packages_file.exists():
+        return []
+
+    components = []
+    with open(packages_file, "r") as f:
+        for line_num, line in enumerate(f, 1):
+            line = line.split("#")[0].strip()
+            if not line:
+                continue
+            # Component names: lowercase letters/digits and - only, so a
+            # malformed line can't reach rustup as an option.
+            if not re.match(r"^[a-z0-9][a-z0-9-]*$", line):
+                log_error(
+                    f"Skipping invalid rustup component at line {line_num}",
+                    context=f"File: {packages_file}, name: {line}",
+                )
+                continue
+            components.append(line)
+
+    return components
+
+
 def is_safe_dest_path(dest_path):
     """Validate that destination path doesn't escape home directory"""
     # Reject absolute paths and path traversal attempts
@@ -1027,12 +1056,13 @@ def install_pipx_packages(packages, username, tui, start_row):
     return True, None, start_row
 
 
-def install_rust_toolchain(username, tui, row):
+def install_rust_toolchain(username, tui, row, components=()):
     """Install the stable Rust toolchain for the user via rustup.
 
     rustup comes from the apt list; this runs `rustup default stable` as the
-    target user (never root) so the toolchain lands in the user's ~/.rustup.
-    Non-interactive, and a no-op when stable is already installed. Skipped
+    target user (never root) so the toolchain lands in the user's ~/.rustup,
+    then adds COMPONENTS (packages/debian-rustup-components.txt) to it.
+    Non-interactive, and a no-op when they are already installed. Skipped
     (success) when rustup isn't installed, e.g. if its apt install failed.
 
     Returns: (success, error_message, row)
@@ -1043,14 +1073,18 @@ def install_rust_toolchain(username, tui, row):
     tui.show_progress(row, "Installing Rust stable toolchain...", success=None)
     tui.stdscr.refresh()
 
+    commands = [["rustup", "default", "stable"]]
+    if components:
+        commands.append(["rustup", "component", "add", *components])
     try:
-        subprocess.run(
-            ["runuser", "-u", username, "--", "rustup", "default", "stable"],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=1200,
-        )
+        for cmd in commands:
+            subprocess.run(
+                ["runuser", "-u", username, "--", *cmd],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=1200,
+            )
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
         log_error("Failed to install Rust stable toolchain", e)
         tui.show_progress(row, "Installing Rust stable toolchain...", success=False)

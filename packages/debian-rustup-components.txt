@@ -1,0 +1,11 @@
+# rustup Components
+# Format: one rustup component name per line. Lines starting with # are
+# comments; inline comments after a # are stripped.
+#
+# Added to the stable toolchain after `rustup default stable`, which already
+# brings rustup's default profile: cargo, rustc, clippy, rustfmt, rust-docs
+# and rust-std. rustup itself comes from the apt list. Installed as the target
+# user, never as root, into ~/.rustup.
+
+rust-analyzer   # language server: eglot and VS Code use it for Rust files
+rust-src        # the standard library's source, which rust-analyzer needs
