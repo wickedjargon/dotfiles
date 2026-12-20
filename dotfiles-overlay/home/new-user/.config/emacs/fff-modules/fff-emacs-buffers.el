@@ -99,23 +99,24 @@ Dired's subdir functions read."
 
 (use-package tab-bar :ensure nil
   :init
-  (tab-bar-mode -1) ;; Off by default
+  ;; Tabs work, but the bar is never drawn: switch with C-c t, C-c h/l
+  ;; (stop at the ends) or C-<tab> (wraps around).  The mode stays on for its C-<tab> bindings.
+  (setq tab-bar-show nil)
+  (tab-bar-mode 1)
+  ;; The first tab of each frame is "Main"; new tabs ask for a name
+  ;; (fff-tab-bar-new-tab), so names never follow the buffer shown.
+  (add-hook 'emacs-startup-hook #'fff-tab-bar-name-first-tab)
+  (add-hook 'after-make-frame-functions #'fff-tab-bar-name-first-tab)
   :custom
   (tab-bar-new-tab-to 'rightmost)
   (tab-bar-new-tab-choice 'empty-buffer)
   :bind
-  (("C-c w" . my-tab-bar-close-tab)
+  (("C-c w" . tab-bar-close-tab)
    ("C-c n" . fff-tab-bar-new-tab)
    ("C-c r" . tab-bar-rename-tab)
-   ("C-c h" . tab-bar-switch-to-prev-tab)
-   ("C-c l" . tab-bar-switch-to-next-tab))
-  :config
-  (defun my-tab-bar-close-tab ()
-    "Close the current tab. Disable tab-bar-mode if there's only one left."
-    (interactive)
-    (tab-bar-close-tab)
-    (when (= (length (tab-bar-tabs)) 1)
-      (tab-bar-mode -1))))
+   ("C-c t" . tab-switch)
+   ("C-c h" . fff-tab-bar-left)
+   ("C-c l" . fff-tab-bar-right)))
 
 (use-package popper
   :straight t

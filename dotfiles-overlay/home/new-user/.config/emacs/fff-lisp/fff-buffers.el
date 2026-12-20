@@ -67,10 +67,42 @@
   (kill-new (buffer-name))
   (message "Buffer name '%s' copied to the kill ring." (buffer-name)))
 
-(defun fff-tab-bar-new-tab ()
+(defun fff-tab-bar-new-tab (name)
+  "Open a new tab named NAME, showing a new scratch buffer.
+An explicit name stays put; unnamed tabs are named after their buffer and
+change as it does.  An empty NAME gives \"Tab N\"."
+  (interactive (list (read-string "New tab name: ")))
+  (let ((name (if (string-blank-p name)
+                  (format "Tab %d" (1+ (length (tab-bar-tabs))))
+                name)))
+    (tab-new)
+    (tab-bar-rename-tab name)
+    (switch-to-buffer (generate-new-buffer "*scratch*"))))
+
+(defun fff-tab-bar-left ()
+  "Select the tab to the left; at the first tab, stay there."
   (interactive)
-  (tab-new)
-  (switch-to-buffer (generate-new-buffer "*scratch*")))
+  (let ((index (tab-bar--current-tab-index)))
+    (if (zerop index)
+        (message "Already at the first tab")
+      ;; `tab-bar-select-tab' counts from 1.
+      (tab-bar-select-tab index))))
+
+(defun fff-tab-bar-right ()
+  "Select the tab to the right; at the last tab, stay there."
+  (interactive)
+  (let ((index (tab-bar--current-tab-index)))
+    (if (= index (1- (length (tab-bar-tabs))))
+        (message "Already at the last tab")
+      (tab-bar-select-tab (+ index 2)))))
+
+(defun fff-tab-bar-name-first-tab (&optional frame)
+  "Name FRAME's current tab \"Main\" unless it already has a name.
+For startup and `after-make-frame-functions', so that the first tab keeps
+a fixed name instead of following its buffer."
+  (with-selected-frame (or frame (selected-frame))
+    (unless (alist-get 'explicit-name (tab-bar--current-tab))
+      (tab-bar-rename-tab "Main"))))
 
 (defun fff-delete-window-and-bury-buffer ()
   "Delete the current window and bury the buffer."
