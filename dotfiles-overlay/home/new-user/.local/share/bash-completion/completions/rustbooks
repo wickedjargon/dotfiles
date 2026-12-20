@@ -1,0 +1,25 @@
+# bash completion for rustbooks
+_rustbooks() {
+    local cur prev
+    COMPREPLY=()
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev="${COMP_WORDS[COMP_CWORD-1]}"
+
+    if [ "$COMP_CWORD" -eq 1 ]; then
+        COMPREPLY=( $(compgen -W "list install remove help --help" -- "$cur") )
+        return
+    fi
+
+    local cmd="${COMP_WORDS[1]}"
+    case "$cmd" in
+        install|remove)
+            # Book directories in the toolchain's docs (mdBook output has a toc.html).
+            local root books
+            root="$(rustc --print sysroot 2>/dev/null)/share/doc/rust/html"
+            books=$(cd "$root" 2>/dev/null && ls -d */toc.html 2>/dev/null | sed 's|/toc.html||')
+            COMPREPLY=( $(compgen -W "$books" -- "$cur") )
+            ;;
+    esac
+}
+
+complete -F _rustbooks rustbooks

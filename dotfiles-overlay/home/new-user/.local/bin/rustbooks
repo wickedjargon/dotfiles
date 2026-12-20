@@ -1,0 +1,451 @@
+#!/usr/bin/env python3
+"""rustbooks — install the Rust books from rustup's local docs into Emacs devdocs.
+
+rustup's rust-docs component ships the mdBook books (The Rust Programming
+Language, Rust by Example, the Nomicon, the Cargo Book, ...) as HTML. This
+converts one into devdocs.el's on-disk format (a metadata file, an index and
+one HTML file per page) so `devdocs-lookup' finds its chapters and the
+next/previous page keys go through them in reading order, taken from the
+book's own table of contents.
+
+devdocs.el only updates documents listed on devdocs.io, so
+`devdocs-update-all' never touches these. Re-run after `rustup update' to
+match the new toolchain.
+
+Requires: rustup with the rust-docs component (rustup component add rust-docs)
+"""
+
+import base64
+import mimetypes
+import os
+import posixpath
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+from html.parser import HTMLParser
+from pathlib import Path
+
+# ── Colors ──────────────────────────────────────────────────────────
+RED    = "\033[0;31m"
+GREEN  = "\033[0;32m"
+YELLOW = "\033[0;33m"
+CYAN   = "\033[0;36m"
+BOLD   = "\033[1m"
+DIM    = "\033[2m"
+RESET  = "\033[0m"
+
+
+# ── Helpers ─────────────────────────────────────────────────────────
+def info(msg):  print(f"{CYAN}▸{RESET} {msg}")
+def ok(msg):    print(f"{GREEN}✓{RESET} {msg}")
+def warn(msg):  print(f"{YELLOW}!{RESET} {msg}")
+def die(msg):
+    print(f"{RED}✗{RESET} {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+# Books installed by a bare `rustbooks install`.
+DEFAULT_BOOKS = ["book", "rust-by-example", "cargo", "reference", "nomicon",
+                 "edition-guide"]
+
+# Where devdocs.el keeps documents: `devdocs-data-dir', which defaults to
+# devdocs/ under `user-emacs-directory'.
+DEVDOCS_DIR = Path(
+    os.environ.get("DEVDOCS_DIR")
+    or Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    / "emacs" / "devdocs"
+)
+
+# Must match `devdocs--data-format-version' in devdocs.el.
+DATA_FORMAT_VERSION = 1
+
+WEB_ROOT = "https://doc.rust-lang.org/stable/"
+
+# Marks the documents this script made, so `remove' never deletes one that
+# devdocs installed from devdocs.io.
+MAKER = "rustbooks"
+
+
+def docs_root():
+    """The toolchain's share/doc/rust/html directory."""
+    if os.environ.get("RUST_DOCS_DIR"):
+        return Path(os.environ["RUST_DOCS_DIR"])
+    if not shutil.which("rustc"):
+        die("rustc not found (install rustup)")
+    sysroot = subprocess.run(
+        ["rustc", "--print", "sysroot"], capture_output=True, text=True,
+    ).stdout.strip()
+    root = Path(sysroot) / "share" / "doc" / "rust" / "html"
+    if not root.is_dir():
+        die("no local Rust docs (run: rustup component add rust-docs)")
+    return root
+
+
+def rust_version():
+    if os.environ.get("RUST_DOCS_VERSION"):
+        return os.environ["RUST_DOCS_VERSION"]
+    out = subprocess.run(
+        ["rustc", "--version"], capture_output=True, text=True,
+    ).stdout
+    m = re.search(r"\d+\.\d+\.\d+", out)
+    return m.group(0) if m else ""
+
+
+def available_books(root):
+    """Book directory names under root: mdBook output has a toc.html."""
+    return sorted(p.parent.name for p in root.glob("*/toc.html"))
+
+
+def slug_for(book):
+    """devdocs slug for a book directory: book -> rust-book."""
+    return book if book.startswith("rust") else f"rust-{book}"
+
+
+# ── Table of contents ───────────────────────────────────────────────
+class TocParser(HTMLParser):
+    """Collect (number, title, href) for each chapter link in toc.html.
+
+    mdBook writes each chapter as
+      <li class="chapter-item"><span ...><a href="x.html">
+        <strong aria-hidden="true">1.2.</strong> Title</a>...
+    Unnumbered chapters (Introduction, Foreword) have no <strong>. Draft
+    chapters have no link and are skipped, as is the fold-toggle <a>.
+    """
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.chapters = []
+        self._cur = None       # [number, title, href] while inside a link
+        self._in_strong = False
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "a" and a.get("href") and "chapter-fold-toggle" not in (
+            a.get("class") or ""
+        ):
+            self._cur = ["", "", a["href"]]
+        elif tag == "strong" and self._cur is not None:
+            self._in_strong = True
+
+    def handle_endtag(self, tag):
+        if tag == "strong":
+            self._in_strong = False
+        elif tag == "a" and self._cur is not None:
+            number, title, href = self._cur
+            self.chapters.append(
+                (number.strip(), " ".join(title.split()), href))
+            self._cur = None
+
+    def handle_data(self, data):
+        if self._cur is None:
+            return
+        if self._in_strong:
+            self._cur[0] += data
+        else:
+            self._cur[1] += data
+
+
+def page_path(href):
+    """toc href -> devdocs page path: hello/print.html -> hello/print."""
+    path = urllib.parse.unquote(href.split("#")[0])
+    return path[:-5] if path.endswith(".html") else path
+
+
+def entry_name(number, title):
+    """Zero-padded number so names sort in reading order: 01.02. Title."""
+    if not number:
+        return title
+    parts = [p for p in number.split(".") if p]
+    return ".".join(p.zfill(2) for p in parts) + ". " + title
+
+
+def read_toc(book_dir):
+    parser = TocParser()
+    parser.feed((book_dir / "toc.html").read_text())
+    chapters, seen = [], set()
+    for number, title, href in parser.chapters:
+        if re.match(r"[a-z]+:", href):  # an external link in the TOC
+            continue
+        path = page_path(href)
+        if path in seen or not (book_dir / (path + ".html")).is_file():
+            continue
+        seen.add(path)
+        chapters.append((number, title, path))
+    return chapters
+
+
+def book_title(book_dir, book):
+    """The book's name, from the <title> of its index page."""
+    try:
+        html = (book_dir / "index.html").read_text()
+    except OSError:
+        return book
+    m = re.search(r"<title>(.*?)</title>", html, re.S)
+    if not m:
+        return book
+    title = re.sub(r"\s+", " ", m.group(1)).strip()
+    # "Introduction - Rust By Example" -> "Rust By Example"
+    return title.rsplit(" - ", 1)[-1] or book
+
+
+# ── Page conversion ─────────────────────────────────────────────────
+MAIN_RE = re.compile(r"<main>(.*?)</main>", re.S)
+BORING_RE = re.compile(r'<span class="boring">.*?</span>', re.S)
+PRE_RE = re.compile(
+    r'<pre([^>]*)>(\s*)<code class="language-([A-Za-z0-9_+-]+)[^"]*"', re.S)
+ATTR_RE = re.compile(r'\b(href|src)="([^"]*)"')
+
+
+def convert_page(html, path, book, book_dir, pages):
+    """Return the devdocs HTML for one page: its <main>, with fixed links."""
+    m = MAIN_RE.search(html)
+    body = m.group(1) if m else html
+    # Lines mdBook hides behind a toggle in code examples.
+    body = BORING_RE.sub("", body)
+    # devdocs.el fontifies a <pre> by its data-language attribute.
+    body = PRE_RE.sub(
+        lambda m: (f'<pre{m.group(1)} data-language="{m.group(3)}">'
+                   f'{m.group(2)}<code class="language-{m.group(3)}"'),
+        body)
+    base = posixpath.dirname(path)
+
+    own = re.compile(r"https?://doc\.rust-lang\.org/(?:(?:stable|beta|nightly"
+                     r"|\d+\.\d+\.\d+)/)?" + re.escape(book) + r"/(.*)")
+
+    def fix(m):
+        attr, url = m.group(1), m.group(2)
+        if not url or url.startswith("#"):
+            return m.group(0)
+        if re.match(r"[a-z][a-z0-9+.-]*:", url, re.I):
+            # A web link to a chapter of this same book stays inside devdocs.
+            mo = own.match(url) if attr == "href" else None
+            target, _, frag = (mo.group(1) if mo else "").partition("#")
+            page = urllib.parse.unquote(target).removesuffix(".html")
+            if mo and page in pages:
+                rel = posixpath.relpath(page, base or ".")
+                return f'href="{rel}{"#" + frag if frag else ""}"'
+            return m.group(0)
+        target, _, frag = url.partition("#")
+        resolved = posixpath.normpath(
+            posixpath.join(base, urllib.parse.unquote(target)))
+        if attr == "src":
+            file = book_dir / resolved
+            if not resolved.startswith("..") and file.is_file():
+                mime = mimetypes.guess_type(file.name)[0] or "image/png"
+                data = base64.b64encode(file.read_bytes()).decode()
+                return f'src="data:{mime};base64,{data}"'
+            return f'src="{WEB_ROOT}{posixpath.normpath(book + "/" + resolved)}"'
+        page = resolved[:-5] if resolved.endswith(".html") else resolved
+        if page in pages:
+            rel = posixpath.relpath(page, base or ".")
+            return f'href="{rel}{"#" + frag if frag else ""}"'
+        # Outside this book (or not one of its chapters): the web copy.
+        web = posixpath.normpath(book + "/" + resolved)
+        return f'href="{WEB_ROOT}{web}{"#" + frag if frag else ""}"'
+
+    return ATTR_RE.sub(fix, body).strip() + "\n"
+
+
+# ── devdocs data files ──────────────────────────────────────────────
+def elisp(value):
+    """Print a Python value as the Lisp data devdocs.el `read's back."""
+    if isinstance(value, str):
+        return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    if isinstance(value, bool):
+        return "t" if value else "nil"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, tuple):  # a vector
+        return "[" + " ".join(elisp(v) for v in value) + "]"
+    if isinstance(value, dict):  # an alist
+        return "(" + " ".join(
+            f"({k} . {elisp(v)})" for k, v in value.items()) + ")"
+    raise TypeError(value)
+
+
+def build(book, root, dest_root):
+    """Convert one book into a devdocs document; return (slug, page count)."""
+    book_dir = root / book
+    chapters = read_toc(book_dir)
+    if not chapters:
+        die(f"{book}: no chapters found in {book_dir / 'toc.html'}")
+    slug = slug_for(book)
+    pages = [path for _, _, path in chapters]
+    page_set = set(pages)
+
+    dest_root.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f".{slug}-", dir=dest_root))
+    try:
+        for path in pages:
+            html = (book_dir / (path + ".html")).read_text()
+            out = convert_page(html, path, book, book_dir, page_set)
+            name = urllib.parse.quote(path + ".html", safe="")
+            (tmp / name).write_text(out)
+
+        entries, types, top = [], {}, None
+        for number, title, path in chapters:
+            if "." not in number.rstrip("."):  # a top-level chapter
+                top = title
+            kind = top or title
+            types[kind] = types.get(kind, 0) + 1
+            entries.append({"name": entry_name(number, title),
+                            "path": path, "type": kind})
+        index = {
+            "pages": tuple(pages),
+            "entries": tuple(entries),
+            "types": tuple(
+                {"name": k, "count": n,
+                 "slug": re.sub(r"[^a-z0-9]+", "-", k.lower()).strip("-")}
+                for k, n in types.items()),
+        }
+        (tmp / "index").write_text(elisp(index) + "\n")
+
+        name = book_title(book_dir, book)
+        metadata = {
+            "name": name,
+            "slug": slug,
+            "type": "rust",
+            "release": rust_version(),
+            "mtime": int(time.time()),
+            "links": {"home": f"{WEB_ROOT}{book}/"},
+            "attribution": "&copy; The Rust Project Developers. Licensed "
+                           "under the Apache License, Version 2.0 or the "
+                           "MIT license, at your option.",
+            "maker": MAKER,
+        }
+        (tmp / "metadata").write_text(
+            f"({DATA_FORMAT_VERSION} . {elisp(metadata)})\n")
+
+        dest = dest_root / slug
+        if dest.exists():
+            shutil.rmtree(dest)
+        tmp.rename(dest)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return slug, len(pages), name
+
+
+def installed(slug):
+    """Whether slug is a document this script made."""
+    try:
+        meta = (DEVDOCS_DIR / slug / "metadata").read_text()
+    except OSError:
+        return False
+    return f'(maker . "{MAKER}")' in meta
+
+
+def installed_release(slug):
+    try:
+        meta = (DEVDOCS_DIR / slug / "metadata").read_text()
+    except OSError:
+        return ""
+    m = re.search(r'\(release \. "([^"]*)"\)', meta)
+    return m.group(1) if m else ""
+
+
+# ── Commands ────────────────────────────────────────────────────────
+def cmd_status():
+    root = docs_root()
+    books = available_books(root)
+    version = rust_version()
+    print(f"{BOLD}Rust books{RESET} {DIM}(rustup docs {version}, "
+          f"devdocs dir {DEVDOCS_DIR}){RESET}")
+    for book in books:
+        slug = slug_for(book)
+        if installed(slug):
+            rel = installed_release(slug)
+            stale = f"  {YELLOW}(toolchain is {version}){RESET}" if (
+                rel and rel != version) else ""
+            print(f"  {GREEN}●{RESET} {book:<20} {DIM}{slug} {rel}{RESET}"
+                  f"{stale}")
+        else:
+            print(f"  {DIM}○ {book:<20} not installed{RESET}")
+
+
+def cmd_list():
+    for book in available_books(docs_root()):
+        print(book)
+
+
+def cmd_install(books):
+    root = docs_root()
+    available = available_books(root)
+    books = books or DEFAULT_BOOKS
+    unknown = [b for b in books if b not in available]
+    if unknown:
+        die(f"unknown book: {', '.join(unknown)} (see: rustbooks list)")
+    for book in books:
+        info(f"Converting {book}...")
+        slug, count, name = build(book, root, DEVDOCS_DIR)
+        ok(f"Installed {name} as devdocs document '{slug}' ({count} pages)")
+
+
+def cmd_remove(books):
+    if not books:
+        die("usage: rustbooks remove BOOK...")
+    for book in books:
+        slug = slug_for(book)
+        if not installed(slug):
+            warn(f"{book}: not installed by rustbooks, leaving it alone")
+            continue
+        shutil.rmtree(DEVDOCS_DIR / slug)
+        ok(f"Removed {slug}")
+
+
+# ── Help + Main ─────────────────────────────────────────────────────
+HELP_TEXT = """\
+usage: rustbooks [command] [BOOK...]
+
+Install the Rust books from rustup's local docs into Emacs devdocs, with
+pages in reading order (devdocs-lookup, and next/previous page).
+
+commands:
+  (none)                        show which books are installed
+  list                          list the books in the local Rust docs
+  install [BOOK...]             convert books into devdocs documents
+                                (default: book rust-by-example cargo
+                                reference nomicon edition-guide)
+  remove BOOK...                delete a document rustbooks installed
+
+Re-run install after `rustup update` to match the new toolchain.
+
+examples:
+  rustbooks                     show status
+  rustbooks install             install the default books
+  rustbooks install clippy      also install the Clippy book
+  rustbooks remove clippy       remove it again"""
+
+
+def main():
+    if len(sys.argv) >= 2 and sys.argv[1] in ("-h", "--help", "help"):
+        print(HELP_TEXT)
+        sys.exit(0)
+
+    if len(sys.argv) < 2:
+        cmd_status()
+        return
+
+    command, args = sys.argv[1], sys.argv[2:]
+    commands = {
+        "list": lambda: cmd_list(),
+        "install": lambda: cmd_install(args),
+        "remove": lambda: cmd_remove(args),
+    }
+    if command not in commands:
+        print(f"Error: unknown command '{command}'", file=sys.stderr)
+        print("Run 'rustbooks --help' for usage.", file=sys.stderr)
+        sys.exit(1)
+    commands[command]()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print(f"\n{YELLOW}!{RESET} interrupted", file=sys.stderr)
+        sys.exit(130)
