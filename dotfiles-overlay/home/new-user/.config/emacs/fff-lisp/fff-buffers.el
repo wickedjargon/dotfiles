@@ -230,21 +230,19 @@ a fixed name instead of following its buffer."
         (set-window-point window2 point1)))))
 
 (defun fff-dired-open-other-window-no-focus ()
-  "Open file in the 'next' window specifically, without switching focus.
-   If only one window exists, split it first."
+  "Open the file at point in the next window, without moving focus.
+If this is the only window, split it and open the file on the right.
+Goes through `display-buffer', which records how the window was used,
+so `quit-window' (q) there closes a window it split and otherwise
+brings back the buffer the window showed before."
   (interactive)
-  (let ((filename (dired-get-file-for-visit)))
-    ;; 1. If we are the only window, we MUST split to have a place to put the file.
-    (when (one-window-p)
-      ;; Force a split (you can change this to split-window-vertically if you prefer)
-      (split-window-horizontally))
-    
-    ;; 2. Load the file into memory (buffer) without displaying it yet
-    (let ((new-buffer (find-file-noselect filename)))
-      
-      ;; 3. Force the 'next' window to display this buffer.
-      ;; This bypasses Emacs's decision-making on whether to split again.
-      (set-window-buffer (next-window) new-buffer))))
+  (display-buffer
+   (find-file-noselect (dired-get-file-for-visit))
+   (if (one-window-p)
+       '((display-buffer-in-direction) (direction . right))
+     `((display-buffer-use-some-window)
+       (some-window . ,(lambda (_buffer _alist) (next-window)))
+       (inhibit-same-window . t)))))
 
 (defun fff-other-window-prefix-left ()
   "Display the buffer of the next command in a new window to the left."
