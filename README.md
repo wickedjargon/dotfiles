@@ -88,17 +88,11 @@ update
 
 ### 3. Restore Keys
 
-Log in to GitHub (choose **Skip** for the SSH key), then restore the SSH and GPG keys, syncthing's identity and rclone's config, and clone the password store:
+Log in to GitHub (choose **Skip** for the SSH key), then restore the SSH and GPG keys, syncthing's identity and rclone's config, and clone the password store and `~/d/notes`:
 
 ```bash
 gh auth login
 secrets pull
-```
-
-Then pull down `~/d/notes`:
-
-```bash
-gdrive pull
 ```
 
 ### 4. Verify Keyring Unlock

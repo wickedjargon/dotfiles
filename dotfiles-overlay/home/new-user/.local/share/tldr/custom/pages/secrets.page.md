@@ -12,6 +12,6 @@
 
 `secrets push`
 
-- Restore the keys on a new machine and clone the password store (after gh auth login):
+- Restore the keys on a new machine and clone the password store and notes (after gh auth login):
 
 `secrets pull`

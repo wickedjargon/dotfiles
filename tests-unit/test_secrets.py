@@ -114,3 +114,30 @@ def test_plaintext_stays_in_runtime_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     with secrets.private_tmp() as tmp:
         assert Path(tmp).parent == tmp_path
+
+
+def test_clone_private_repos(tmp_path, monkeypatch):
+    import subprocess
+    remotes = {}
+    for name in ("pass-store", "notes"):
+        src = tmp_path / f"{name}-src"
+        subprocess.run(["git", "init", "-q", str(src)], check=True)
+        (src / "f").write_text(name)
+        subprocess.run(["git", "-C", str(src), "add", "f"], check=True)
+        subprocess.run(["git", "-C", str(src), "-c", "user.name=t", "-c",
+                        "user.email=t@t", "commit", "-qm", "x"], check=True)
+        remotes[name] = str(src)
+    home = tmp_path / "home"
+    (home / ".password-store").mkdir(parents=True)   # already there: untouched
+    monkeypatch.setattr(secrets, "PRIVATE_REPOS", {
+        remotes["pass-store"]: home / ".password-store",
+        remotes["notes"]: home / "d/notes",
+    })
+    secrets.clone_private_repos()
+    assert (home / "d/notes/f").read_text() == "notes"
+    assert list((home / ".password-store").iterdir()) == []
+
+
+def test_private_repos_include_pass_store_and_notes():
+    dests = {str(d.relative_to(secrets.HOME)) for d in secrets.PRIVATE_REPOS.values()}
+    assert dests == {".password-store", "d/notes"}
