@@ -1,107 +1,123 @@
-import unittest
-from unittest.mock import patch
-import os
-import importlib.util
-import importlib.machinery
+"""Tests for .local/scripts/bspwm-deck (Super+R): which windows deck hides,
+and that leaving deck only brings back the windows deck hid."""
+
 import json
+import os
+from unittest.mock import patch
 
-def import_script(path):
-    name = os.path.basename(path)
-    loader = importlib.machinery.SourceFileLoader(name, path)
-    spec = importlib.util.spec_from_loader(name, loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
+import pytest
 
-SCRIPT_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), '../dotfiles-overlay/home/new-user/.local/scripts/bspwm-deck'))
+from helpers import get_script_path, import_script
 
-class TestBspwmDeck(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        if not os.path.exists(SCRIPT_PATH):
-            raise unittest.SkipTest(f"Script not found: {SCRIPT_PATH}")
-        cls.script = import_script(SCRIPT_PATH)
+deck = import_script(get_script_path("bspwm-deck"))
 
-    def setUp(self):
-        self.deck = self.script.BspwmDeck()
 
-    @patch('subprocess.check_output')
-    @patch('subprocess.run')
-    def test_unhide_mode(self, mock_run, mock_output):
-        # Setup: Has hidden nodes
-        # Calls:
-        # 1. focused -> 0x1
-        # 2. master -> 0x1
-        # 3. layout -> tiled
-        # 4. hidden -> 0x2
-        
-        mock_output.side_effect = [
-            "0x2", # focused (must not be master 0x1)
-            "0x1", # master
-            json.dumps({"layout": "tiled"}), # layout
-            "0x2", # hidden nodes
-        ]
-        
-        self.deck.run()
-        
-        # Verify unhide call
-        mock_run.assert_called_with(["bspc", "node", "0x2", "-g", "hidden=off"])
+def win(i, hidden=False):
+    return {"id": i, "client": {}, "hidden": hidden}
 
-    @patch('subprocess.check_output')
-    @patch('subprocess.run')
-    def test_deck_mode(self, mock_run, mock_output):
-        # Setup: No hidden nodes, mix of windows
-        # 0x1: Master (and Focused)
-        # 0x2: Stack Window 1
-        # 0x3: Stack Window 2
-        
-        mock_output.side_effect = [
-            "0x2", # focused (must not be master 0x1)
-            "0x1", # master
-            json.dumps({"layout": "tiled"}), # layout (must be tiled)
-            "",    # hidden nodes (empty)
-            "0x1\n0x2\n0x3", # visible nodes
-        ]
-        
-        self.deck.run()
-        
-        # 2. Hide 0x3 (0x2 is focused now, 0x1 is master)
-        mock_run.assert_any_call(["bspc", "node", "0x3", "-g", "hidden=on"])
-        
-        # 3. Ensure 0x1 not hidden
-        # We can check call args list to ensure 0x1 is NOT present in hidden=on calls
-        for call_args in mock_run.call_args_list:
-             args = call_args[0][0]
-             if "hidden=on" in args:
-                 self.assertNotEqual(args[2], "0x1")
 
-    @patch('subprocess.check_output')
-    @patch('subprocess.run')
-    def test_focused_stack_mode(self, mock_run, mock_output):
-        # Setup: 
-        # 0xM: Master
-        # 0xF: Focused (Stack)
-        # 0xS: Other Stack
-        
-        mock_output.side_effect = [
-            "0xF", # focused
-            "0xM", # master
-            json.dumps({"layout": "tiled"}),
-            "",    # hidden
-            "0xM\n0xF\n0xS", # visible
-        ]
-        
-        self.deck.run()
-        
-        # Should only hide 0xS
-        mock_run.assert_called_with(["bspc", "node", "0xS", "-g", "hidden=on"])
-        
-        # Verify M and F not hidden
-        for call_args in mock_run.call_args_list:
-             args = call_args[0][0]
-             if "hidden=on" in args:
-                 self.assertNotIn("0xM", args)
-                 self.assertNotIn("0xF", args)
+def split(a, b, i=0):
+    return {"id": i, "client": None, "hidden": False, "firstChild": a, "secondChild": b}
 
-if __name__ == '__main__':
-    unittest.main()
+
+def desktop(root, focused, layout="tiled", did=7):
+    return {"id": did, "userLayout": layout, "layout": layout,
+            "root": root, "focusedNodeId": focused}
+
+
+# master 1 on the left; stack 2, 3, 4 on the right
+TREE = split(win(1), split(win(2), split(win(3), win(4))))
+
+
+class TestPlan:
+    def test_hides_the_other_stack_windows(self):
+        assert deck.plan_deck(desktop(TREE, focused=3)) == [2, 4]
+
+    def test_focus_on_master_does_nothing(self):
+        assert deck.plan_deck(desktop(TREE, focused=1)) == []
+
+    def test_only_tiled(self):
+        assert deck.plan_deck(desktop(TREE, focused=3, layout="monocle")) == []
+
+    def test_master_side_with_two_windows_stays(self):
+        # The old version took @/1 as one window; with two on the master
+        # side it hid one of them.
+        root = split(split(win(1), win(5)), split(win(2), win(3)))
+        assert deck.plan_deck(desktop(root, focused=3)) == [2]
+
+    def test_already_hidden_windows_are_not_claimed(self):
+        root = split(win(1), split(win(2, hidden=True), split(win(3), win(4))))
+        assert deck.plan_deck(desktop(root, focused=3)) == [4]
+
+    def test_single_window(self):
+        assert deck.plan_deck(desktop(win(1), focused=1)) == []
+
+    def test_empty_desktop(self):
+        assert deck.plan_deck(desktop(None, focused=None)) == []
+
+
+@pytest.fixture
+def bspwm(tmp_path, monkeypatch):
+    """A fake bspwm: one desktop tree, and a log of bspc commands."""
+    monkeypatch.setattr(deck, "STATE_DIR", tmp_path / "state")
+    world = {"desktop": desktop(TREE, focused=3), "calls": []}
+
+    def apply(args):
+        world["calls"].append(list(args))
+        node, _, flag = args[1], args[2], args[3]
+        hide = flag == "hidden=on"
+
+        def walk(n):
+            if not n:
+                return
+            if n.get("client") is not None and deck.node_hex(n["id"]) == node:
+                n["hidden"] = hide
+            walk(n.get("firstChild")); walk(n.get("secondChild"))
+        walk(world["desktop"]["root"])
+
+    monkeypatch.setattr(deck, "query_desktop",
+                        lambda: json.loads(json.dumps(world["desktop"])))
+    monkeypatch.setattr(deck, "bspc", lambda *a: apply(a))
+    return world
+
+
+def hidden(world):
+    return sorted(w for w, h in deck.windows(world["desktop"]["root"]) if h)
+
+
+class TestToggle:
+    def test_deck_then_toggle_back(self, bspwm):
+        deck.main(["bspwm-deck"])
+        assert hidden(bspwm) == [2, 4]
+        deck.main(["bspwm-deck"])
+        assert hidden(bspwm) == []
+
+    def test_layout_keys_end_deck(self, bspwm):
+        # Super+R, then Super+G/Super+T run `bspwm-deck off` first.
+        deck.main(["bspwm-deck"])
+        bspwm["desktop"]["userLayout"] = "monocle"
+        deck.main(["bspwm-deck", "off"])
+        assert hidden(bspwm) == []
+
+    def test_off_without_deck_does_nothing(self, bspwm):
+        deck.main(["bspwm-deck", "off"])
+        assert bspwm["calls"] == []
+
+    def test_leaves_windows_hidden_by_others_alone(self, bspwm):
+        bspwm["desktop"]["root"] = split(
+            win(1), split(win(2), split(win(3), win(9, hidden=True))))
+        deck.main(["bspwm-deck"])      # hides 2 only (9 was already hidden)
+        deck.main(["bspwm-deck"])
+        assert hidden(bspwm) == [9]
+
+    def test_closed_window_is_skipped(self, bspwm):
+        deck.main(["bspwm-deck"])
+        bspwm["desktop"]["root"] = split(win(1), split(win(3), win(4, hidden=True)))
+        bspwm["calls"].clear()
+        deck.main(["bspwm-deck"])      # window 2 was closed meanwhile
+        assert [c[1] for c in bspwm["calls"]] == [deck.node_hex(4)]
+        assert not deck.read_state(7)
+
+
+def test_node_hex_matches_bspc():
+    assert deck.node_hex(65011899) == "0x03E000BB"

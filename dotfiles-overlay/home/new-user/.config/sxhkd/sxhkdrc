@@ -34,15 +34,15 @@ super + o
 
 # ========== LAYOUT MANAGEMENT ==========
 
-# Tiled mode
+# Tiled mode (ends deck first, so no window stays hidden)
 super + t
-    bspc desktop -l tiled
+    bspwm-deck off; bspc desktop -l tiled
 
-# Monocle mode
+# Monocle mode (ends deck first, so no window stays hidden)
 super + g
-    bspc desktop -l monocle
+    bspwm-deck off; bspc desktop -l monocle
 
-# Deck mode
+# Deck mode: hide the stack except the focused window (again: show them)
 super + r
     bspwm-deck
 

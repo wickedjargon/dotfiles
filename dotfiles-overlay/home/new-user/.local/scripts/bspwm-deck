@@ -1,60 +1,109 @@
 #!/usr/bin/env python3
-import subprocess
+"""bspwm-deck — show only the master and the focused window (Super+R).
+
+On a tiled desktop the root splits into the master side (first child,
+usually left) and the stack side. With focus on a stack window, deck hides
+the other stack windows, so the master side and the focused window fill the
+screen. Run it again to bring them back.
+
+Deck is a view of tiled mode: `bspwm-deck off` brings the windows back and
+the layout keys (Super+T, Super+G) run it before changing the layout, so no
+window is left hidden where nothing can reach it.
+
+Deck notes which windows it hid, per desktop, in $XDG_RUNTIME_DIR/bspwm-deck/,
+and only ever un-hides those: windows hidden some other way stay hidden.
+
+usage: bspwm-deck [off]
+"""
+
 import json
+import os
+import subprocess
 import sys
+from pathlib import Path
 
-"""Deck layout logic for bspwm."""
+STATE_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "bspwm-deck"
 
-class BspwmDeck:
-    def bspc_query(self, args):
-        try:
-            return subprocess.check_output(["bspc", "query"] + args, text=True).strip()
-        except subprocess.CalledProcessError:
-            return None
 
-    def get_nodes_list(self, args):
-        result = self.bspc_query(["-N"] + args)
-        if not result:
-            return []
-        return result.split('\n')
+def node_hex(node_id):
+    return f"0x{node_id:08X}"
 
-    def run(self):
-        # 1. Get focused and master
-        focused = self.bspc_query(["-N", "-n", "focused"])
-        master = self.bspc_query(["-N", "-n", "@/1"])
-        
-        # 2. Check layout
-        try:
-             output = self.bspc_query(["-T", "-d"])
-             if output:
-                 layout = json.loads(output).get("layout")
-             else:
-                 layout = None
-        except (TypeError, json.JSONDecodeError):
-             layout = None
 
-        if layout != "tiled":
-             sys.exit(0)
+def windows(node):
+    """Window leaves under node, as (id, hidden) pairs."""
+    if not node:
+        return []
+    if node.get("client") is not None:
+        return [(node["id"], node["hidden"])]
+    return windows(node.get("firstChild")) + windows(node.get("secondChild"))
 
-        # 3. Check if master
-        if focused == master:
-             sys.exit(0)
 
-        # 3. Check hidden
-        hidden_nodes = self.get_nodes_list(["-d", "-n", ".hidden"])
-        
-        if hidden_nodes:
-            # Unhide all
-            for node in hidden_nodes:
-                 subprocess.run(["bspc", "node", node, "-g", "hidden=off"])
-        else:
-            # Hide everything except master and focused
-            visible_nodes = self.get_nodes_list(["-d", "-n", ".window.!hidden"])
-            
-            for node in visible_nodes:
-                # If node is NOT focused AND NOT master, hide it
-                if node != focused and node != master:
-                     subprocess.run(["bspc", "node", node, "-g", "hidden=on"])
+def plan_deck(desktop):
+    """Window ids to hide for deck on this desktop tree, or [] if deck
+    doesn't apply (not tiled, or focus on the master side)."""
+    root = desktop.get("root")
+    if desktop.get("userLayout") != "tiled" or not root or root.get("client") is not None:
+        return []
+    focused = desktop.get("focusedNodeId")
+    stack = windows(root.get("secondChild"))
+    if focused not in [w for w, _ in stack]:
+        return []  # focus on the master side: nothing to pick
+    return [w for w, hidden in stack if w != focused and not hidden]
+
+
+def state_file(desktop_id):
+    return STATE_DIR / str(desktop_id)
+
+
+def read_state(desktop_id):
+    try:
+        return [int(x) for x in state_file(desktop_id).read_text().split()]
+    except (OSError, ValueError):
+        return []
+
+
+def write_state(desktop_id, ids):
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    state_file(desktop_id).write_text("".join(f"{i}\n" for i in ids))
+
+
+def bspc(*args):
+    subprocess.run(["bspc", *args], capture_output=True)
+
+
+def query_desktop():
+    out = subprocess.run(["bspc", "query", "-T", "-d"], capture_output=True, text=True)
+    return json.loads(out.stdout) if out.returncode == 0 and out.stdout else None
+
+
+def restore(desktop):
+    """Un-hide the windows deck hid on this desktop. True if it was decked."""
+    hidden_by_deck = read_state(desktop["id"])
+    if not hidden_by_deck:
+        return False
+    still_here = {w for w, _ in windows(desktop.get("root"))}
+    for w in hidden_by_deck:
+        if w in still_here:
+            bspc("node", node_hex(w), "-g", "hidden=off")
+    state_file(desktop["id"]).unlink(missing_ok=True)
+    return True
+
+
+def main(argv):
+    desktop = query_desktop()
+    if not desktop:
+        return
+    if len(argv) > 1 and argv[1] == "off":
+        restore(desktop)
+        return
+    if restore(desktop):
+        return
+    to_hide = plan_deck(desktop)
+    if to_hide:
+        write_state(desktop["id"], to_hide)
+        for w in to_hide:
+            bspc("node", node_hex(w), "-g", "hidden=on")
+
 
 if __name__ == "__main__":
-    BspwmDeck().run()
+    main(sys.argv)
