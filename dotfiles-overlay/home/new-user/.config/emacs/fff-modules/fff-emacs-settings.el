@@ -236,7 +236,7 @@
   '((:gui "C-;" :tty "M-;" :command iedit-mode)
     ;; C-<tab> and C-S-<tab> come from `tab-bar-mode' and wrap around;
     ;; C-c l and C-c h stop at the last and first tab.  Both are also
-    ;; bound in GUI frames (fff-emacs-buffers.el).
+    ;; bound in GUI frames (`fff-c-map', fff-emacs-evil.el).
     (:gui "C-<tab>" :tty "C-c l" :command fff-tab-bar-right)
     (:gui "C-S-<tab>" :tty "C-c h" :command fff-tab-bar-left)
     (:gui "C-'" :tty "M-'" :command hippie-expand

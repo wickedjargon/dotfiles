@@ -101,7 +101,8 @@ Dired's subdir functions read."
   :init
   ;; Tabs work, but the bar is never drawn: switch with C-c b (like
   ;; C-x b), C-c h/l (stop at the ends) or C-<tab> (wraps around).  The
-  ;; mode stays on for its C-<tab> bindings.
+  ;; C-c tab keys, also under SPC c, are in `fff-c-map'
+  ;; (fff-emacs-evil.el).  The mode stays on for its C-<tab> bindings.
   (setq tab-bar-show nil)
   (tab-bar-mode 1)
   ;; The first tab of each frame is "Main"; new tabs ask for a name
@@ -110,14 +111,7 @@ Dired's subdir functions read."
   (add-hook 'after-make-frame-functions #'fff-tab-bar-name-first-tab)
   :custom
   (tab-bar-new-tab-to 'rightmost)
-  (tab-bar-new-tab-choice 'empty-buffer)
-  :bind
-  (("C-c w" . tab-bar-close-tab)
-   ("C-c n" . fff-tab-bar-new-tab)
-   ("C-c r" . tab-bar-rename-tab)
-   ("C-c b" . tab-switch)
-   ("C-c h" . fff-tab-bar-left)
-   ("C-c l" . fff-tab-bar-right)))
+  (tab-bar-new-tab-choice 'empty-buffer))
 
 (use-package popper
   :straight t

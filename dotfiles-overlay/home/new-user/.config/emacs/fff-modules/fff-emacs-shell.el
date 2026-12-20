@@ -34,6 +34,9 @@
 (use-package eshell
   :ensure nil
   :hook (eshell-mode . fff-eshell-clear-1-binding)
+  :init
+  ;; C-c c and SPC c c clear here; elsewhere they run `compile'.
+  (fff-leader-set-key-for-mode 'eshell-mode "c c" #'fff-eshell-clear-1)
   :config
   (defun fff-eshell-clear-1-binding ()
     "Bind C-c c to fff-eshell-clear-1 in eshell."
@@ -41,6 +44,8 @@
 
 (use-package vterm :straight t :defer t
   :hook (vterm-mode . fff-vterm-clear-binding)
+  :init
+  (fff-leader-set-key-for-mode 'vterm-mode "c c" #'fff-vterm-clear)
   :config
   (defun fff-vterm-clear ()
     "Clear vterm buffer and scrollback."

@@ -112,8 +112,6 @@
     (define-key evil-normal-state-map (kbd "gp") #'fff-evil-paste-and-indent-after)
     (define-key evil-normal-state-map (kbd "gP") #'fff-evil-paste-and-indent-before)
     (define-key evil-normal-state-map (kbd "C-/") #'fff-comment)
-    (define-key evil-normal-state-map (kbd "C-c a") #'evil-numbers/inc-at-pt)
-    (define-key evil-normal-state-map (kbd "C-c x") #'evil-numbers/dec-at-pt)
     (define-key evil-normal-state-map (kbd "C-c g a") #'evil-numbers/inc-at-pt-incremental)
     (define-key evil-normal-state-map (kbd "C-c g x") #'evil-numbers/dec-at-pt-incremental)
     (define-key evil-normal-state-map (kbd "q") #'quit-window)
@@ -145,6 +143,31 @@
     (define-key evil-inner-text-objects-map "b" #'evil-textobj-anyblock-inner-block)
     (define-key evil-outer-text-objects-map "b" #'evil-textobj-anyblock-a-block)))
 
+;;; C-c and SPC c
+
+;; One keymap of single keys, reachable both as C-c KEY and as SPC c
+;; KEY, so the two prefixes cannot drift apart.  In eshell and vterm,
+;; c clears the screen instead of running `compile' (fff-emacs-shell.el).
+;; Two-key C-c C-... bindings stay with their modes.
+(defvar-keymap fff-c-map
+  :doc "Single keys under both C-c and SPC c."
+  "a" #'evil-numbers/inc-at-pt
+  "b" #'tab-switch
+  "c" #'compile
+  "e" #'embark-act
+  "h" #'fff-tab-bar-left
+  "l" #'fff-tab-bar-right
+  "n" #'fff-tab-bar-new-tab
+  "p" #'fff-project-find-file
+  "r" #'tab-bar-rename-tab
+  "s" #'yas-insert-snippet
+  "w" #'tab-bar-close-tab
+  "x" #'evil-numbers/dec-at-pt)
+
+(map-keymap (lambda (key command)
+              (define-key global-map (vector ?\C-c key) command))
+            fff-c-map)
+
 ;;; Leader Key
 
 ;; SPC opens `fff-leader-map' in normal, visual and motion states, and
@@ -164,9 +187,11 @@
   "q" #'fff-delete-window-and-bury-buffer
   "w" #'save-buffer
 
+  ;; C-c keys: see `fff-c-map'
+  "c" fff-c-map
+
   ;; project
   "p p" #'project-find-file
-  "c p" #'fff-project-find-file
 
   ;; eval
   "e e" #'eval-last-sexp
@@ -183,12 +208,10 @@
 
   ;; embark
   "RET" #'embark-dwim
-  "c e" #'embark-act
 
   ;; shell, compile, eval
   "x x" #'shell-command
   "x X" #'async-shell-command
-  "c c" #'compile
   "v v" #'eval-expression
 
   ;; left / right new window prefix and move current window
@@ -196,9 +219,6 @@
   "x l" #'fff-other-window-prefix-right
   "x H" #'fff-move-current-window-left
   "x L" #'fff-move-current-window-right
-
-  ;; yasnippet
-  "c s" #'yas-insert-snippet
 
   ;; paragraph navigation
   "[" #'evil-backward-paragraph
