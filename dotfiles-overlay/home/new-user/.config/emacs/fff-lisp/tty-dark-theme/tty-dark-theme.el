@@ -54,6 +54,11 @@
  '(erc-dangerous-host-face ((t (:foreground "red" :weight bold))))
  '(vertico-current ((t (:inverse-video t))))
  '(region ((t (:background "white" :foreground "black"))))
+ ;; The default show-paren-match background (steelblue3) is light blue in a
+ ;; terminal, and the white text on it is unreadable.
+ '(show-paren-match ((t (:background "cyan" :foreground "black" :weight bold))))
+ '(show-paren-match-expression ((t (:background "cyan" :foreground "black"))))
+ '(show-paren-mismatch ((t (:background "red" :foreground "white" :weight bold))))
  '(vertico-group-title ((t (:foreground "white" :weight bold))))
  '(vertico-multiline ((t (:foreground "white"))))
  '(line-number ((t (:background "black" :foreground "gray"))))
