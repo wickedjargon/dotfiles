@@ -108,17 +108,20 @@ class TestSetupArchbox(unittest.TestCase):
         self.m = {k: p.start() for k, p in patches.items()}
         self.addCleanup(patch.stopall)
 
-    def test_success_runs_three_steps_and_cleans_up(self):
+    def test_success_runs_four_steps_and_cleans_up(self):
         ok, err, row = deploy_lib.setup_archbox("u", REPO, self.tui, 5)
         self.assertTrue(ok)
         self.assertIsNone(err)
-        self.assertEqual(row, 8)
+        self.assertEqual(row, 9)
         cmds = [c.args[1] for c in self.m["run"].call_args_list]
-        self.assertEqual(len(cmds), 3)
+        self.assertEqual(len(cmds), 4)
         self.assertTrue(cmds[0][-1].endswith("scripts/create-archbox.sh"))
         self.assertEqual(cmds[1][:4], ["distrobox", "enter", "--no-tty", "archbox"])
         self.assertTrue(cmds[1][-1].endswith("install_arch_packages.py"))
         self.assertTrue(cmds[2][-1].endswith("setup-steam.sh"))
+        # The GitHub Rust books build with archbox's mdbook, from the host,
+        # before lingering is turned back off.
+        self.assertEqual(cmds[3], ["rustbooks", "install", "github"])
         self.m["disable"].assert_called_once_with("u")
         self.assertFalse(self.stage.exists())
 
@@ -127,7 +130,7 @@ class TestSetupArchbox(unittest.TestCase):
         self.m["run"].side_effect = lambda *a, **k: order.append("run")
         self.m["give"].side_effect = lambda *a, **k: order.append("give")
         deploy_lib.setup_archbox("u", REPO, self.tui, 5)
-        self.assertEqual(order, ["run", "run", "run", "give"])
+        self.assertEqual(order, ["run", "run", "run", "run", "give"])
 
     def test_log_handed_to_user_on_failure_too(self):
         self.m["enable"].side_effect = RuntimeError("no bus")
@@ -148,12 +151,20 @@ class TestSetupArchbox(unittest.TestCase):
         self.m["disable"].assert_called_once_with("u")
 
     def test_package_failure_still_tries_steam(self):
-        self.m["run"].side_effect = [None, subprocess.CalledProcessError(1, "x"), None]
+        self.m["run"].side_effect = [
+            None, subprocess.CalledProcessError(1, "x"), None, None]
         ok, err, _ = deploy_lib.setup_archbox("u", REPO, self.tui, 5)
         self.assertFalse(ok)
         self.assertIn("Installing Arch packages", err)
         self.assertNotIn("Steam", err)
-        self.assertEqual(self.m["run"].call_count, 3)
+        self.assertEqual(self.m["run"].call_count, 4)
+
+    def test_rust_books_failure_is_reported(self):
+        self.m["run"].side_effect = [
+            None, None, None, subprocess.CalledProcessError(1, "x")]
+        ok, err, _ = deploy_lib.setup_archbox("u", REPO, self.tui, 5)
+        self.assertFalse(ok)
+        self.assertIn("Installing Rust books from GitHub", err)
 
     def test_new_subids_trigger_podman_migrate(self):
         self.m["subids"].return_value = True

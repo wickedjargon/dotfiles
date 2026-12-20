@@ -84,3 +84,63 @@ class TestReadRustupComponents(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestInstallRustBooks(unittest.TestCase):
+    """install_rust_books runs `rustbooks install rustup` as the user."""
+
+    def setUp(self):
+        self.tui = MagicMock()
+        self.home = Path(__import__("tempfile").mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, self.home)
+        patcher = patch('deploy_lib.get_user_home', return_value=str(self.home))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        pw = patch('pwd.getpwnam', return_value=MagicMock(
+            pw_dir=str(self.home), pw_uid=1000))
+        pw.start()
+        self.addCleanup(pw.stop)
+
+    def _add_rustbooks(self):
+        (self.home / ".local/bin").mkdir(parents=True)
+        (self.home / ".local/bin/rustbooks").write_text("")
+
+    @patch('deploy_lib.shutil.which', return_value='/usr/bin/rustup')
+    @patch('subprocess.run')
+    def test_skipped_without_rustbooks(self, mock_run, _which):
+        success, error, row = deploy_lib.install_rust_books("u", self.tui, 5)
+        self.assertEqual((success, error, row), (True, None, 5))
+        mock_run.assert_not_called()
+
+    @patch('deploy_lib.shutil.which', return_value=None)
+    @patch('subprocess.run')
+    def test_skipped_without_rustup(self, mock_run, _which):
+        self._add_rustbooks()
+        success, _, row = deploy_lib.install_rust_books("u", self.tui, 5)
+        self.assertTrue(success)
+        self.assertEqual(row, 5)
+        mock_run.assert_not_called()
+
+    @patch('deploy_lib.shutil.which', return_value='/usr/bin/rustup')
+    @patch('subprocess.run')
+    def test_runs_as_user(self, mock_run, _which):
+        self._add_rustbooks()
+        success, _, row = deploy_lib.install_rust_books("u", self.tui, 5)
+        self.assertTrue(success)
+        self.assertEqual(row, 6)
+        cmd = mock_run.call_args[0][0]
+        self.assertEqual(cmd[:4], ["runuser", "-u", "u", "--"])
+        self.assertIn(f"HOME={self.home}", cmd)
+        self.assertEqual(cmd[-3:], ["rustbooks", "install", "rustup"])
+
+    @patch('deploy_lib.log_error')
+    @patch('deploy_lib.shutil.which', return_value='/usr/bin/rustup')
+    @patch('subprocess.run')
+    def test_failure_reports_stderr(self, mock_run, _which, _log):
+        self._add_rustbooks()
+        mock_run.side_effect = subprocess.CalledProcessError(
+            1, "rustbooks", stderr="✗ no local Rust docs")
+        success, error, row = deploy_lib.install_rust_books("u", self.tui, 5)
+        self.assertFalse(success)
+        self.assertIn("no local Rust docs", error)
+        self.assertEqual(row, 6)

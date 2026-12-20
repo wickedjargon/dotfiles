@@ -1095,6 +1095,39 @@ def install_rust_toolchain(username, tui, row, components=()):
     return True, None, row + 1
 
 
+def install_rust_books(username, tui, row):
+    """Install the Rust books from rustup's local docs into Emacs devdocs.
+
+    Runs `rustbooks install rustup` (dotfiles-overlay ~/.local/bin) as the
+    user, after install_rust_toolchain has added rust-docs. The books from
+    GitHub need mdbook from archbox and are installed by setup_archbox.
+    Skipped (success) when rustbooks or rustup isn't there.
+
+    Returns: (success, error_message, row)
+    """
+    home = get_user_home(username)
+    rustbooks = Path(home) / ".local/bin/rustbooks"
+    if not (rustbooks.exists() and shutil.which("rustup")):
+        return True, None, row
+
+    label = "Installing Rust books into Emacs devdocs..."
+    tui.show_progress(row, label, success=None)
+    tui.stdscr.refresh()
+    try:
+        subprocess.run(
+            user_session_command(username, ["rustbooks", "install", "rustup"]),
+            check=True, capture_output=True, text=True, timeout=600,
+            cwd=home,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        log_error("Failed to install Rust books", e)
+        tui.show_progress(row, label, success=False)
+        output = getattr(e, "stderr", None) or str(e)
+        return False, output, row + 1
+    tui.show_progress(row, label, success=True)
+    return True, None, row + 1
+
+
 def install_claude_code(username, script_dir, tui, row):
     """Install Claude Code for the target user
 
@@ -1890,6 +1923,10 @@ def setup_archbox(username, script_dir, tui, row):
       1. scripts/create-archbox.sh (skips an existing container)
       2. scripts/install_arch_packages.py inside archbox
       3. scripts/setup-steam.sh inside archbox
+      4. `rustbooks install github` on the host, which builds the free Rust
+         books from GitHub with archbox's mdbook (install_rust_books did
+         the rustup ones). It runs here, while lingering keeps the user's
+         podman session up.
 
     Full output goes to ARCHBOX_LOG_FILE. Returns (success, error, row).
     """
@@ -1921,6 +1958,8 @@ def setup_archbox(username, script_dir, tui, row):
              enter + ["python3", "-u", str(stage / "scripts/install_arch_packages.py")], 7200),
             ("Installing Steam in archbox...",
              enter + ["bash", str(stage / "scripts/setup-steam.sh")], 3600),
+            ("Installing Rust books from GitHub...",
+             ["rustbooks", "install", "github"], 3600),
         ]
         for i, (label, cmd, timeout) in enumerate(steps):
             tui.show_progress(row, label, success=None)

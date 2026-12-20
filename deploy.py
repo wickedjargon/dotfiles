@@ -317,6 +317,17 @@ def dry_run_preview(args, script_dir):
         }
     )
 
+    # Rust books
+    steps.append(
+        {
+            "step": "rust_books",
+            "action": "install",
+            "detail": "Rust books from rustup's docs into Emacs devdocs "
+            "(rustbooks install rustup, per-user; the GitHub ones come with "
+            "--with-archbox)",
+        }
+    )
+
     # Tor Browser
     if (script_dir / "scripts/install-debian-tor-browser.sh").exists():
         steps.append(
@@ -380,7 +391,8 @@ def dry_run_preview(args, script_dir):
                 "step": "archbox",
                 "action": "create",
                 "detail": "Create archbox (Arch Distrobox), install Arch/AUR/npm "
-                "packages and Steam as the user",
+                "packages and Steam as the user, then the Rust books from "
+                "GitHub (rustbooks install github)",
             }
         )
 
@@ -816,6 +828,17 @@ def main(argv=None):
             sys.exit(1)
         had_errors = True
         row += 3
+
+    # ── Install Rust books (per-user, non-fatal) ───────────────────
+
+    success, error, row = deploy_lib.install_rust_books(username, cli, row)
+    if not success:
+        error_last_line = error.strip().splitlines()[-1] if error else "Unknown"
+        json_result["warnings"].append(f"Rust books: {error_last_line}")
+        if not args.json:
+            print(f"\033[33m  Warning: Rust books: {error_last_line}\033[0m")
+            print("  Rerun later with: rustbooks install all")
+        row += 2
 
     # ── Install Tor Browser ────────────────────────────────────────
 
