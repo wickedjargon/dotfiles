@@ -362,3 +362,23 @@ class TestPrepare:
     def test_git_book_subdir(self):
         assert rb.git_book("rust-by-practice")[2] == "en"
         assert rb.git_book("too-many-lists")[2] == ""
+
+
+class TestGroups:
+    def test_expand(self, monkeypatch):
+        monkeypatch.setattr(rb, "GIT_BOOKS", {"g1": ("r", "w"), "g2": ("r", "w")})
+        assert rb.expand(["rustup"], ["a", "b"]) == ["a", "b"]
+        assert rb.expand(["github"], ["a"]) == ["g1", "g2"]
+        assert rb.expand(["all"], ["a"]) == ["a", "g1", "g2"]
+        assert rb.expand(["g2", "all"], ["a"]) == ["g2", "a", "g1"]
+        assert rb.expand([], ["book"]) == rb.DEFAULT_BOOKS
+
+    def test_one_failure_does_not_stop_the_rest(self, docs, monkeypatch, capsys):
+        root, devdocs = docs
+        monkeypatch.setattr(rb, "GIT_BOOKS", {"broken": ("r", "w")})
+        monkeypatch.setattr(rb, "install_git_book",
+                            lambda b: rb.die("clone failed"))
+        with pytest.raises(SystemExit):
+            rb.cmd_install(["broken", "example"])
+        assert (devdocs / "rust-example").is_dir()
+        assert "1 of 2 failed: broken" in capsys.readouterr().err

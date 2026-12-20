@@ -13,7 +13,9 @@ _rustbooks() {
     local cmd="${COMP_WORDS[1]}"
     case "$cmd" in
         install|remove)
-            COMPREPLY=( $(compgen -W "$(rustbooks list 2>/dev/null)" -- "$cur") )
+            local groups=""
+            [ "$cmd" = install ] && groups="rustup github all"
+            COMPREPLY=( $(compgen -W "$groups $(rustbooks list 2>/dev/null)" -- "$cur") )
             ;;
     esac
 }

@@ -20,6 +20,10 @@
 
 `rustbooks install {{clippy}}`
 
+- Install or update every book (also: `rustup` or `github` for one source):
+
+`rustbooks install all`
+
 - Fetch, build and install a GitHub book (needs mdbook, e.g. in archbox):
 
 `rustbooks install {{too-many-lists}}`

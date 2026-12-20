@@ -20,6 +20,7 @@ mdbook (on the host, or in the archbox container: pacman -S mdbook)
 """
 
 import base64
+import functools
 import html as htmllib
 import mimetypes
 import os
@@ -179,6 +180,7 @@ def slug_for(book):
     return book if book.startswith("rust") else f"rust-{book}"
 
 
+@functools.cache
 def mdbook_cmd():
     """How to run mdbook: on the host, else in the archbox container."""
     if shutil.which("mdbook"):
@@ -705,22 +707,45 @@ def cmd_list():
         print(book)
 
 
+# Names that stand for a set of books in `install`.
+GROUPS = ("rustup", "github", "all")
+
+
+def expand(books, local):
+    """Replace group names with their books, keeping order, no repeats."""
+    out = []
+    for b in books or DEFAULT_BOOKS:
+        group = {"rustup": local, "github": list(GIT_BOOKS),
+                 "all": local + list(GIT_BOOKS)}.get(b, [b])
+        out += [x for x in group if x not in out]
+    return out
+
+
 def cmd_install(books):
     root = docs_root()
     local = rustup_books(root)
-    books = books or DEFAULT_BOOKS
+    books = expand(books, local)
     unknown = [b for b in books if b not in local and b not in GIT_BOOKS]
     if unknown:
         die(f"unknown book: {', '.join(unknown)} (see: rustbooks list)")
+    # One book failing (a repo moved, a build broke) doesn't stop the rest;
+    # the failures are listed at the end and make the exit status 1.
+    failed = []
     for book in books:
-        if book in local:
-            info(f"Converting {book}...")
-            name, count = install_rustup_book(book, root)
-        else:
-            info(f"Fetching and building {book}...")
-            name, count = install_git_book(book)
+        try:
+            if book in local:
+                info(f"Converting {book}...")
+                name, count = install_rustup_book(book, root)
+            else:
+                info(f"Fetching and building {book}...")
+                name, count = install_git_book(book)
+        except SystemExit:  # die() already said why
+            failed.append(book)
+            continue
         ok(f"Installed {name} as devdocs document '{slug_for(book)}' "
            f"({count} pages)")
+    if failed:
+        die(f"{len(failed)} of {len(books)} failed: {', '.join(failed)}")
 
 
 def cmd_remove(books):
@@ -746,9 +771,10 @@ and free books on GitHub, built with mdbook.
 commands:
   (none)                        show which books are installed
   list                          list the books that can be installed
-  install [BOOK...]             install or update books
-                                (default: book rust-by-example cargo
-                                reference nomicon edition-guide)
+  install [BOOK...]             install or update books; BOOK may also be
+                                rustup, github or all (default: book
+                                rust-by-example cargo reference nomicon
+                                edition-guide)
   remove BOOK...                delete a document rustbooks installed
 
 Re-run install after `rustup update`, or to update a GitHub book.
@@ -758,6 +784,7 @@ examples:
   rustbooks install             install the default books
   rustbooks install too-many-lists
                                 fetch, build and install a GitHub book
+  rustbooks install all         install or update every book
   rustbooks remove clippy       remove a book"""
 
 
