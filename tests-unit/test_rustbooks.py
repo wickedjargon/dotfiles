@@ -263,3 +263,102 @@ class TestGitBooks:
         with pytest.raises(SystemExit):
             rb.install_git_book("git-book")
         assert [p.name for p in (repo / "cache").iterdir()] == ["git-book"]
+
+
+class TestOutline:
+    CHAPTERS = [
+        ("1.", "Welcome", "welcome"),
+        ("2.", "Hello", "hello"),
+        ("2.1.", "What", "hello/what"),
+        ("2.1.1.", "Deeper", "hello/what/deeper"),
+        ("2.2.", "Why", "hello/why"),
+        ("3.", "Types", "types"),
+        ("4.", "Afternoon welcome", "afternoon"),
+        ("5.", "Traits", "traits"),
+    ]
+
+    def test_section_lists_direct_children(self):
+        kids = rb.outline_of(self.CHAPTERS, {6})
+        assert kids["hello"] == [("What", "hello/what"), ("Why", "hello/why")]
+
+    def test_leaf_lists_following_siblings_up_to_part(self):
+        # A part heading comes before chapter index 6 ("Afternoon welcome").
+        kids = rb.outline_of(self.CHAPTERS, {6})
+        assert kids["welcome"] == [("Hello", "hello"), ("Types", "types")]
+        assert kids["afternoon"] == [("Traits", "traits")]
+
+    def test_directive_expanded(self, tmp_path):
+        html = ("<main><p>{{%segment outline}}</p>"
+                "<p>{{%course outline Fundamentals}}</p></main>")
+        out = rb.convert_page(html, "hello", tmp_path, {"hello/what"},
+                              "https://x.org/", [("What", "hello/what")])
+        assert out.count('<ul><li><a href="hello/what">What</a></li></ul>') == 2
+        assert "{{%" not in out
+
+    def test_directive_without_outline_removed(self, tmp_path):
+        out = rb.convert_page("<main><p>{{%session outline}}</p>x</main>",
+                              "a", tmp_path, set(), "https://x.org/")
+        assert out == "x\n"
+
+    def test_part_starts_from_toc(self, tmp_path):
+        (tmp_path / "toc.html").write_text(
+            '<ol class="chapter">'
+            '<li class="chapter-item"><a href="a.html"><strong>1.</strong> A</a></li>'
+            '<li class="chapter-item part-title">Afternoon</li>'
+            '<li class="chapter-item"><a href="b.html"><strong>2.</strong> B</a></li>'
+            "</ol>")
+        for name in ("a", "b"):
+            (tmp_path / f"{name}.html").write_text("<main></main>")
+        chapters, parts = rb.read_toc_parts(tmp_path)
+        assert [p for _, _, p in chapters] == ["a", "b"] and parts == {1}
+
+
+class TestCleanup:
+    def test_front_matter_stripped(self, tmp_path):
+        html = ('<main><hr>\n<h2 id="m"><a class="header" href="#m">minutes: 5\n'
+                "course: Fundamentals</a></h2>\n<h1>Real</h1></main>")
+        out = rb.convert_page(html, "a", tmp_path, set(), "https://x.org/")
+        assert out == "<h1>Real</h1>\n"
+
+    def test_ordinary_rule_and_heading_kept(self, tmp_path):
+        html = "<main><hr>\n<h2>Summary</h2></main>"
+        out = rb.convert_page(html, "a", tmp_path, set(), "https://x.org/")
+        assert "<h2>Summary</h2>" in out
+
+    def test_title_entities_decoded(self, tmp_path):
+        (tmp_path / "index.html").write_text(
+            "<title>Intro - The &#x60;wasm-bindgen&#x60; Guide</title>")
+        assert rb.book_title(tmp_path, "x") == "The `wasm-bindgen` Guide"
+
+
+class TestPrepare:
+    def test_easy_rust_splits_readme(self, tmp_path):
+        src, work = tmp_path / "src", tmp_path / "work"
+        src.mkdir(), work.mkdir()
+        (src / "README.md").write_text(
+            "# Easy Rust\nintro\n## Chapter [one]\nA\n## Two\nB\n")
+        out = rb.prepare_easy_rust(src, work)
+        assert (out / "SUMMARY.md").read_text() == (
+            "# Summary\n\n- [Easy Rust](chapter-000.md)\n"
+            "- [Chapter one](chapter-001.md)\n- [Two](chapter-002.md)\n")
+        assert (out / "chapter-002.md").read_text() == "## Two\nB\n"
+
+    def test_rfcs_summary(self, tmp_path):
+        src, work = tmp_path / "src", tmp_path / "work"
+        (src / "text" / "0002-b").mkdir(parents=True)
+        work.mkdir()
+        for f in ("README.md", "compiler_changes.md", "lang_changes.md",
+                  "libs_changes.md", "text/0002-b.md", "text/0001-a.md",
+                  "text/0002-b/extra.md"):
+            (src / f).write_text("x")
+        out = rb.prepare_rfcs(src, work)
+        summary = (out / "SUMMARY.md").read_text()
+        assert summary.endswith(
+            "- [0001-a](0001-a.md)\n- [0002-b](0002-b.md)\n"
+            "    - [extra](0002-b/extra.md)\n")
+        assert (out / "0001-a.md").is_symlink()
+        assert (out / "introduction.md").read_text() == "x"
+
+    def test_git_book_subdir(self):
+        assert rb.git_book("rust-by-practice")[2] == "en"
+        assert rb.git_book("too-many-lists")[2] == ""

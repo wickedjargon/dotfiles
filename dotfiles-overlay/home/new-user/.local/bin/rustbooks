@@ -20,6 +20,7 @@ mdbook (on the host, or in the archbox container: pacman -S mdbook)
 """
 
 import base64
+import html as htmllib
 import mimetypes
 import os
 import posixpath
@@ -57,20 +58,65 @@ def die(msg):
 DEFAULT_BOOKS = ["book", "rust-by-example", "cargo", "reference", "nomicon",
                  "edition-guide"]
 
-# Free mdBook books on GitHub: name -> (git repository, published web copy).
+# Free mdBook books on GitHub:
+#   name -> (git repository, published web copy[, folder holding book.toml])
 # The web copy is where links that leave the book point.
+GH = "https://github.com/"
 GIT_BOOKS = {
-    "too-many-lists": ("https://github.com/rust-unofficial/too-many-lists",
+    # Learning the language
+    "too-many-lists": (GH + "rust-unofficial/too-many-lists",
                        "https://rust-unofficial.github.io/too-many-lists/"),
-    "async-book": ("https://github.com/rust-lang/async-book",
+    "async-book": (GH + "rust-lang/async-book",
                    "https://rust-lang.github.io/async-book/"),
-    "perf-book": ("https://github.com/nnethercote/perf-book",
-                  "https://nnethercote.github.io/perf-book/"),
-    "api-guidelines": ("https://github.com/rust-lang/api-guidelines",
+    "comprehensive-rust": (GH + "google/comprehensive-rust",
+                           "https://google.github.io/comprehensive-rust/"),
+    "rust-by-practice": (GH + "sunface/rust-by-practice",
+                         "https://practice.course.rs/", "en"),
+    "easy-rust": (GH + "Dhghomon/easy_rust",
+                  "https://dhghomon.github.io/easy_rust/"),
+    "tlborm": (GH + "veykril/tlborm", "https://veykril.github.io/tlborm/"),
+    "rust-training": (GH + "ferrous-systems/rust-training",
+                      "https://rust-training.ferrous-systems.com/latest/book/",
+                      "training-slides"),
+    # Writing good Rust
+    "patterns": (GH + "rust-unofficial/patterns",
+                 "https://rust-unofficial.github.io/patterns/"),
+    "api-guidelines": (GH + "rust-lang/api-guidelines",
                        "https://rust-lang.github.io/api-guidelines/"),
-    "cli-book": ("https://github.com/rust-cli/book",
-                 "https://rust-cli.github.io/book/"),
+    "perf-book": (GH + "nnethercote/perf-book",
+                  "https://nnethercote.github.io/perf-book/"),
+    "rust-cookbook": (GH + "rust-lang-nursery/rust-cookbook",
+                      "https://rust-lang-nursery.github.io/rust-cookbook/"),
+    "cli-book": (GH + "rust-cli/book", "https://rust-cli.github.io/book/"),
+    "fuzz-book": (GH + "rust-fuzz/book", "https://rust-fuzz.github.io/book/"),
+    # Unsafe code and the compiler
+    "unsafe-code-guidelines": (
+        GH + "rust-lang/unsafe-code-guidelines",
+        "https://rust-lang.github.io/unsafe-code-guidelines/", "reference"),
+    "rustc-dev-guide": (GH + "rust-lang/rustc-dev-guide",
+                        "https://rustc-dev-guide.rust-lang.org/"),
+    "rfcs": (GH + "rust-lang/rfcs", "https://rust-lang.github.io/rfcs/"),
+    # Embedded, WebAssembly, games
+    "embedonomicon": (GH + "rust-embedded/embedonomicon",
+                      "https://docs.rust-embedded.org/embedonomicon/"),
+    "discovery-mb2": (GH + "rust-embedded/discovery-mb2",
+                      "https://docs.rust-embedded.org/discovery-mb2/",
+                      "mdbook"),
+    "wasm-bindgen": (GH + "wasm-bindgen/wasm-bindgen",
+                     "https://wasm-bindgen.github.io/wasm-bindgen/", "guide"),
+    "rustwasm-book": (GH + "rustwasm/book",
+                      "https://rustwasm.github.io/docs/book/"),
+    "bevy-cheatbook": (GH + "bevy-cheatbook/bevy-cheatbook",
+                       "https://bevy-cheatbook.github.io/"),
+    # A catalog of Rust books
+    "lborb": (GH + "lborb/book", "https://lborb.github.io/book/"),
 }
+
+
+def git_book(book):
+    """(repository, web copy, book folder within the clone) for a GIT_BOOKS name."""
+    repo, web, *subdir = GIT_BOOKS[book]
+    return repo, web, (subdir[0] if subdir else "")
 
 # Where devdocs.el keeps documents: `devdocs-data-dir', which defaults to
 # devdocs/ under `user-emacs-directory'.
@@ -162,12 +208,15 @@ class TocParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.chapters = []
+        self.part_starts = set()  # chapter indexes a part heading precedes
         self._cur = None       # [number, title, href] while inside a link
         self._in_strong = False
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
-        if tag == "a" and a.get("href") and "chapter-fold-toggle" not in (
+        if tag == "li" and "part-title" in (a.get("class") or ""):
+            self.part_starts.add(len(self.chapters))
+        elif tag == "a" and a.get("href") and "chapter-fold-toggle" not in (
             a.get("class") or ""
         ):
             self._cur = ["", "", a["href"]]
@@ -207,10 +256,18 @@ def entry_name(number, title):
 
 
 def read_toc(book_dir):
+    return read_toc_parts(book_dir)[0]
+
+
+def read_toc_parts(book_dir):
+    """(chapters, part starts): the indexes of chapters a part heading
+    (mdBook's `# Part` lines in SUMMARY.md) comes right before."""
     parser = TocParser()
     parser.feed((book_dir / "toc.html").read_text())
-    chapters, seen = [], set()
-    for number, title, href in parser.chapters:
+    chapters, seen, parts = [], set(), set()
+    for i, (number, title, href) in enumerate(parser.chapters):
+        if i in parser.part_starts:
+            parts.add(len(chapters))
         if re.match(r"[a-z]+:", href):  # an external link in the TOC
             continue
         path = page_path(href)
@@ -218,7 +275,7 @@ def read_toc(book_dir):
             continue
         seen.add(path)
         chapters.append((number, title, path))
-    return chapters
+    return chapters, parts
 
 
 def book_title(book_dir, book):
@@ -230,7 +287,7 @@ def book_title(book_dir, book):
     m = re.search(r"<title>(.*?)</title>", html, re.S)
     if not m:
         return book
-    title = re.sub(r"\s+", " ", m.group(1)).strip()
+    title = htmllib.unescape(re.sub(r"\s+", " ", m.group(1)).strip())
     # "Introduction - Rust By Example" -> "Rust By Example"
     return title.rsplit(" - ", 1)[-1] or book
 
@@ -241,6 +298,42 @@ BORING_RE = re.compile(r'<span class="boring">.*?</span>', re.S)
 PRE_RE = re.compile(
     r'<pre([^>]*)>(\s*)<code class="language-([A-Za-z0-9_+-]+)[^"]*"', re.S)
 ATTR_RE = re.compile(r'\b(href|src)="([^"]*)"')
+FRONT_MATTER_RE = re.compile(
+    r"\A\s*<hr\s*/?>\s*<h2[^>]*>(?:<a[^>]*>)?"
+    r"(?:\s*[A-Za-z_]+:[^<\n]*)+(?:</a>)?</h2>")
+# Comprehensive Rust's mdbook-course plugin expands these into a list of
+# the section's slides; we skip the plugin, so expand them ourselves.
+OUTLINE_RE = re.compile(
+    r"(?:<p>)?\s*\{\{%\s*(?:course|session|segment)\s+outline[^}]*\}\}"
+    r"\s*(?:</p>)?")
+
+
+def outline_of(chapters, part_starts=()):
+    """path -> [(title, path)] an outline directive on that page lists.
+
+    A section page lists its direct sub-chapters. A page with none (a
+    session's "Welcome" page) lists the chapters after it at its own level,
+    up to the next part heading, as mdbook-course does.
+    """
+    depth = [len([x for x in n.split(".") if x]) for n, _, _ in chapters]
+    kids = {}
+    for i, (_, _, path) in enumerate(chapters):
+        found, siblings = [], []
+        for j in range(i + 1, len(chapters)):
+            if depth[j] <= depth[i]:
+                break
+            if depth[j] == depth[i] + 1:
+                found.append(chapters[j][1:])
+        if not found:
+            for j in range(i + 1, len(chapters)):
+                if j in part_starts or depth[j] < depth[i]:
+                    break
+                if depth[j] == depth[i]:
+                    siblings.append(chapters[j][1:])
+            found = siblings
+        if found:
+            kids[path] = found
+    return kids
 
 
 def own_url_re(web_base):
@@ -258,7 +351,7 @@ def own_url_re(web_base):
         re.escape(web_base).replace("https", "https?", 1) + r"(.*)")
 
 
-def convert_page(html, path, book_dir, pages, web_base):
+def convert_page(html, path, book_dir, pages, web_base, children=()):
     """Return the devdocs HTML for one page: its <main>, with fixed links.
 
     web_base is the book's published web copy, ending in /: links that
@@ -275,6 +368,13 @@ def convert_page(html, path, book_dir, pages, web_base):
         body)
     base = posixpath.dirname(path)
     own = own_url_re(web_base)
+    items = "".join(
+        f'<li><a href="{posixpath.relpath(p, base or ".")}.html">'
+        f"{htmllib.escape(t)}</a></li>" for t, p in children)
+    body = OUTLINE_RE.sub(f"<ul>{items}</ul>" if items else "", body)
+    # YAML front matter (`---` / key: value / `---`), which mdBook renders as
+    # a rule and a heading; Comprehensive Rust's plugin strips it.
+    body = FRONT_MATTER_RE.sub("", body, count=1)
 
     def internal(page, frag):
         rel = posixpath.relpath(page, base or ".")
@@ -334,18 +434,20 @@ def build(book_dir, slug, web_base, release, attribution, dest_root):
 
     Returns (name, page count).
     """
-    chapters = read_toc(book_dir)
+    chapters, part_starts = read_toc_parts(book_dir)
     if not chapters:
         die(f"{slug}: no chapters found in {book_dir / 'toc.html'}")
     pages = [path for _, _, path in chapters]
     page_set = set(pages)
+    kids = outline_of(chapters, part_starts)
 
     dest_root.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix=f".{slug}-", dir=dest_root))
     try:
         for path in pages:
             html = (book_dir / (path + ".html")).read_text()
-            out = convert_page(html, path, book_dir, page_set, web_base)
+            out = convert_page(html, path, book_dir, page_set, web_base,
+                               kids.get(path, ()))
             name = urllib.parse.quote(path + ".html", safe="")
             (tmp / name).write_text(out)
 
@@ -412,11 +514,13 @@ def git(*args, cwd=None):
 
 def fetch(book):
     """Clone or update the book's repository; return its directory."""
-    repo, _ = GIT_BOOKS[book]
+    repo, _, _ = git_book(book)
     src = CACHE_DIR / book
     if (src / ".git").is_dir():
         git("fetch", "--quiet", "--depth", "1", "origin", "HEAD", cwd=src)
         git("reset", "--quiet", "--hard", "FETCH_HEAD", cwd=src)
+        # Drop files an earlier build made (CREATE_MISSING pages).
+        git("clean", "--quiet", "-fdx", cwd=src)
     else:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         shutil.rmtree(src, ignore_errors=True)
@@ -424,26 +528,92 @@ def fetch(book):
     return src
 
 
-def minimal_book_toml(src):
+def minimal_book_toml(src, srcdir=None, create_missing=False):
     """A book.toml that builds src's book with mdbook's built-ins only.
 
     Books enable extra preprocessors (translations, link checking) and
     renderers (PDF via pandoc) that would each need installing; none of
     them changes the text we keep. So keep the book's own settings and
-    point a plain html build at its sources. create-missing stays off, so
-    mdbook never writes into the clone.
+    point a plain html build at its sources (or at srcdir, when a PREPARE
+    step made them). create-missing is off unless asked for, so mdbook
+    doesn't write into the clone.
     """
     with open(src / "book.toml", "rb") as f:
         config = tomllib.load(f)
     book = config.get("book", {})
     title = book.get("title", src.name)
-    srcdir = (src / book.get("src", "src")).resolve()
+    srcdir = srcdir or (src / book.get("src", "src")).resolve()
     lines = ["[book]", f"title = {toml_str(title)}",
              f"src = {toml_str(str(srcdir))}"]
     if book.get("language"):
         lines.append(f"language = {toml_str(book['language'])}")
-    lines += ["", "[build]", "create-missing = false", "", "[output.html]"]
+    lines += ["", "[build]",
+              f"create-missing = {'true' if create_missing else 'false'}",
+              "", "[output.html]"]
     return "\n".join(lines) + "\n"
+
+
+# ── Books whose sources need a step before mdbook ──────────────────
+# Each repository ships a script for this; we do the same work here, into
+# the build directory, rather than run code from the clone.
+
+def prepare_easy_rust(src, work):
+    """Easy Rust is one README.md; split it into a chapter per `## `."""
+    out = work / "src"
+    out.mkdir()
+    chapters, cur = [], []
+    for line in (src / "README.md").read_text().splitlines(keepends=True):
+        if line.startswith("## ") and cur:
+            chapters.append(cur)
+            cur = []
+        cur.append(line)
+    if cur:
+        chapters.append(cur)
+    summary = ["# Summary\n\n"]
+    for i, lines in enumerate(chapters):
+        first = lines[0]
+        title = (first[3:] if first.startswith("## ") else
+                 first.lstrip("# ") if first.startswith("#") else
+                 "Introduction").strip() or "Introduction"
+        name = f"chapter-{i:03}.md"
+        (out / name).write_text("".join(lines))
+        summary.append(f"- [{re.sub(r'[][]', '', title)}]({name})\n")
+    (out / "SUMMARY.md").write_text("".join(summary))
+    return out
+
+
+def prepare_rfcs(src, work):
+    """The RFC Book's SUMMARY.md lists text/*.md (as generate-book.py does)."""
+    out = work / "src"
+    out.mkdir()
+    for entry in (src / "text").iterdir():
+        (out / entry.name).symlink_to(entry.resolve())
+    for name in ("compiler_changes.md", "lang_changes.md", "libs_changes.md"):
+        (out / name).symlink_to((src / name).resolve())
+    (out / "introduction.md").symlink_to((src / "README.md").resolve())
+    summary = ["[Introduction](introduction.md)\n\n",
+               "- [Guidelines for compiler changes](compiler_changes.md)\n",
+               "- [Guidelines for language changes](lang_changes.md)\n",
+               "- [Guidelines for library changes](libs_changes.md)\n"]
+
+    def collect(path, rel, depth):
+        for f in sorted(p for p in path.iterdir() if p.name.endswith(".md")):
+            link = f"{rel}{f.name}"
+            summary.append(f"{'    ' * depth}- [{f.name[:-3]}]({link})\n")
+            sub = path / f.name[:-3]
+            if sub.is_dir():
+                collect(sub, f"{link[:-3]}/", depth + 1)
+
+    collect(src / "text", "", 0)
+    (out / "SUMMARY.md").write_text("".join(summary))
+    return out
+
+
+PREPARE = {"easy-rust": prepare_easy_rust, "rfcs": prepare_rfcs}
+
+# Books whose SUMMARY.md lists chapters not written yet: let mdbook create
+# them empty (in the clone; the next fetch cleans them away).
+CREATE_MISSING = {"unsafe-code-guidelines"}
 
 
 def toml_str(s):
@@ -451,36 +621,39 @@ def toml_str(s):
 
 
 def install_git_book(book):
-    _, web_base = GIT_BOOKS[book]
+    repo, web_base, subdir = git_book(book)
     mdbook = mdbook_cmd()
     src = fetch(book)
     rev = git("log", "-1", "--format=%cd %h", "--date=short", cwd=src)
     # Build under the cache (inside $HOME), where archbox can see it too.
     work = Path(tempfile.mkdtemp(prefix=f".build-{book}-", dir=CACHE_DIR))
     try:
-        (work / "book.toml").write_text(minimal_book_toml(src))
+        prepare = PREPARE.get(book)
+        srcdir = prepare(src / subdir, work) if prepare else None
+        (work / "book.toml").write_text(minimal_book_toml(
+            src / subdir, srcdir, create_missing=book in CREATE_MISSING))
         out = work / "html"
         res = subprocess.run(mdbook + ["build", str(work), "-d", str(out)],
                              capture_output=True, text=True)
         if res.returncode != 0 or not (out / "toc.html").is_file():
             tail = "\n".join(res.stderr.strip().splitlines()[-5:])
             die(f"{book}: mdbook build failed\n{tail}")
-        lic = license_note(src)
+        lic = license_note(src, repo)
         return build(out, slug_for(book), web_base, rev, lic, DEVDOCS_DIR)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def license_note(src):
+def license_note(src, repo):
     """A one-line attribution from the repository's license file."""
     for name in ("LICENSE", "LICENSE.md", "LICENSE-MIT", "LICENSE-APACHE",
-                 "COPYING"):
+                 "LICENSE.txt", "COPYING"):
         f = src / name
         if f.is_file():
             first = next((line.strip() for line in f.read_text().splitlines()
                           if line.strip()), "")
-            return f"See {GIT_BOOKS[src.name][0]} ({first})."
-    return f"See {GIT_BOOKS[src.name][0]}."
+            return f"See {repo} ({first})."
+    return f"See {repo}."
 
 
 # ── Status ──────────────────────────────────────────────────────────
