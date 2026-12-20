@@ -31,39 +31,41 @@
           (".*" "xdg-open")))
   :config
   (add-hook 'dired-mode-hook #'dired-hide-details-mode)
-  (with-eval-after-load 'dired
-    (defun fff--dired-project-root (dir)
-      "Return Git root for DIR if present, else `project.el` root."
-      (let ((start (expand-file-name dir)))
-        (or (when-let* ((git-dir (locate-dominating-file start ".git")))
-              (expand-file-name git-dir))
-            (when-let* ((proj (project-current nil start)))
-              (expand-file-name (project-root proj))))))
+  (defun fff--dired-project-root (dir)
+    "Return Git root for DIR if present, else `project.el` root."
+    (let ((start (expand-file-name dir)))
+      (or (when-let* ((git-dir (locate-dominating-file start ".git")))
+            (expand-file-name git-dir))
+          (when-let* ((proj (project-current nil start)))
+            (expand-file-name (project-root proj))))))
 
-    (defun fff--dired-short-header (dir root)
-      "Return `notes` for ROOT or `notes/sub` for a subdir under ROOT."
-      (let* ((d (file-name-as-directory (expand-file-name dir)))
-             (r (file-name-as-directory (expand-file-name root)))
-             (base (file-name-nondirectory (directory-file-name r))))
-        (when (string-prefix-p r d)
-          (if (string= d r)
-              base
-            (concat base "/" (directory-file-name (file-relative-name d r)))))))
+  (defun fff--dired-short-header (dir root)
+    "Return `notes` for ROOT or `notes/sub` for a subdir under ROOT."
+    (let* ((d (file-name-as-directory (expand-file-name dir)))
+           (r (file-name-as-directory (expand-file-name root)))
+           (base (file-name-nondirectory (directory-file-name r))))
+      (when (string-prefix-p r d)
+        (if (string= d r)
+            base
+          (concat base "/" (directory-file-name (file-relative-name d r)))))))
 
-    (defun fff-dired-apply-short-headers (&rest _)
-      "Rewrite Dired directory headers to project-relative labels."
-      (when (derived-mode-p 'dired-mode)
-        (when-let* ((root (fff--dired-project-root default-directory)))
-          (save-excursion
-            (goto-char (point-min))
-            (let ((inhibit-read-only t))
-              (while (re-search-forward "^\\s-*\\(/[^:\n]+\\):" nil t)
-                (when-let* ((label (fff--dired-short-header (match-string 1) root)))
-                  (put-text-property (match-beginning 0) (match-end 0)
-                                     'display (concat label ":")))))))))
+  (defun fff-dired-apply-short-headers (&rest _)
+    "Rewrite Dired directory headers to project-relative labels.
+Only the display changes: the buffer text keeps the absolute path that
+Dired's subdir functions read."
+    (when (derived-mode-p 'dired-mode)
+      (when-let* ((root (fff--dired-project-root default-directory)))
+        (save-excursion
+          (goto-char (point-min))
+          (let ((inhibit-read-only t))
+            ;; Same header pattern Dired uses, so names with colons work.
+            (while (re-search-forward "^  \\(/.*\\):$" nil t)
+              (when-let* ((label (fff--dired-short-header (match-string 1) root)))
+                (put-text-property (match-beginning 1) (match-end 0)
+                                   'display (concat label ":")))))))))
 
-    (advice-add 'dired-insert-headerline :after #'fff-dired-apply-short-headers)
-    (add-hook 'dired-after-readin-hook #'fff-dired-apply-short-headers)))
+  ;; Runs on first read, on revert and after inserting a subdir (i).
+  (add-hook 'dired-after-readin-hook #'fff-dired-apply-short-headers))
 
 (use-package dired-subtree
   :straight t
