@@ -12,6 +12,17 @@
     (error "straight.el is not installed. Run the following command first:\n\n  emsync install"))
   (load bootstrap-file nil 'nomessage))
 
+;; straight.el warns on every start when a dependency is older than a
+;; package asks for.  A dependency with no Version: header at all (ox-gfm,
+;; wanted at 1.0 by consult-gh) can't satisfy any minimum, and pulling
+;; won't fix it, so skip that case; real version conflicts still warn.
+(defun fff--straight-skip-unversioned (report msg)
+  "Call REPORT with MSG unless the dependency has no version number."
+  (unless (string-match-p "copy without version number" msg)
+    (funcall report msg)))
+(advice-add 'straight--report-dependency-version-issue
+            :around #'fff--straight-skip-unversioned)
+
 ;; Don't auto-clone packages — use `emsync install` instead.
 ;; A missing package is skipped, and listed in a warning after startup.
 (defvar fff-missing-packages '()
