@@ -3,6 +3,13 @@
 ;;; Initialization
 
 ;; Load straight.el (installed by `emsync install`)
+;;
+;; Why straight.el and not the built-in package.el: straight.el clones
+;; each package's whole git repository, README included, while
+;; package.el usually installs only the built files.  Having the READMEs
+;; means I can read a package's documentation offline, with
+;; `fff-open-straight-package-readme', or search all of them with
+;; `fff-search-straight-package-readmes'.
 (let ((bootstrap-file
        (expand-file-name
         "straight/repos/straight.el/bootstrap.el"
