@@ -15,6 +15,14 @@
   :hook
   (help-fns-describe-function-functions . shortdoc-help-fns-examples-function))
 
+(use-package apropos :ensure nil :defer t
+  :custom
+  ;; By default `apropos-documentation' (and `apropos-value') only search
+  ;; what is preloaded in Emacs itself, never package code: C-u M-x
+  ;; apropos-documentation RET epub finds nov-mode, plain M-x doesn't.
+  ;; Always search everything; it costs a little speed.
+  (apropos-do-all t))
+
 (use-package info :ensure nil :defer t
   :init
   (add-hook 'Info-mode-hook (lambda ()
