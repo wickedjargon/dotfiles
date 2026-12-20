@@ -113,9 +113,21 @@
   (keymap-set corfu-map "C-c C-o" #'corfu-move-to-minibuffer)
   (add-to-list 'corfu-continue-commands #'corfu-move-to-minibuffer)
 
+  (defun fff-corfu-documentation ()
+    "Show the selected candidate's documentation.
+In a GUI frame, toggle the popup.  A tty frame cannot show the popup
+(Emacs 30 has no tty child frames), so show the documentation in a
+buffer in another window instead; C-M-v scrolls it.  Not
+`corfu--popup-support-p': corfu-terminal makes that true in a tty."
+    (interactive)
+    (if (or (display-graphic-p) (featurep 'tty-child-frames))
+        (corfu-popupinfo-toggle)
+      (call-interactively #'corfu-info-documentation)))
+  (add-to-list 'corfu-continue-commands #'fff-corfu-documentation)
+
   ;; Bind C-h in Corfu's maps
-  (keymap-set corfu-map "C-h" #'corfu-popupinfo-toggle)
-  (keymap-set corfu-popupinfo-map "C-h" #'corfu-popupinfo-toggle)
+  (keymap-set corfu-map "C-h" #'fff-corfu-documentation)
+  (keymap-set corfu-popupinfo-map "C-h" #'fff-corfu-documentation)
 
   ;; Ensure C-h is not intercepted by Evil insert state while the popup is active.
   (with-eval-after-load 'evil
