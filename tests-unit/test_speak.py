@@ -69,7 +69,7 @@ class TestStdinLaunch:
         """Text past Linux's 128 KiB per-string limit still launches."""
         out = tmp_path / "out"
         fake = tmp_path / "espeak-ng"
-        fake.write_text(f"#!/bin/sh\ncat > {out}\n")
+        fake.write_text(f"#!/bin/sh\nsleep 0.2\ncat > {out}\n")
         fake.chmod(0o755)
         monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
         monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
@@ -81,3 +81,40 @@ class TestStdinLaunch:
         pid = int((tmp_path / "speak.pid").read_text())
         os.waitpid(pid, 0)
         assert out.read_text().strip() == text.strip()
+        assert not (tmp_path / "speak.pid").exists()
+
+
+class TestStop:
+    @pytest.fixture
+    def pidfile(self, tmp_path, monkeypatch):
+        path = tmp_path / "speak.pid"
+        monkeypatch.setattr(speak, "PIDFILE", path)
+        return path
+
+    def test_stale_pid_of_unrelated_process_is_not_killed(self, pidfile):
+        import subprocess
+        other = subprocess.Popen(["sleep", "30"], start_new_session=True)
+        try:
+            pidfile.write_text(str(other.pid))
+            assert speak.stop_if_speaking() is False
+            assert other.poll() is None  # still running
+            assert not pidfile.exists()
+        finally:
+            other.kill()
+            other.wait()
+
+    def test_our_pipeline_is_stopped(self, pidfile):
+        import subprocess
+        ours = subprocess.Popen(
+            ["sleep", "30"], start_new_session=True,
+            env={**os.environ, "SPEAK_PIPELINE": "1"},
+        )
+        pidfile.write_text(str(ours.pid))
+        assert speak.stop_if_speaking() is True
+        assert ours.wait(timeout=5) < 0  # killed by a signal
+        assert not pidfile.exists()
+
+    def test_dead_pid_is_cleaned_up(self, pidfile):
+        pidfile.write_text("999999999")
+        assert speak.stop_if_speaking() is False
+        assert not pidfile.exists()

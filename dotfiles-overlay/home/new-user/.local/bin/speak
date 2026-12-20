@@ -89,6 +89,9 @@ ENV_VARS = {"voice": "SPEAK_VOICE", "rate": "SPEAK_RATE"}
 # Track the player so a second keypress can stop it.
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
 PIDFILE = Path(RUNTIME) / "speak.pid"
+# Set in the playback pipeline's environment, so a pid read back from
+# PIDFILE can be confirmed as ours before we signal it.
+MARKER = b"SPEAK_PIPELINE=1"
 
 
 def edge_tts_cmd():
@@ -277,14 +280,18 @@ def list_voices(filters):
 
 # ── Playback ────────────────────────────────────────────────────────
 
-def alive(pid):
+def is_our_pipeline(pid):
+    """Whether pid is a live speak playback pipeline.
+
+    A stale pidfile's number may since have been reused by an unrelated
+    process; only one whose environment carries MARKER is ours. Reading
+    another user's environ fails, which also means it isn't ours.
+    """
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
+        env = Path(f"/proc/{pid}/environ").read_bytes()
+    except OSError:
         return False
-    except PermissionError:
-        return True
-    return True
+    return MARKER in env.split(b"\0")
 
 
 def stop_if_speaking():
@@ -293,7 +300,7 @@ def stop_if_speaking():
         pid = int(PIDFILE.read_text().strip())
     except (FileNotFoundError, ValueError):
         return False
-    speaking = alive(pid)
+    speaking = is_our_pipeline(pid)
     if speaking:
         try:
             os.killpg(pid, signal.SIGTERM)  # kills the shell + edge-tts + mpv
@@ -539,7 +546,7 @@ def main(argv):
     # per string (a long PDF selection would fail to launch), and which a
     # selection containing quotes, $(...) or backticks could break out of.
     # A file rather than a pipe, so we needn't stay around to feed it.
-    env = dict(os.environ)
+    env = {**os.environ, "SPEAK_PIPELINE": "1", "SPEAK_PIDFILE": str(PIDFILE)}
     textfile = tempfile.TemporaryFile(dir=RUNTIME)
     textfile.write(text.encode())
     textfile.seek(0)
@@ -560,6 +567,10 @@ def main(argv):
         env["SPEAK_VOICE"] = espeak_voice(voice)
         env["SPEAK_RATE"] = espeak_speed(rate)
         cmd = 'espeak-ng --stdin -v "$SPEAK_VOICE" -s "$SPEAK_RATE"'
+    # When playback ends on its own, remove the pidfile -- unless a newer
+    # run has already replaced it with its own pid.
+    cmd += ('\n[ "$(cat "$SPEAK_PIDFILE" 2>/dev/null)" = "$$" ] '
+            '&& rm -f "$SPEAK_PIDFILE"\n')
     proc = subprocess.Popen(
         cmd,
         shell=True, start_new_session=True, env=env,
