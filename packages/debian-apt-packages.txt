@@ -15,6 +15,7 @@ bluez                    # Bluetooth tools and daemons
 wireguard                # Fast, modern, secure VPN tunnel
 openresolv               # Used by wg-quick for DNS management
 syncthing                # File sync between devices (user service, enabled by deploy)
+age                      # File encryption (for the secrets backup tool)
 firmware-mediatek         # MediaTek firmware (AWUS036ACM / MT7612U WiFi adapter)
 python3-googleapi        # Google API client library (for google-calendar)
 python3-google-auth-oauthlib  # Google OAuth2 authentication (for google-calendar)

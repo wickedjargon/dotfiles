@@ -86,12 +86,18 @@ sudo ~/d/projects/dotfiles/tests-live/run_tests.sh "$USER"
 update
 ```
 
-### 3. Restore Private Files
+### 3. Restore Keys
 
-Create a Google Drive remote named `gdrive`, then pull down `~/d/notes`, `~/.ssh` and `~/.gnupg`:
+Log in to GitHub (choose **Skip** for the SSH key), then restore the SSH and GPG keys, syncthing's identity and rclone's config, and clone the password store:
 
 ```bash
-rclone config
+gh auth login
+secrets pull
+```
+
+Then pull down `~/d/notes`:
+
+```bash
 gdrive pull
 ```
 
@@ -116,7 +122,6 @@ rm -rf ~/.local/share/keyrings/*
 ```bash
 git config --global user.name "Farzin Firouzi"
 git config --global user.email "farzineff@gmail.com"
-gh auth login
 ```
 
 ### 6. Claude Code
@@ -135,45 +140,38 @@ Convert the cloned repos from HTTPS to SSH remotes:
 ~/d/projects/dotfiles/scripts/setup-ssh-repos.py
 ```
 
-### 8. Password Manager
+### 8. Android Password Sync
 
-Clone the password store:
+Install [Password Store](https://f-droid.org/packages/dev.msfjarvis.aps/) from F-Droid.
 
-```bash
-pass git clone git@github.com:wickedjargon/pass-store.git ~/.password-store
-```
-
-### 9. Android Password Sync
-
-Install the following from F-Droid:
-
-- [OpenKeychain](https://f-droid.org/packages/org.sufficientlysecure.keychain/)
-- [Password Store](https://f-droid.org/packages/dev.msfjarvis.aps/)
-
-Export and transfer the GPG key to the phone:
+Copy the GPG and SSH keys to the phone:
 
 ```bash
 gpg --armor --export-secret-keys > /tmp/private-key.asc
-adb push /tmp/private-key.asc /sdcard/Download/private-key.asc
+scp -P 8022 /tmp/private-key.asc ~/.ssh/id_ed25519 pixel-8:storage/downloads/
 ```
 
-On the phone, import the key in OpenKeychain, then clone
-`git@github.com:wickedjargon/pass-store.git` inside Password Store.
+In Password Store:
 
-Delete the exported private key from both devices afterwards:
+- Settings → PGP settings → Key manager → **+** → Import from file → `Download/private-key.asc`
+- Settings → Repository → Authentication key → Import SSH key → `Download/id_ed25519`
+- Settings → Repository → Git server settings: URL `git@github.com:wickedjargon/pass-store.git`, authentication **Public key**
+- Menu → Pull from remote
+
+Delete the copies:
 
 ```bash
-rm /tmp/private-key.asc
-adb shell rm /sdcard/Download/private-key.asc
+ssh -p 8022 pixel-8 'rm storage/downloads/private-key.asc storage/downloads/id_ed25519'
+shred -u /tmp/private-key.asc
 ```
 
-### 10. Mullvad VPN Setup
+### 9. Mullvad VPN Setup
 
 To configure the `vpn` tool to manage your Mullvad WireGuard connections, follow the guide here:
 
 [How to Set Up Mullvad VPN](how-to/mullvad-vpn.md)
 
-### 11. Tailscale & psync
+### 10. Tailscale & psync
 
 Join the tailnet on the laptop:
 
@@ -198,7 +196,7 @@ ssh-copy-id -p 8022 pixel-8
 psync status
 ```
 
-### 12. Bluetooth Setup
+### 11. Bluetooth Setup
 
 Pair (and trust) your Bluetooth devices with `bt`:
 
@@ -209,7 +207,7 @@ bt pair XX:XX:XX:XX:XX:XX
 bt connect XX:XX:XX:XX:XX:XX
 ```
 
-### 13. Vimium Key Mappings
+### 12. Vimium Key Mappings
 
 I set `Custom key mappings` in the Vimium extension to the below so that i only have a small subset of the keybindings the extension uses.
 
@@ -231,14 +229,14 @@ map H goBack
 map L goForward
 ```
 
-### 14. Install Offline Speech Models
+### 13. Install Offline Speech Models
 
 ```bash
 kokoro --install   # ~380 MB
 stt --install      # ~200 MB
 ```
 
-### 15. Prefetch Emacs Packages
+### 14. Prefetch Emacs Packages
 
 Pre-clone all straight.el packages so Emacs's first launch is instant:
 

@@ -56,7 +56,7 @@ complete -F _name name
 
 ## Pass-Inspired Scripts
 
-The following scripts follow the `pass` design philosophy: **`drives`**, **`wifi`**, **`bt`**, **`displays`**, **`psync`**, **`upload`**, **`sched`**, **`rss`**, **`svc`**, **`vpn`**, **`mac`**, **`dsync`**, **`gdrive`**.
+The following scripts follow the `pass` design philosophy: **`drives`**, **`wifi`**, **`bt`**, **`displays`**, **`psync`**, **`upload`**, **`sched`**, **`rss`**, **`svc`**, **`vpn`**, **`mac`**, **`dsync`**, **`gdrive`**, **`secrets`**.
 
 ### Core Principles (from `pass`)
 
@@ -234,6 +234,7 @@ They still require tldr pages and bash completions.
 | `stt`        | ✓             | sherpa-onnx, pw-record, xclip | ✓ | ✓  |
 | `dsync`      | ✓             | git                | ✓    | ✓          |
 | `gdrive`     | ✓             | rclone             | ✓    | ✓          |
+| `secrets`    | ✓             | age, git, gh, gpg  | ✓    | ✓          |
 | `theme`      | ✗             | various            | ✓    | ✓          |
 | `browser`    | ✗             | (stdlib only)      | ✓    | ✓          |
 | `shorten-url`| ✗             | curl               | ✗    | ✗          |
