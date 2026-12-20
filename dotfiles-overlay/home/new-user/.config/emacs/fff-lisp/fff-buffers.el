@@ -234,15 +234,31 @@ a fixed name instead of following its buffer."
 If this is the only window, split it and open the file on the right.
 Goes through `display-buffer', which records how the window was used,
 so `quit-window' (q) there closes a window it split and otherwise
-brings back the buffer the window showed before."
+brings back the buffer the window showed before.  A window split this
+way stays marked as split when later files replace its buffer, so q
+closes it however many files were opened in it."
   (interactive)
-  (display-buffer
-   (find-file-noselect (dired-get-file-for-visit))
-   (if (one-window-p)
-       '((display-buffer-in-direction) (direction . right))
-     `((display-buffer-use-some-window)
-       (some-window . ,(lambda (_buffer _alist) (next-window)))
-       (inhibit-same-window . t)))))
+  (let* ((target (unless (one-window-p) (next-window)))
+         (made-for-buffer (and target
+                               (eq (car (window-parameter target 'quit-restore))
+                                   'window)))
+         (window (display-buffer
+                  (find-file-noselect (dired-get-file-for-visit))
+                  (if target
+                      `((display-buffer-use-some-window)
+                        (some-window . ,(lambda (_buffer _alist) target))
+                        (inhibit-same-window . t))
+                    '((display-buffer-in-direction) (direction . right))))))
+    ;; Reusing the window records the previous file to go back to; keep
+    ;; it marked as split instead, now for the new file.  `quit-window'
+    ;; deletes a window only when it has no previous buffers, so forget
+    ;; the files shown in it before (they stay open as buffers).
+    (when (and made-for-buffer (eq window target))
+      (let ((qr (window-parameter window 'quit-restore)))
+        (set-window-parameter
+         window 'quit-restore
+         (list 'window 'window (nth 2 qr) (window-buffer window)))
+        (set-window-prev-buffers window nil)))))
 
 (defun fff-other-window-prefix-left ()
   "Display the buffer of the next command in a new window to the left."
