@@ -350,11 +350,6 @@ A tty frame also binds it to C-@: see `fff-tty-keys'.")
   :init
   (global-set-key (kbd "C-;") #'iedit-mode))
 
-(use-package evil-mc :straight t
-  :after evil
-  :config
-  (global-evil-mc-mode 1))
-
 ;; search incremental count in minibuffer
 (use-package evil-anzu :straight t :config (global-anzu-mode))
 

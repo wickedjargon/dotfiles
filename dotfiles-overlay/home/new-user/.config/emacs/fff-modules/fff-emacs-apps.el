@@ -199,9 +199,4 @@
       (kbd "=") #'fireplace-up
       (kbd "-") #'fireplace-down)))
 
-(use-package card-games
-  :straight (card-games :type git :host nil :repo "https://code.bru.st/corwin/card-game.el.git")
-  :defer t
-  :commands (card-games))
-
 (provide 'fff-emacs-apps)

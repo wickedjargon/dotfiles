@@ -70,13 +70,6 @@ and installs the missing ones.")
   :init
   (setq imenu-auto-rescan t))
 
-(use-package flimenu :straight t :defer t
-  :init
-  ;; load on first imenu use (e.g. `SPC i m' consult-imenu)
-  (with-eval-after-load 'imenu
-    (require 'flimenu)
-    (flimenu-global-mode)))
-
 ;; jump to definition without ctags in many supported languages
 (use-package dumb-jump :straight t
   :init
