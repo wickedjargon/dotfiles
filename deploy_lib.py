@@ -1646,6 +1646,9 @@ ARCHBOX_FILES = [
     "scripts/create-archbox.sh",
     "scripts/install_arch_packages.py",
     "scripts/setup-steam.sh",
+    "scripts/archbox/archbox-launcher-sync",
+    "scripts/archbox/archbox-launcher-add.hook",
+    "scripts/archbox/archbox-launcher-remove.hook",
 ]
 
 ARCHBOX_LOG_FILE = LOG_FILE.replace(".log", "-archbox.log")

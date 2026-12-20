@@ -1,0 +1,14 @@
+# Remove uninstalled archbox apps from the host app launcher. Runs before
+# the removal: distrobox-export --delete reads the desktop file to find what
+# it exported (launcher entry and icons).
+# Installed into archbox's /etc/pacman.d/hooks by install_arch_packages.py.
+[Trigger]
+Type = Path
+Operation = Remove
+Target = usr/share/applications/*.desktop
+
+[Action]
+Description = Removing archbox apps from the app launcher...
+When = PreTransaction
+Exec = /usr/local/bin/archbox-launcher-sync remove
+NeedsTargets

@@ -12,6 +12,9 @@ Installs official (pacman) and AUR packages on an Arch Linux system.
   batch fails, so failures name exact packages.
 - Prints one "[[progress]] Installing ... Package i/N: name" line per listed
   package; deploy.py --with-archbox shows those on screen.
+- Installs pacman hooks (scripts/archbox/) that add GUI apps to the host
+  app launcher on install and remove them on uninstall, then adds the ones
+  already installed.
 - Reports any packages that failed to install.
 
 Must be run as a normal user (not root).
@@ -28,6 +31,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PACMAN_PACKAGES_FILE = REPO_ROOT / "packages" / "arch-pacman-packages.txt"
 AUR_PACKAGES_FILE = REPO_ROOT / "packages" / "arch-aur-packages.txt"
 NPM_PACKAGES_FILE = REPO_ROOT / "packages" / "arch-npm-packages.txt"
+LAUNCHER_DIR = REPO_ROOT / "scripts" / "archbox"
+LAUNCHER_SYNC = "archbox-launcher-sync"
+LAUNCHER_HOOKS = ("archbox-launcher-add.hook", "archbox-launcher-remove.hook")
 
 YAY_GIT_URL = "https://aur.archlinux.org/yay.git"
 PACMAN_CONF = Path("/etc/pacman.conf")
@@ -280,6 +286,23 @@ def install_npm_packages(packages: list[str]) -> list[str]:
     return failed
 
 
+def install_launcher_hooks() -> bool:
+    """Install archbox-launcher-sync and its pacman hooks. Returns success."""
+    print("Installing the app-launcher hooks...")
+    copies = [(LAUNCHER_DIR / LAUNCHER_SYNC, f"/usr/local/bin/{LAUNCHER_SYNC}", "755")]
+    copies += [(LAUNCHER_DIR / h, f"/etc/pacman.d/hooks/{h}", "644")
+               for h in LAUNCHER_HOOKS]
+    for src, dest, mode in copies:
+        if subprocess.run(["sudo", "install", "-D", "-m", mode, str(src), dest]).returncode:
+            return False
+    return True
+
+
+def sync_launcher() -> None:
+    """Add launcher entries for GUI apps installed before the hooks were."""
+    subprocess.run(["sudo", f"/usr/local/bin/{LAUNCHER_SYNC}", "--all"])
+
+
 def main():
     # Refuse to run as root
     if os.geteuid() == 0:
@@ -297,6 +320,11 @@ def main():
     if not enable_multilib():
         print("WARNING: [multilib] not enabled; steam will fail to install.",
               file=sys.stderr)
+
+    # Before any install, so every GUI app installed below gets a launcher entry.
+    hooks_ok = install_launcher_hooks()
+    if not hooks_ok:
+        print("WARNING: app-launcher hooks not installed.", file=sys.stderr)
 
     pacman_failed = install_pacman_packages(pacman_packages)
 
@@ -321,6 +349,9 @@ def main():
     print(f"Found {len(npm_packages)} package(s) in list.")
 
     npm_failed = install_npm_packages(npm_packages)
+
+    if hooks_ok:
+        sync_launcher()
 
     # --- Report ---
     all_failed = pacman_failed + aur_failed + npm_failed

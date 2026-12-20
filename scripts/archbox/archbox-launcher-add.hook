@@ -1,0 +1,13 @@
+# Add GUI apps installed in archbox to the host app launcher.
+# Installed into archbox's /etc/pacman.d/hooks by install_arch_packages.py.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/share/applications/*.desktop
+
+[Action]
+Description = Adding archbox apps to the app launcher...
+When = PostTransaction
+Exec = /usr/local/bin/archbox-launcher-sync add
+NeedsTargets

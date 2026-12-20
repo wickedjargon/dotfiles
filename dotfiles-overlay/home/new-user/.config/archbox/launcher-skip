@@ -1,0 +1,13 @@
+# Desktop files in archbox that should NOT get an app-launcher entry.
+# Read by archbox-launcher-sync (scripts/archbox/) on every pacman install;
+# one basename per line, as found in archbox's /usr/share/applications.
+
+# Developer helpers pulled in as dependencies
+cmake-gui.desktop
+jconsole-java-openjdk.desktop
+jconsole-java17-openjdk.desktop
+jshell-java-openjdk.desktop
+jshell-java17-openjdk.desktop
+lstopo.desktop
+qv4l2.desktop
+qvidcap.desktop
