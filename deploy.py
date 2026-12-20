@@ -265,7 +265,7 @@ def dry_run_preview(args, script_dir):
     # Root deployment
     overlay_dir = script_dir / "dotfiles-overlay"
     if overlay_dir.exists():
-        file_count = sum(1 for _ in overlay_dir.rglob("*") if _.is_file())
+        file_count = len(deploy_lib.overlay_source_files(overlay_dir))
         steps.append(
             {
                 "step": "deploy_overlay",

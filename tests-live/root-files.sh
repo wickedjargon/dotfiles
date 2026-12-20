@@ -46,7 +46,21 @@ echo "Testing dotfiles-overlay file deployments..."
 fail_flag=$(mktemp)
 echo 0 > "$fail_flag"
 
-find "$ROOT_DIR" -type f | while read -r src_file; do
+# The files deploy.py and dsync deploy: tracked by git plus new ones that
+# aren't ignored (no __pycache__, no Emacs history from the repo's copy).
+# safe.directory: this runs as root on the user's checkout.
+overlay_files() {
+    if git -c safe.directory='*' -C "$ROOT_DIR" rev-parse >/dev/null 2>&1; then
+        git -c safe.directory='*' -C "$ROOT_DIR" ls-files --cached --others \
+            --exclude-standard -- . | while read -r rel; do
+            [ -f "$ROOT_DIR/$rel" ] && printf '%s\n' "$ROOT_DIR/$rel"
+        done
+    else
+        find "$ROOT_DIR" -type f
+    fi
+}
+
+overlay_files | while read -r src_file; do
     rel_path="${src_file#"$ROOT_DIR"}"
 
     case "$rel_path" in

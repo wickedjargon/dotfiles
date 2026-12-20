@@ -1118,6 +1118,33 @@ def get_backup_dir(home_dir):
         counter += 1
 
 
+def overlay_source_files(overlay_dir):
+    """The files under overlay_dir to deploy, as dsync picks them: tracked
+    by git plus new ones that aren't ignored, so repo junk (__pycache__,
+    Emacs history and the like in the repo's copy of the config) never
+    deploys. Falls back to every file when git can't list them (no git,
+    not a checkout).
+
+    deploy runs as root on the user's checkout, which git refuses to read
+    without safe.directory.
+    """
+    overlay_dir = Path(overlay_dir)
+    try:
+        proc = subprocess.run(
+            ["git", "-c", "safe.directory=*", "-C", str(overlay_dir), "ls-files",
+             "--cached", "--others", "--exclude-standard", "-z", "--", "."],
+            capture_output=True)
+        listed = proc.stdout.decode().split("\0") if proc.returncode == 0 else None
+    except (OSError, AttributeError, TypeError):
+        listed = None
+    if listed is None:
+        return sorted(Path(root) / f for root, _, files in os.walk(overlay_dir)
+                      for f in files)
+    files = {overlay_dir / rel for rel in listed if rel}
+    # Staged files deleted from the working tree are listed too: skip them.
+    return sorted(f for f in files if f.is_file() or f.is_symlink())
+
+
 def deploy_overlay(username, script_dir):
     """Deploy all files from dotfiles-overlay/ to their corresponding system locations
 
@@ -1143,82 +1170,79 @@ def deploy_overlay(username, script_dir):
     failed_files = []
     home_dest_files = []
 
-    for src_root, dirs, files in os.walk(overlay_dir):
-        for file in files:
-            src_file = Path(src_root) / file
+    for src_file in overlay_source_files(overlay_dir):
+        # Calculate relative path from dotfiles-overlay/
+        relative_path = src_file.relative_to(overlay_dir)
+        relative_parts = relative_path.parts
 
-            # Calculate relative path from dotfiles-overlay/
-            relative_path = src_file.relative_to(overlay_dir)
-            relative_parts = relative_path.parts
+        # Determine if this is a home directory file
+        is_home_file = (
+            len(relative_parts) > 2
+            and relative_parts[0] == "home"
+            and relative_parts[1] == "new-user"
+        )
 
-            # Determine if this is a home directory file
-            is_home_file = (
-                len(relative_parts) > 2
-                and relative_parts[0] == "home"
-                and relative_parts[1] == "new-user"
-            )
+        if is_home_file:
+            # Map dotfiles-overlay/home/new-user/X -> /home/<username>/X
+            home_relative = Path(*relative_parts[2:])  # strip home/new-user/
+            dest_file = home_dir / home_relative
+        else:
+            # Map dotfiles-overlay/X -> /X
+            dest_file = Path("/") / relative_path
 
+        try:
             if is_home_file:
-                # Map dotfiles-overlay/home/new-user/X -> /home/<username>/X
-                home_relative = Path(*relative_parts[2:])  # strip home/new-user/
-                dest_file = home_dir / home_relative
+                # Back up existing home directory files
+                if dest_file.exists() or dest_file.is_symlink():
+                    if backup_dir is None:
+                        backup_dir = get_backup_dir(home_dir)
+                        backup_dir.mkdir(parents=True, exist_ok=True)
+
+                    backup_path = backup_dir / home_relative
+                    backup_path.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(dest_file), str(backup_path))
+
+                    display = f"~/{home_relative}"
+                    backed_up_items.append(display)
             else:
-                # Map dotfiles-overlay/X -> /X
-                dest_file = Path("/") / relative_path
+                # Back up an existing system file the first time we touch it,
+                # so the original is recoverable (home files are backed up
+                # above; system files would otherwise be clobbered silently).
+                if dest_file.exists() or dest_file.is_symlink():
+                    sys_backup = Path(str(dest_file) + ".dotfiles.bak")
+                    if not sys_backup.exists():
+                        try:
+                            shutil.copy2(dest_file, sys_backup)
+                        except (OSError, IOError) as e:
+                            log_error(
+                                f"Failed to back up system file {dest_file}", e
+                            )
 
-            try:
-                if is_home_file:
-                    # Back up existing home directory files
-                    if dest_file.exists() or dest_file.is_symlink():
-                        if backup_dir is None:
-                            backup_dir = get_backup_dir(home_dir)
-                            backup_dir.mkdir(parents=True, exist_ok=True)
+            # Create parent directories
+            dest_file.parent.mkdir(parents=True, exist_ok=True)
 
-                        backup_path = backup_dir / home_relative
-                        backup_path.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.move(str(dest_file), str(backup_path))
+            # Copy file
+            shutil.copy2(src_file, dest_file)
 
-                        display = f"~/{home_relative}"
-                        backed_up_items.append(display)
-                else:
-                    # Back up an existing system file the first time we touch it,
-                    # so the original is recoverable (home files are backed up
-                    # above; system files would otherwise be clobbered silently).
-                    if dest_file.exists() or dest_file.is_symlink():
-                        sys_backup = Path(str(dest_file) + ".dotfiles.bak")
-                        if not sys_backup.exists():
-                            try:
-                                shutil.copy2(dest_file, sys_backup)
-                            except (OSError, IOError) as e:
-                                log_error(
-                                    f"Failed to back up system file {dest_file}", e
-                                )
+            # Make scripts executable for system files
+            if not is_home_file:
+                if (
+                    dest_file.suffix == ".sh"
+                    or "bin" in dest_file.parts
+                    or "dispatcher.d" in dest_file.parts
+                    or "system-sleep" in dest_file.parts
+                    or "acpi" in dest_file.parts
+                ):
+                    os.chmod(dest_file, 0o755)
 
-                # Create parent directories
-                dest_file.parent.mkdir(parents=True, exist_ok=True)
+            # Ownership is fixed after the loop (file + parent dirs).
+            if is_home_file:
+                home_dest_files.append(dest_file)
 
-                # Copy file
-                shutil.copy2(src_file, dest_file)
-
-                # Make scripts executable for system files
-                if not is_home_file:
-                    if (
-                        dest_file.suffix == ".sh"
-                        or "bin" in dest_file.parts
-                        or "dispatcher.d" in dest_file.parts
-                        or "system-sleep" in dest_file.parts
-                        or "acpi" in dest_file.parts
-                    ):
-                        os.chmod(dest_file, 0o755)
-
-                # Ownership is fixed after the loop (file + parent dirs).
-                if is_home_file:
-                    home_dest_files.append(dest_file)
-
-            except (OSError, IOError, subprocess.CalledProcessError) as e:
-                log_error(f"Failed to deploy: {src_file} -> {dest_file}", e)
-                failed_files.append((str(relative_path), str(e)))
-                continue
+        except (OSError, IOError, subprocess.CalledProcessError) as e:
+            log_error(f"Failed to deploy: {src_file} -> {dest_file}", e)
+            failed_files.append((str(relative_path), str(e)))
+            continue
 
     # Change ownership of backup directory if created
     if backup_dir and backup_dir.exists():
