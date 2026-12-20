@@ -28,7 +28,8 @@ find "$PATCHES_DIR" -type f | while read -r patch_file; do
     fi
 
     while IFS= read -r line || [ -n "$line" ]; do
-        trimmed=$(echo "$line" | xargs)
+        # Trim spaces with sed: xargs would choke on quotes in comments.
+        trimmed=$(printf '%s\n' "$line" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
         [ -z "$trimmed" ] && continue
         # Skip comment lines (deploy_patches ignores these too)
         case "$trimmed" in '#'*) continue ;; esac
