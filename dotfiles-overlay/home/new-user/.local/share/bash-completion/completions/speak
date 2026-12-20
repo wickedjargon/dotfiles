@@ -50,12 +50,16 @@ _speak() {
             ;;
         --set)
             compopt -o nospace 2>/dev/null
-            COMPREPLY=( $(compgen -W "voice= rate= unwrap= offline=" -- "$cur") )
+            COMPREPLY=( $(compgen -W "voice= rate= unwrap= offline= clipboard_apps=" \
+                -- "$cur") )
             return
             ;;
         --voices)
-            [[ -r "$cache" ]] &&
+            if [[ "$cur" == -* ]]; then
+                COMPREPLY=( $(compgen -W "--refresh" -- "$cur") )
+            elif [[ -r "$cache" ]]; then
                 COMPREPLY=( $(compgen -W "$(cat "$cache")" -- "$cur") )
+            fi
             return
             ;;
     esac

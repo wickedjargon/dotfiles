@@ -1,0 +1,83 @@
+"""Tests for the speak CLI's text cleanup and launch."""
+
+import os
+
+import pytest
+
+from helpers import get_bin_path, import_script
+
+speak = import_script(get_bin_path("speak"))
+
+
+class TestUrls:
+    @pytest.mark.parametrize("url, spoken", [
+        ("https://www.google.com/", "google.com"),
+        ("https://calendar.google.com/", "calendar.google.com"),
+        ("http://example.org", "example.org"),
+        ("www.example.org/a/b", "example.org"),
+        ("HTTPS://WWW.Example.COM/Path", "example.com"),
+        ("https://example.com:8080/x?y=1#z", "example.com"),
+        ("https://en.wikipedia.org/wiki/" + "x" * 300, "en.wikipedia.org"),
+    ])
+    def test_reads_host_only(self, url, spoken):
+        assert speak.clean_text(url) == spoken
+
+    def test_keeps_sentence_punctuation(self):
+        assert (speak.clean_text("See https://example.com/a. Then go.")
+                == "See example.com. Then go.")
+
+    def test_unbalanced_paren_is_not_url(self):
+        assert (speak.clean_text("(at https://example.com/x)")
+                == "(at example.com)")
+
+    def test_balanced_paren_in_url(self):
+        assert (speak.clean_text("https://en.wikipedia.org/wiki/A_(b) ok")
+                == "en.wikipedia.org ok")
+
+    def test_plain_text_untouched(self):
+        assert speak.clean_text("no links here.") == "no links here."
+
+
+class TestCitations:
+    @pytest.mark.parametrize("text, spoken", [
+        ("Paris.[1] It is big.", "Paris. It is big."),
+        ("capital[2][3] of France", "capital of France"),
+        ("a claim[citation needed].", "a claim."),
+        ("a claim[clarification needed].", "a claim."),
+        ("text[a] more[note 3] end[nb 1].", "text more end."),
+        ("refs [3, 4] and [5–7] here", "refs and here"),
+        ("History[edit]", "History"),
+    ])
+    def test_dropped(self, text, spoken):
+        assert speak.clean_text(text) == spoken
+
+    @pytest.mark.parametrize("text", [
+        "[Intro] is kept",
+        "see [Smith 2020]",
+        "a [sic] error",
+    ])
+    def test_other_brackets_kept(self, text):
+        assert speak.clean_text(text) == text
+
+    def test_bare_number_index_is_dropped(self):
+        # Known trade-off: code like x[0] looks just like a citation.
+        assert speak.clean_text("x[0] index") == "x index"
+
+
+class TestStdinLaunch:
+    def test_long_text_reaches_engine(self, tmp_path, monkeypatch):
+        """Text past Linux's 128 KiB per-string limit still launches."""
+        out = tmp_path / "out"
+        fake = tmp_path / "espeak-ng"
+        fake.write_text(f"#!/bin/sh\ncat > {out}\n")
+        fake.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+        monkeypatch.setattr(speak, "RUNTIME", str(tmp_path))
+        monkeypatch.setattr(speak, "PIDFILE", tmp_path / "speak.pid")
+        monkeypatch.setattr(speak, "CONFIG_FILE", tmp_path / "cfg" / "config")
+        text = "word " * 40000  # 200 KB
+        speak.main(["--engine", "espeak", "--no-unwrap", text])
+        pid = int((tmp_path / "speak.pid").read_text())
+        os.waitpid(pid, 0)
+        assert out.read_text().strip() == text.strip()

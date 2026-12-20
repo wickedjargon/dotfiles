@@ -5,6 +5,7 @@
 > With no arguments, speaks the highlighted text (X selection).
 > Running it again while speaking stops playback (toggle).
 > PDF-style hard line wrapping is undone by default (see unwrap setting).
+> URLs are read as their host (google.com) and citation markers like [12] are skipped.
 
 - Speak the current selection:
 
@@ -41,6 +42,14 @@
 - List available voices, optionally filtered:
 
 `speak --voices {{en-GB}}`
+
+- Re-fetch the cached voice list:
+
+`speak --voices --refresh`
+
+- Read the CLIPBOARD instead of the selection in these apps (comma-separated window classes):
+
+`speak --set clipboard_apps={{zathura,evince}}`
 
 - Keep line breaks as-is for this run (unwrap is on by default):
 
