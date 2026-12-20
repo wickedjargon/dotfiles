@@ -27,3 +27,4 @@
     - update region color to be more visible. maybe make it the same as my last theme.
 - doom-ir-black theme in emacs looks nice. update emacs so settings a theme updates it for all current frames, and all future sessions
 - emacs in a tty should be modified so that we have alternatives for graphical features. for example, use minibuffer completion instead of corfu graphical popup
+- rustbooks: skip books that are already up to date (git books: same commit as installed; rustup books: same toolchain), with `--force` to rebuild anyway. a no-change `rustbooks install all` would take ~10s instead of ~1 min. worth it if `update` starts running `rustbooks install all`. needs a converter version in each book's metadata, bumped when rustbooks' output changes, or books stay stale.
