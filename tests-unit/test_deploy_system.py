@@ -1,4 +1,5 @@
 import unittest
+import os
 import sys
 import subprocess
 from pathlib import Path
@@ -132,3 +133,63 @@ class TestDeploySystem(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestConfigureSyncthing(unittest.TestCase):
+    """configure_syncthing enables the syncthing user unit like
+    `systemctl --user enable`, and starts it only if the user bus exists."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+        self.home = self.tmp / "home"
+        self.home.mkdir()
+        self.unit = self.tmp / "syncthing.service"
+        self.unit.write_text("[Unit]\n")
+        self.link = (self.home / ".config/systemd/user/default.target.wants"
+                     / "syncthing.service")
+        patches = [
+            patch.object(deploy_lib, "SYNCTHING_UNIT_FILE", self.unit),
+            patch.object(deploy_lib, "get_user_home", return_value=self.home),
+            patch.object(deploy_lib, "chown_paths_to_user"),
+            patch("os.chown"),
+            patch("pwd.getpwnam", return_value=MagicMock(pw_uid=999999, pw_gid=999999)),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp)
+
+    def test_not_installed_is_noop(self):
+        self.unit.unlink()
+        self.assertEqual(deploy_lib.configure_syncthing("u"), (True, None))
+        self.assertFalse(self.link.is_symlink())
+
+    @patch("subprocess.run")
+    def test_enables_without_session(self, mock_run):
+        self.assertEqual(deploy_lib.configure_syncthing("u"), (True, None))
+        self.assertTrue(self.link.is_symlink())
+        self.assertEqual(Path(os.readlink(self.link)), self.unit)
+        mock_run.assert_not_called()  # no /run/user/999999/bus
+
+    @patch("subprocess.run")
+    def test_idempotent_and_replaces_wrong_link(self, mock_run):
+        self.link.parent.mkdir(parents=True)
+        self.link.symlink_to("/nonexistent/other.service")
+        deploy_lib.configure_syncthing("u")
+        deploy_lib.configure_syncthing("u")
+        self.assertEqual(Path(os.readlink(self.link)), self.unit)
+
+    @patch("subprocess.run")
+    def test_starts_when_user_bus_exists(self, mock_run):
+        real_exists = Path.exists
+        bus = Path("/run/user/999999/bus")
+        with patch.object(Path, "exists",
+                          lambda self: self == bus or real_exists(self)):
+            self.assertEqual(deploy_lib.configure_syncthing("u"), (True, None))
+        cmds = [c.args[0] for c in mock_run.call_args_list]
+        self.assertEqual(cmds[-1][-3:], ["--user", "start", "syncthing.service"])
+        self.assertIn("runuser", cmds[-1])

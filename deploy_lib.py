@@ -1373,6 +1373,63 @@ def configure_keyd():
         return False, error_msg
 
 
+SYNCTHING_UNIT = "syncthing.service"
+SYNCTHING_UNIT_FILE = Path("/usr/lib/systemd/user") / SYNCTHING_UNIT
+
+
+def configure_syncthing(username):
+    """Enable Debian's syncthing user unit for the user, and start it if
+    their systemd user manager is running.
+
+    Same result as `systemctl --user enable --now syncthing.service`: the
+    unit has WantedBy=default.target, so enabling it is a symlink in
+    ~/.config/systemd/user/default.target.wants. deploy.py runs as root and
+    the user may have no session (no user bus), so make the symlink directly;
+    without a session, syncthing starts at the next login. Syncthing's own
+    state (~/.local/state/syncthing: keys, device id, folders) is created on
+    first start and is not part of the dotfiles.
+
+    Returns: (success, error_message)
+    """
+    if not SYNCTHING_UNIT_FILE.exists():
+        return True, None  # syncthing not installed
+
+    home = get_user_home(username)
+    wants = home / ".config/systemd/user/default.target.wants"
+    link = wants / SYNCTHING_UNIT
+    try:
+        wants.mkdir(parents=True, exist_ok=True)
+        if not (link.is_symlink() and Path(os.readlink(link)) == SYNCTHING_UNIT_FILE):
+            if link.is_symlink() or link.exists():
+                link.unlink()
+            link.symlink_to(SYNCTHING_UNIT_FILE)
+        chown_paths_to_user([wants], username, home)
+        pw = pwd.getpwnam(username)
+        os.chown(link, pw.pw_uid, pw.pw_gid, follow_symlinks=False)
+    except (OSError, KeyError) as e:
+        log_error("Failed to enable syncthing user service", e)
+        return False, f"Failed to enable syncthing: {e}"
+
+    # Start it now if the user's manager is up (e.g. deploying from a
+    # logged-in session); otherwise login starts it.
+    try:
+        uid = pwd.getpwnam(username).pw_uid
+    except KeyError:
+        return True, None
+    if not Path(f"/run/user/{uid}/bus").exists():
+        return True, None
+    try:
+        for cmd in (["systemctl", "--user", "daemon-reload"],
+                    ["systemctl", "--user", "start", SYNCTHING_UNIT]):
+            subprocess.run(user_session_command(username, cmd),
+                           check=True, capture_output=True, timeout=30)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired,
+            FileNotFoundError) as e:
+        log_error("Failed to start syncthing user service", e)
+        return False, f"syncthing enabled but failed to start: {e}"
+    return True, None
+
+
 def configure_fonts():
     """Refresh the font cache and enable fontconfig's user configuration.
 

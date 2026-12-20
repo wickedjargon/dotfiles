@@ -346,6 +346,13 @@ def dry_run_preview(args, script_dir):
             "detail": "Enable and restart keyd service",
         }
     )
+    steps.append(
+        {
+            "step": "syncthing",
+            "action": "configure",
+            "detail": "Enable syncthing user service (starts at login)",
+        }
+    )
 
     # Firefox
     if (script_dir / "firefox/firefox-extensions.sh").exists():
@@ -864,6 +871,15 @@ def main(argv=None):
     success, error = deploy_lib.configure_keyd()
     if not success:
         json_result["warnings"].append(f"keyd: {error}")
+        if not args.json:
+            print(f"\033[33m  Warning: {error}\033[0m")
+        row += 1
+
+    # ── Enable syncthing (user service) ────────────────────────────
+
+    success, error = deploy_lib.configure_syncthing(username)
+    if not success:
+        json_result["warnings"].append(f"syncthing: {error}")
         if not args.json:
             print(f"\033[33m  Warning: {error}\033[0m")
         row += 1

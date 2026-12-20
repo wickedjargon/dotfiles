@@ -1,6 +1,6 @@
 #!/bin/sh
 
-# Verify: systemd services (keyd) and user systemd service files.
+# Verify: systemd services (keyd, syncthing) and user systemd service files.
 # Also verifies Tor Browser installation.
 
 TARGET_USER="$1"
@@ -60,6 +60,21 @@ if command -v systemctl >/dev/null 2>&1 && systemctl is-system-running >/dev/nul
         fi
     fi
 
+fi
+
+# ── syncthing (user service) ────────────────────────────────────
+
+echo "Testing syncthing user service..."
+
+if [ -f /usr/lib/systemd/user/syncthing.service ]; then
+    link="$HOME_DIR/.config/systemd/user/default.target.wants/syncthing.service"
+    if [ "$(readlink "$link")" != /usr/lib/systemd/user/syncthing.service ]; then
+        echo "  [FAIL] syncthing user service not enabled ($link)"
+        FAILED=1
+    fi
+else
+    echo "  [FAIL] syncthing not installed"
+    FAILED=1
 fi
 
 # ── User systemd services ───────────────────────────────────────
