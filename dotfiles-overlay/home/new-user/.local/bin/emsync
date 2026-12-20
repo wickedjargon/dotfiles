@@ -1,0 +1,816 @@
+#!/usr/bin/env python3
+"""emsync — install, update and roll back the Emacs config's packages.
+
+The config's packages are straight.el git clones in ~/.config/emacs/straight.
+emsync does the git work itself (status, fetching, updating, restoring) and
+runs a batch Emacs with ~/.local/share/emsync/emsync.el for what needs
+straight.el (cloning, building, loading the config).
+
+Before every command that changes packages (install, update, clean, snap
+restore) it saves a snapshot: every repo's commit, in straight.el's lockfile
+format, under ~/.local/state/emsync/snapshots. `emsync snap restore` goes back
+to one, for all packages or only the named ones.
+
+Requires: emacs (with straight.el, which `emsync install` fetches), git
+"""
+
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from shutil import which
+
+# ── Colors ──────────────────────────────────────────────────────────
+RED    = "\033[0;31m"
+GREEN  = "\033[0;32m"
+YELLOW = "\033[0;33m"
+CYAN   = "\033[0;36m"
+BOLD   = "\033[1m"
+DIM    = "\033[2m"
+RESET  = "\033[0m"
+
+
+# ── Helpers ─────────────────────────────────────────────────────────
+def info(msg):  print(f"{CYAN}▸{RESET} {msg}")
+def ok(msg):    print(f"{GREEN}✓{RESET} {msg}")
+def warn(msg):  print(f"{YELLOW}!{RESET} {msg}")
+def fail(msg):  print(f"{RED}✗{RESET} {msg}")
+def die(msg):
+    print(f"{RED}✗{RESET} {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def confirm(question):
+    try:
+        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def plural(n, word):
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+# ── Configuration ───────────────────────────────────────────────────
+HOME = Path.home()
+EMACS_DIR = Path(os.environ.get("EMSYNC_EMACS_DIR") or HOME / ".config/emacs")
+STATE_DIR = HOME / ".local/state/emsync"
+EL_FILE = Path(__file__).resolve().parent.parent / "share/emsync/emsync.el"
+LOCKFILE_VERSION = ":epsilon"   # straight.el's current lockfile version
+WORKERS = 8                     # parallel git fetches
+# Updated only when named: emsync reads straight.el's internal build cache,
+# whose format can change with straight.el itself.
+PINNED = {"straight.el"}
+
+
+def straight_dir():
+    return EMACS_DIR / "straight"
+
+
+def repos_dir():
+    return straight_dir() / "repos"
+
+
+def snap_dir():
+    return STATE_DIR / "snapshots"
+
+
+def log_file():
+    return STATE_DIR / "emacs.log"
+
+
+def check_stamp():
+    return STATE_DIR / "last-check"
+
+
+# ── Git ─────────────────────────────────────────────────────────────
+def git(repo, *args, timeout=120):
+    return subprocess.run(["git", "-C", str(repos_dir() / repo), *args],
+                          capture_output=True, text=True, timeout=timeout)
+
+
+def git_out(repo, *args):
+    r = git(repo, *args)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def repo_names():
+    if not repos_dir().is_dir():
+        return []
+    return sorted(p.name for p in repos_dir().iterdir() if (p / ".git").exists())
+
+
+def head(repo):
+    return git_out(repo, "rev-parse", "HEAD")
+
+
+def is_dirty(repo):
+    """Local edits to tracked files (which a reset would throw away).
+    Submodules are ignored: an update moves the commit a submodule should
+    be at (gptel's test/, say) without checking it out, which is no edit."""
+    return bool(git_out(repo, "status", "--porcelain", "--untracked-files=no",
+                        "--ignore-submodules=all"))
+
+
+def behind(repo):
+    """Upstream commits not checked out, as of the last fetch (None: no upstream)."""
+    n = git_out(repo, "rev-list", "--count", "HEAD..@{u}")
+    return int(n) if n is not None else None
+
+
+def count(repo, rng):
+    n = git_out(repo, "rev-list", "--count", rng)
+    return int(n) if n is not None else 0
+
+
+def has_commit(repo, sha):
+    return git(repo, "cat-file", "-e", f"{sha}^{{commit}}").returncode == 0
+
+
+def short(sha):
+    return sha[:7] if sha else "-"
+
+
+def parallel(fn, items):
+    """{item: fn(item)}, run in a thread pool (git is the slow part)."""
+    items = list(items)
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        return dict(zip(items, pool.map(fn, items)))
+
+
+# ── Emacs ───────────────────────────────────────────────────────────
+def emacs_cmd():
+    if which("emacs"):
+        return ["emacs"]
+    if which("distrobox-host-exec"):
+        return ["distrobox-host-exec", "emacs"]
+    die("emacs not found")
+
+
+def run_emacs(command, args=(), on_event=None):
+    """Run emsync.el's COMMAND in a batch Emacs.
+
+    Its protocol lines (new / fail / json) go to on_event(kind, fields);
+    everything else Emacs says goes to the log file.
+    Returns (returncode, events)."""
+    if not EL_FILE.is_file():
+        die(f"{EL_FILE} is missing (deploy the dotfiles)")
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    events = []
+    cmd = [*emacs_cmd(), "--batch", "--init-directory", str(EMACS_DIR),
+           "-l", str(EL_FILE), "-f", "emsync-main", command, *args]
+    with open(log_file(), "w") as log:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=log, text=True)
+        for line in proc.stdout:
+            kind, _, rest = line.rstrip("\n").partition("\t")
+            if kind in ("new", "fail", "json"):
+                fields = rest.split("\t")
+                events.append((kind, fields))
+                if on_event:
+                    on_event(kind, fields)
+            else:
+                log.write(line)
+        proc.wait()
+    return proc.returncode, events
+
+
+def print_event(kind, fields):
+    if kind == "new":
+        ok(f"installed {fields[0]}")
+    elif kind == "fail":
+        fail(": ".join(fields))
+
+
+def emacs_state():
+    """Declared packages, builds, recipe repos and missing grammars."""
+    rc, events = run_emacs("state")
+    for kind, fields in events:
+        if kind == "json":
+            return json.loads(fields[0])
+    die(f"could not read the package state (see {log_file()})")
+
+
+def used_repos(state):
+    """Repos the config needs: the declared packages, their dependencies
+    (from straight.el's build cache) and the recipe repos."""
+    builds = state["builds"]
+    seen, todo = set(), [*state["declared"], *state["recipe_repos"]]
+    while todo:
+        pkg = todo.pop()
+        if pkg in seen or pkg not in builds:
+            continue
+        seen.add(pkg)
+        todo.extend(d for d in builds[pkg]["deps"] if isinstance(d, str))
+    return {builds[p]["repo"] for p in seen if builds[p]["repo"]}
+
+
+def missing_packages(state):
+    builds = state["builds"]
+    return [p for p in state["declared"]
+            if p not in builds or not (repos_dir() / builds[p]["repo"]).is_dir()]
+
+
+def resolve_repos(names, extra=()):
+    """Map package names to repo names ("dash" → "dash.el").
+
+    A name that is a repo directory (or in EXTRA, e.g. a snapshot's repos)
+    is used as it is; otherwise straight.el's build cache decides."""
+    repos, state = [], None
+    for name in names:
+        if (repos_dir() / name).is_dir() or name in extra:
+            repos.append(name)
+            continue
+        if state is None:
+            state = emacs_state()
+        build = state["builds"].get(name)
+        if not build or not build["repo"]:
+            die(f"unknown package: {name}")
+        repos.append(build["repo"])
+    return list(dict.fromkeys(repos))
+
+
+# ── Snapshots ───────────────────────────────────────────────────────
+SNAP_LINE = re.compile(r'\("([^"]+)" \. "([0-9a-f]+)"\)')
+
+
+def write_snapshot(path, label, commits):
+    """A straight.el lockfile with a comment line naming LABEL."""
+    pairs = "\n ".join(f'("{repo}" . "{sha}")' for repo, sha in sorted(commits.items()))
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    path.write_text(f";; emsync snapshot: {label}, {stamp}\n({pairs})\n{LOCKFILE_VERSION}\n")
+
+
+def read_snapshot(path):
+    return dict(SNAP_LINE.findall(path.read_text()))
+
+
+def snapshot_label(path):
+    first = path.read_text().split("\n", 1)[0]
+    m = re.match(r";; emsync snapshot: (.*), \d{4}-", first)
+    return m.group(1) if m else ""
+
+
+def snapshot_order(path):
+    """Sort key: the time, then the counter of snapshots saved in the same
+    second (2026-12-20T14-03-11, then -2, -3, ...)."""
+    n = path.stem[20:]   # after "YYYY-MM-DDTHH-MM-SS-"
+    return (path.stem[:19], int(n) if n.isdigit() else 1)
+
+
+def snapshots():
+    """Snapshot files, newest first."""
+    if not snap_dir().is_dir():
+        return []
+    return sorted(snap_dir().glob("*.el"), key=snapshot_order, reverse=True)
+
+
+def current_commits():
+    return {r: c for r, c in parallel(head, repo_names()).items() if c}
+
+
+def take_snapshot(label):
+    """Save every repo's commit. Skipped when nothing is installed yet.
+    A newest snapshot with the same commits is replaced (so its label and
+    time are the latest command's): one snapshot per distinct state.
+    Returns the path or None."""
+    commits = current_commits()
+    if not commits:
+        return None
+    existing = snapshots()
+    if existing and read_snapshot(existing[0]) == commits:
+        existing[0].unlink()
+    snap_dir().mkdir(parents=True, exist_ok=True)
+    base = time.strftime("%Y-%m-%dT%H-%M-%S")
+    path, n = snap_dir() / f"{base}.el", 2
+    while path.exists():
+        path, n = snap_dir() / f"{base}-{n}.el", n + 1
+    write_snapshot(path, label, commits)
+    print(f"{DIM}▸ snapshot {path.stem} saved{RESET}")
+    return path
+
+
+def find_snapshot(word):
+    """The snapshot whose ID is WORD or starts with it (None: no match)."""
+    matches = [p for p in snapshots() if p.stem == word]
+    if not matches:
+        matches = [p for p in snapshots() if p.stem.startswith(word)]
+    if len(matches) > 1:
+        die(f"'{word}' matches {len(matches)} snapshots: "
+            + " ".join(p.stem for p in matches[:5]))
+    return matches[0] if matches else None
+
+
+def looks_like_id(word):
+    return bool(re.match(r"\d{4}-", word))
+
+
+def parse_snap_args(args):
+    """[ID] [PKG…] → (snapshot path, package names)."""
+    if not snapshots():
+        die("no snapshots yet: one is saved before every install, update, clean and restore")
+    if args:
+        path = find_snapshot(args[0])
+        if path:
+            return path, args[1:]
+        if looks_like_id(args[0]):
+            die(f"no snapshot '{args[0]}' (list them with: emsync snap)")
+    return snapshots()[0], args
+
+
+def snapshot_changes(snap, names):
+    """([(repo, snapshot commit, current commit)] where they differ,
+    [repos gone since that the config no longer uses])."""
+    repos = resolve_repos(names, extra=snap) if names else sorted(snap)
+    changes, gone, used = [], [], None
+    for repo in repos:
+        if repo not in snap:
+            warn(f"{repo} is not in this snapshot")
+            continue
+        cur = head(repo) if (repos_dir() / repo).is_dir() else None
+        if cur is None:
+            if used is None:
+                used = used_repos(emacs_state())
+            if repo not in used:
+                gone.append(repo)
+                continue
+        if cur != snap[repo]:
+            changes.append((repo, snap[repo], cur))
+    if gone:
+        print(f"  {DIM}removed since, not in the config any more: {' '.join(gone)}{RESET}")
+    return changes
+
+
+def describe_change(repo, old, cur):
+    """How the current commit relates to the snapshot's one."""
+    if cur is None:
+        return "not installed now"
+    if not has_commit(repo, old):
+        return f"now {short(cur)}, snapshot {short(old)} (not fetched)"
+    newer, older = count(repo, f"{old}..{cur}"), count(repo, f"{cur}..{old}")
+    if newer and not older:
+        return f"{short(old)} ← {short(cur)}  {DIM}(now {plural(newer, 'commit')} newer){RESET}"
+    if older and not newer:
+        return f"{short(old)} ← {short(cur)}  {DIM}(now {plural(older, 'commit')} older){RESET}"
+    return f"{short(old)} ← {short(cur)}  {DIM}(diverged){RESET}"
+
+
+# ── Commands ────────────────────────────────────────────────────────
+def require_straight():
+    if not (repos_dir() / "straight.el").is_dir():
+        die("straight.el is not installed: run emsync install")
+
+
+def cmd_status():
+    print(f"{BOLD}emacs packages{RESET}  {DIM}{EMACS_DIR}{RESET}")
+    if not (repos_dir() / "straight.el").is_dir():
+        print(f"  {DIM}○{RESET} straight.el not installed  {DIM}→ emsync install{RESET}")
+        return
+    state = emacs_state()
+    repos = repo_names()
+    missing = missing_packages(state)
+    unused = sorted(set(repos) - used_repos(state))
+    declared = len(state["declared"])
+
+    if missing:
+        print(f"  {YELLOW}○{RESET} {len(missing)} of {declared} packages not installed: "
+              f"{' '.join(missing)}  {DIM}→ emsync install{RESET}")
+    else:
+        print(f"  {GREEN}●{RESET} {declared} packages installed  {DIM}({len(repos)} repos){RESET}")
+    if state["grammars_missing"]:
+        print(f"  {YELLOW}○{RESET} tree-sitter grammars missing: "
+              f"{' '.join(state['grammars_missing'])}  {DIM}→ emsync install{RESET}")
+    if unused:
+        print(f"  {DIM}○{RESET} {plural(len(unused), 'unused repo')}: {' '.join(unused)}  "
+              f"{DIM}→ emsync clean{RESET}")
+
+    dirty = [r for r, d in parallel(is_dirty, repos).items() if d]
+    if dirty:
+        print(f"  {YELLOW}!{RESET} local edits: {' '.join(dirty)}")
+
+    if check_stamp().exists():
+        ago = human_age(time.time() - check_stamp().stat().st_mtime)
+        updates = [r for r, n in parallel(behind, repos).items() if n]
+        if updates:
+            print(f"  {CYAN}▸{RESET} {plural(len(updates), 'repo')} with updates "
+                  f"{DIM}(checked {ago} ago → emsync update){RESET}")
+        else:
+            print(f"  {GREEN}●{RESET} up to date {DIM}(checked {ago} ago){RESET}")
+    else:
+        print(f"  {DIM}○ never checked for updates → emsync check{RESET}")
+
+    snaps = snapshots()
+    if snaps:
+        print(f"  {GREEN}●{RESET} {plural(len(snaps), 'snapshot')}, newest {snaps[0].stem} "
+              f"{DIM}({snapshot_label(snaps[0])}){RESET}")
+    else:
+        print(f"  {DIM}○ no snapshots yet{RESET}")
+
+
+def human_age(seconds):
+    for unit, size in (("day", 86400), ("hour", 3600), ("minute", 60)):
+        if seconds >= size:
+            return plural(int(seconds // size), unit)
+    return "moments"
+
+
+def cmd_install():
+    take_snapshot("before install")
+    info("installing missing packages and grammars...")
+    rc, events = run_emacs("install", on_event=print_event)
+    new = [f for k, f in events if k == "new"]
+    failed = [f for k, f in events if k == "fail"]
+    if failed or rc != 0:
+        die(f"{plural(len(failed), 'install')} failed (log: {log_file()}); "
+            "run emsync install again when the host is back")
+    if new:
+        ok(f"installed {len(new)} new")
+    else:
+        ok("everything is already installed")
+
+
+def fetch(repo):
+    try:
+        r = git(repo, "fetch", "--quiet", timeout=90)
+    except subprocess.TimeoutExpired:
+        return "timed out"
+    return None if r.returncode == 0 else (r.stderr.strip().splitlines() or ["failed"])[-1]
+
+
+def report_fetch_errors(errors):
+    for repo, err in sorted(errors.items()):
+        if err:
+            warn(f"{repo}: could not fetch ({err})")
+
+
+def cmd_check():
+    require_straight()
+    repos = repo_names()
+    info(f"fetching {len(repos)} repos...")
+    report_fetch_errors(parallel(fetch, repos))
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    check_stamp().touch()
+    updates = {r: n for r, n in parallel(behind, repos).items() if n}
+    if not updates:
+        ok("everything is up to date")
+        return
+    width = max(map(len, updates))
+    for repo, n in sorted(updates.items()):
+        date = git_out(repo, "log", "-1", "--format=%cs", "@{u}") or ""
+        note = f"  (only when named: emsync update {repo})" if repo in PINNED else ""
+        print(f"  {CYAN}▸{RESET} {repo:<{width}}  {plural(n, 'new commit'):<15} {DIM}{date}{note}{RESET}")
+    ok(f"{plural(len(updates), 'repo')} with updates  {DIM}→ emsync update [PKG…], "
+       f"emsync log PKG{RESET}")
+
+
+def cmd_log(args):
+    require_straight()
+    if len(args) != 1:
+        die("usage: emsync log PKG")
+    repo = resolve_repos(args)[0]
+    err = fetch(repo)
+    if err:
+        warn(f"could not fetch {repo} ({err}); showing what was fetched before")
+    lines = git_out(repo, "log", "--format=%h\t%cs\t%s", "HEAD..@{u}")
+    if not lines:
+        ok(f"{repo} is up to date")
+        return
+    for line in lines.splitlines():
+        sha, date, subject = line.split("\t", 2)
+        print(f"  {DIM}{sha} {date}{RESET}  {subject}")
+
+
+def update_repo(repo):
+    """Fast-forward REPO to its upstream. Returns (old, new, problem)."""
+    old = head(repo)
+    if is_dirty(repo):
+        return old, old, "has local edits"
+    err = fetch(repo)
+    if err:
+        return old, old, f"could not fetch ({err})"
+    if not behind(repo):
+        return old, old, None
+    r = git(repo, "merge", "--ff-only", "--quiet", "@{u}")
+    if r.returncode != 0:
+        return old, old, "has local commits, can't fast-forward"
+    return old, head(repo), None
+
+
+def cmd_update(args):
+    require_straight()
+    if args:
+        repos = resolve_repos(args)
+    else:
+        repos = [r for r in repo_names() if r not in PINNED]
+        for repo in sorted(PINNED & set(repo_names())):
+            if behind(repo):
+                print(f"{DIM}▸ {repo} has updates but is only updated when named: "
+                      f"emsync update {repo}, then emsync test{RESET}")
+    take_snapshot("before update")
+    info(f"updating {plural(len(repos), 'repo')}...")
+    results = parallel(update_repo, repos)
+    changed = [(r, old, new) for r, (old, new, _) in results.items() if old != new]
+    for repo, (_, _, problem) in sorted(results.items()):
+        if problem:
+            warn(f"{repo} skipped: {problem}")
+    if not changed:
+        ok("already up to date")
+        return
+    width = max(len(r) for r, _, _ in changed)
+    for repo, old, new in sorted(changed):
+        ok(f"{repo:<{width}}  {short(old)} → {short(new)}  "
+           f"{DIM}({plural(count(repo, f'{old}..{new}'), 'commit')}){RESET}")
+    rebuild_changed([r for r, _, _ in changed])
+    ok(f"updated {plural(len(changed), 'repo')}  {DIM}(restart Emacs to load them; "
+       f"if something broke: emsync snap restore){RESET}")
+
+
+def packages_of(repos, state):
+    """The config's packages built from REPOS ("dash.el" → "dash")."""
+    builds, used = state["builds"], used_repos(state)
+    return sorted(p for p, b in builds.items() if b["repo"] in repos and b["repo"] in used)
+
+
+def rebuild_changed(repos):
+    """Rebuild the packages of the repos git just changed. Explicitly:
+    straight.el's own check compares file times to the second, so it can
+    miss a change made in the same second as the last build."""
+    pkgs = packages_of(set(repos), emacs_state())
+    if not pkgs:
+        return
+    info(f"rebuilding {plural(len(pkgs), 'package')}...")
+    rc, _ = run_emacs("rebuild", pkgs, on_event=print_event)
+    if rc != 0:
+        warn(f"some packages failed to build (log: {log_file()})")
+
+
+def cmd_rebuild(args):
+    require_straight()
+    what = " ".join(args) if args else "all packages"
+    info(f"rebuilding {what}...")
+    rc, _ = run_emacs("rebuild", args, on_event=print_event)
+    if rc != 0:
+        die(f"rebuild failed (log: {log_file()})")
+    ok(f"rebuilt {what}")
+
+
+def remove_repo(repo, state):
+    shutil.rmtree(repos_dir() / repo)
+    for pkg, build in state["builds"].items():
+        if build["repo"] == repo:
+            shutil.rmtree(straight_dir() / "build" / pkg, ignore_errors=True)
+    (straight_dir() / "modified" / repo).unlink(missing_ok=True)
+
+
+def cmd_clean(args, yes):
+    require_straight()
+    if args:
+        die("usage: emsync clean [-y]")
+    state = emacs_state()
+    unused = sorted(set(repo_names()) - used_repos(state))
+    if not unused:
+        ok("no unused repos")
+        return
+    print(f"Repos your config no longer uses:")
+    for repo in unused:
+        print(f"  {DIM}○{RESET} {repo}")
+    if not yes and not confirm(f"Delete {plural(len(unused), 'repo')}?"):
+        warn("nothing deleted")
+        return
+    take_snapshot("before clean")
+    for repo in unused:
+        remove_repo(repo, state)
+    ok(f"deleted {plural(len(unused), 'repo')}")
+
+
+def cmd_test():
+    require_straight()
+    info("loading the config in a batch Emacs...")
+    start = time.time()
+    rc, events = run_emacs("test")
+    problems = [f for k, f in events if k == "fail"]
+    for fields in problems:
+        fail(": ".join(fields))
+    if problems or rc != 0:
+        die(f"the config has problems (log: {log_file()})")
+    ok(f"the config loads without errors {DIM}({time.time() - start:.1f}s){RESET}")
+
+
+def cmd_list():
+    """One line per repo: name, commit, date, status (TAB-separated)."""
+    require_straight()
+    used = used_repos(emacs_state())
+
+    def line(repo):
+        sha, date = (git_out(repo, "log", "-1", "--format=%H\t%cs") or "-\t-").split("\t")
+        if repo not in used:
+            status = "unused"
+        elif is_dirty(repo):
+            status = "edited"
+        else:
+            n = behind(repo)
+            status = f"behind:{n}" if n else "ok"
+        return f"{repo}\t{sha}\t{date}\t{status}"
+
+    for text in parallel(line, repo_names()).values():
+        print(text)
+
+
+# ── Snapshot commands ───────────────────────────────────────────────
+def cmd_snap_list():
+    snaps = snapshots()
+    if not snaps:
+        print(f"{DIM}no snapshots yet: one is saved before every install, update, "
+              f"clean and restore{RESET}")
+        return
+    now = current_commits()
+    for i, path in enumerate(snaps):
+        snap = read_snapshot(path)
+        differ = sum(1 for repo, sha in snap.items() if now.get(repo) != sha)
+        mark = f"{GREEN}●{RESET}" if not differ else f"{DIM}○{RESET}"
+        note = "same as now" if not differ else f"{plural(differ, 'repo')} differ from now"
+        print(f"  {mark} {path.stem:<20} {snapshot_label(path):<15} {DIM}{note}{RESET}")
+
+
+def cmd_snap_diff(args):
+    path, names = parse_snap_args(args)
+    snap = read_snapshot(path)
+    print(f"{BOLD}{path.stem}{RESET}  {DIM}{snapshot_label(path)}{RESET}")
+    changes = snapshot_changes(snap, names)
+    if not changes:
+        ok("matches what is installed now")
+        return
+    width = max(len(r) for r, _, _ in changes)
+    for repo, old, cur in changes:
+        print(f"  {CYAN}▸{RESET} {repo:<{width}}  {describe_change(repo, old, cur)}")
+    if not names:
+        added = sorted(set(repo_names()) - set(snap))
+        if added:
+            print(f"  {DIM}not in the snapshot, left alone: {' '.join(added)}{RESET}")
+    print(f"{DIM}restore with: emsync snap restore {path.stem}"
+          f"{' ' + ' '.join(names) if names else ''}{RESET}")
+
+
+def restore_repo(repo, sha):
+    """Check REPO out at SHA. Returns a problem or None."""
+    if is_dirty(repo):
+        return "has local edits"
+    if not has_commit(repo, sha):
+        fetch(repo)
+        if not has_commit(repo, sha):
+            return f"commit {short(sha)} is not available upstream any more"
+    r = git(repo, "reset", "--hard", "--quiet", sha)
+    return None if r.returncode == 0 else (r.stderr.strip() or "git reset failed")
+
+
+def cmd_snap_restore(args, yes):
+    require_straight()
+    path, names = parse_snap_args(args)
+    snap = read_snapshot(path)
+    changes = snapshot_changes(snap, names)
+    if not changes:
+        ok(f"already matches snapshot {path.stem}")
+        return
+    print(f"Restore to {BOLD}{path.stem}{RESET} {DIM}({snapshot_label(path)}){RESET}:")
+    width = max(len(r) for r, _, _ in changes)
+    for repo, old, cur in changes:
+        print(f"  {CYAN}▸{RESET} {repo:<{width}}  {describe_change(repo, old, cur)}")
+    if not yes and not confirm(f"Restore {plural(len(changes), 'repo')}?"):
+        warn("nothing restored")
+        return
+    take_snapshot("before restore")
+
+    if any(cur is None for _, _, cur in changes):
+        # Repos removed since (e.g. by clean): clone the ones the config uses.
+        info("cloning the packages that are missing now...")
+        run_emacs("install", on_event=print_event)
+
+    restored = []
+    for repo, sha, _ in changes:
+        if not (repos_dir() / repo).is_dir():
+            warn(f"{repo} skipped: not in your config any more")
+            continue
+        problem = restore_repo(repo, sha)
+        if problem:
+            warn(f"{repo} skipped: {problem}")
+        else:
+            restored.append(repo)
+    if not restored:
+        die("nothing restored")
+    rebuild_changed(restored)
+    ok(f"restored {plural(len(restored), 'repo')} to {path.stem}  "
+       f"{DIM}(restart Emacs to load them){RESET}")
+
+
+def cmd_snap(args, yes):
+    if not args:
+        cmd_snap_list()
+        return
+    sub, rest = args[0], args[1:]
+    if sub == "diff":
+        cmd_snap_diff(rest)
+    elif sub == "restore":
+        cmd_snap_restore(rest, yes)
+    else:
+        die(f"unknown snap command '{sub}' (try: emsync snap, snap diff, snap restore)")
+
+
+# ── Help + Main ─────────────────────────────────────────────────────
+HELP_TEXT = """\
+usage: emsync [command] [args] [-y]
+
+Manage the Emacs config's straight.el packages. A snapshot of every
+package's commit is saved before install, update, clean and snap restore.
+
+commands:
+  (none)                        show status (offline)
+  install                       clone missing packages and grammars
+  check                         fetch, then list packages with updates
+  log PKG                       new upstream commits of PKG
+  update [PKG...]               update all packages (but straight.el), or only
+                                PKG..., and rebuild
+  rebuild [PKG...]              recompile all packages, or only PKG...
+  clean                         delete repos the config no longer uses
+  test                          load the config in a batch Emacs, report errors
+  list                          one line per repo: name commit date status
+  snap                          list snapshots, newest first
+  snap diff [ID] [PKG...]       what a restore would change
+  snap restore [ID] [PKG...]    go back to a snapshot (default: the newest),
+                                for every package or only PKG...
+
+options:
+  -y, --yes                     don't ask before clean or snap restore
+
+examples:
+  emsync                        what's installed, missing, unused, outdated
+  emsync install                after adding a package to the config
+  emsync check                  any updates?
+  emsync log magit              what's new in magit
+  emsync update                 update everything
+  emsync update corfu vertico   update only these two
+  emsync update straight.el     straight.el itself (then: emsync test)
+  emsync snap restore           undo the last update (or install, clean, restore)
+  emsync snap restore magit     put only magit back
+  emsync snap diff 2026-12-02   compare with an older snapshot (ID prefix)"""
+
+
+def main():
+    argv = sys.argv[1:]
+    if argv and argv[0] in ("-h", "--help", "help"):
+        print(HELP_TEXT)
+        sys.exit(0)
+
+    if not which("git"):
+        die("git not installed")
+
+    yes = any(a in ("-y", "--yes") for a in argv)
+    argv = [a for a in argv if a not in ("-y", "--yes")]
+
+    if not argv:
+        cmd_status()
+        return
+
+    command, args = argv[0], argv[1:]
+
+    def no_args(fn):
+        def run():
+            if args:
+                die(f"'{command}' takes no arguments")
+            fn()
+        return run
+
+    commands = {
+        "install": no_args(cmd_install),
+        "check": no_args(cmd_check),
+        "log": lambda: cmd_log(args),
+        "update": lambda: cmd_update(args),
+        "rebuild": lambda: cmd_rebuild(args),
+        "clean": lambda: cmd_clean(args, yes),
+        "test": no_args(cmd_test),
+        "list": no_args(cmd_list),
+        "snap": lambda: cmd_snap(args, yes),
+    }
+
+    if command not in commands:
+        print(f"Error: unknown command '{command}'", file=sys.stderr)
+        print("Run 'emsync --help' for usage.", file=sys.stderr)
+        sys.exit(1)
+
+    commands[command]()
+
+
+if __name__ == "__main__":
+    # `emsync list | head`: stop quietly when the reader goes away.
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    try:
+        main()
+    except KeyboardInterrupt:
+        # Ctrl-C: exit quietly instead of printing a traceback. The child
+        # process (git, emacs) gets the same Ctrl-C and stops itself.
+        print(f"\n{YELLOW}!{RESET} interrupted", file=sys.stderr)
+        sys.exit(130)

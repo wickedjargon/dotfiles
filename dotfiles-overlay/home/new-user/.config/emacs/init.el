@@ -2,17 +2,17 @@
 
 ;;; Initialization
 
-;; Load straight.el (installed by scripts/emacs-sync-packages.sh)
+;; Load straight.el (installed by `emsync install`)
 (let ((bootstrap-file
        (expand-file-name
         "straight/repos/straight.el/bootstrap.el"
         (or (bound-and-true-p straight-base-dir)
             user-emacs-directory))))
   (unless (file-exists-p bootstrap-file)
-    (error "straight.el is not installed. Run the following command first:\n\n  ~/d/projects/dotfiles/scripts/emacs-sync-packages.sh"))
+    (error "straight.el is not installed. Run the following command first:\n\n  emsync install"))
   (load bootstrap-file nil 'nomessage))
 
-;; Don't auto-clone packages — use scripts/emacs-sync-packages.sh instead.
+;; Don't auto-clone packages — use `emsync install` instead.
 ;; A missing package is skipped, and listed in a warning after startup.
 (defvar fff-missing-packages '()
   "Names (strings) of packages that were not installed during init.")
@@ -42,7 +42,7 @@ value stops straight.el before it clones, builds or activates."
     (when fff-missing-packages
       (display-warning
        'fff
-       (format "%d package(s) not installed: %s\nInstall them with:\n  ~/d/projects/dotfiles/scripts/emacs-sync-packages.sh"
+       (format "%d package(s) not installed: %s\nInstall them with:\n  emsync install"
                (length fff-missing-packages)
                (string-join (delete-dups (reverse fff-missing-packages)) " "))))))
 

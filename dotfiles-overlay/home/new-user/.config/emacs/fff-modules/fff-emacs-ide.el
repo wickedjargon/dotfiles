@@ -41,7 +41,7 @@
 (defvar fff-treesit-langs '(rust go gomod typescript tsx)
   "Languages whose files open in their built-in -ts-mode.
 No classic major mode is installed for these, so they need their
-tree-sitter grammar: scripts/emacs-sync-packages.sh reads this list
+tree-sitter grammar: `emsync install` reads this list
 and installs the missing ones.")
 
 (use-package treesit-auto :straight t
@@ -55,7 +55,7 @@ and installs the missing ones.")
                                                fff-treesit-langs)))
                 (display-warning
                  'fff
-                 (format "tree-sitter grammar(s) not installed: %s\nInstall them with:\n  ~/d/projects/dotfiles/scripts/emacs-sync-packages.sh"
+                 (format "tree-sitter grammar(s) not installed: %s\nInstall them with:\n  emsync install"
                          (mapconcat #'symbol-name missing " ")))))))
 
 (use-package editorconfig

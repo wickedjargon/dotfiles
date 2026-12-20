@@ -235,5 +235,6 @@ stt --install      # ~200 MB
 Pre-clone all straight.el packages so Emacs's first launch is instant:
 
 ```bash
-emsync
+emsync install
 ```
+

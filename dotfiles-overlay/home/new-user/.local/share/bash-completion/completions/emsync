@@ -1,0 +1,46 @@
+# bash completion for emsync
+_emsync_repos() {
+    local dir="${EMSYNC_EMACS_DIR:-$HOME/.config/emacs}/straight/repos"
+    [ -d "$dir" ] && ls "$dir"
+}
+
+_emsync_snapshots() {
+    local dir="$HOME/.local/state/emsync/snapshots"
+    [ -d "$dir" ] && ls "$dir" | sed 's/\.el$//'
+}
+
+_emsync() {
+    local cur prev
+    COMPREPLY=()
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev="${COMP_WORDS[COMP_CWORD-1]}"
+
+    if [ "$COMP_CWORD" -eq 1 ]; then
+        COMPREPLY=( $(compgen -W "install check log update rebuild clean test list snap help --help" -- "$cur") )
+        return
+    fi
+
+    local cmd="${COMP_WORDS[1]}"
+    case "$cmd" in
+        log)
+            [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "$(_emsync_repos)" -- "$cur") )
+            ;;
+        update|rebuild)
+            COMPREPLY=( $(compgen -W "$(_emsync_repos)" -- "$cur") )
+            ;;
+        clean)
+            COMPREPLY=( $(compgen -W "-y --yes" -- "$cur") )
+            ;;
+        snap)
+            if [ "$COMP_CWORD" -eq 2 ]; then
+                COMPREPLY=( $(compgen -W "diff restore" -- "$cur") )
+            elif [ "$COMP_CWORD" -eq 3 ]; then
+                COMPREPLY=( $(compgen -W "$(_emsync_snapshots) $(_emsync_repos)" -- "$cur") )
+            else
+                COMPREPLY=( $(compgen -W "$(_emsync_repos) -y --yes" -- "$cur") )
+            fi
+            ;;
+    esac
+}
+
+complete -F _emsync emsync

@@ -177,7 +177,7 @@
   (defun fff-package-el-disabled (&rest _)
     "Refuse to run package.el commands; this config uses straight.el."
     (interactive)
-    (user-error "package.el is disabled — use straight.el (see fff-open-straight-repo, emacs-sync-packages.sh)"))
+    (user-error "package.el is disabled — use straight.el (see fff-open-straight-repo, emsync)"))
 
   (dolist (cmd '(package-install package-list-packages list-packages package-refresh-contents))
     (advice-add cmd :override #'fff-package-el-disabled)))
