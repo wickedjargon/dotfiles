@@ -34,6 +34,7 @@ done
 alias ls='ls --color=auto'
 alias grep='grep --color=auto'
 alias z='zathura'
+alias c='code'
 alias em='emacs'
 alias emc='emacsclient -c -a ""'
 alias emsync='~/d/projects/dotfiles/scripts/emacs-sync-packages.sh'

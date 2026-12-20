@@ -6,3 +6,4 @@ android-sdk-build-tools
 android-sdk-platform-tools
 google-chrome
 activitywatch-bin
+visual-studio-code-bin

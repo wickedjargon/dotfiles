@@ -1,0 +1,7 @@
+#!/bin/sh
+# code — run VS Code from the archbox container.
+#
+# VS Code is installed inside archbox (visual-studio-code-bin, see
+# packages/arch-aur-packages.txt), not on the host. This wrapper puts a
+# `code` command on the host PATH for shells, rofi and Emacs.
+exec distrobox-enter -n archbox -- /usr/bin/code "$@"
