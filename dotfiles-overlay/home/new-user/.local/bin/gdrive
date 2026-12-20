@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """gdrive — back up and restore private files on Google Drive.
 
-Mirrors ~/d/notes to gdrive:Backup/new-user/ with rclone. Keys
-(~/.ssh, ~/.gnupg) are deliberately not backed up here: Drive stores files
-unencrypted. --all backs up all of ~/d instead of just ~/d/notes (videos, books,
-...). Push and pull share one list of paths and excludes, so a restore never
+Mirrors ~/d (videos, books, ...) to gdrive:Backup/new-user/ with rclone.
+What lives in git is left out: ~/d/projects and ~/d/notes come from GitHub
+(notes via `secrets pull`). Keys (~/.ssh, ~/.gnupg) are deliberately not
+backed up here: Drive stores files unencrypted. Push and pull share one list of paths and excludes, so a restore never
 deletes local files the backup leaves out on purpose (e.g. ~/d/projects).
 Both directions preview deletions and ask first. Push refuses to take total
 Google storage past the free tier (FREE_LIMIT).
@@ -45,19 +45,18 @@ HOME = os.path.expanduser("~")
 
 # name → (path relative to $HOME and to REMOTE_ROOT, rclone excludes).
 # Excluded paths are neither uploaded nor deleted in either direction; an
-# unanchored "<dir>/**" matches a directory of that name at any depth.
+# unanchored "<dir>/**" matches a directory of that name at any depth, a
+# leading "/" anchors it to the target's top.
 TARGETS = {
-    "notes": ("d/notes", []),
-    "d":     ("d",       ["node_modules/**", "projects/**"]),
+    "d": ("d", ["node_modules/**", "projects/**", "/notes/**"]),
 }
 
-# Excluded from every target: git repositories (e.g. ~/d/notes) are backed
-# up by their own remotes, and their many small object files make Drive slow.
+# Excluded from every target: git repositories are backed up by their own
+# remotes, and their many small object files make Drive slow.
 GLOBAL_EXCLUDES = [".git/**"]
 
-# What push/pull/status cover with no target named. "d" includes notes.
-DEFAULT_TARGETS = ["notes"]
-ALL_TARGETS = ["d"]
+# What push/pull/status cover with no target named.
+DEFAULT_TARGETS = ["d"]
 
 # Google's free tier: Drive, Gmail and Photos together. Push refuses to go
 # past it.
@@ -244,26 +243,21 @@ def sync(names, direction, assume_yes):
 
 # ── Help + Main ─────────────────────────────────────────────────────
 HELP_TEXT = f"""\
-usage: gdrive [command] [{'|'.join(TARGETS)}] [--all] [--yes]
+usage: gdrive [command] [--yes]
 
 Back up and restore private files on Google Drive ({REMOTE_ROOT}/).
 
 commands:
   (none)                        compare local files with Drive
-  push [TARGET]                 back up to Drive (asks before deleting there)
-  pull [TARGET]                 restore from Drive (asks before deleting here)
+  push                          back up ~/d to Drive (asks before deleting there)
+  pull                          restore ~/d from Drive (asks before deleting here)
 
 Saying no to deleting still copies new and changed files.
 
-targets:
-  notes                         ~/d/notes
-  d                             all of ~/d (no projects/, node_modules/)
-  (none)                        notes
-
-.git directories are always skipped (and removed from Drive on push).
+Left out: ~/d/projects and ~/d/notes (both in git, on GitHub),
+node_modules/ and .git directories (removed from Drive on push).
 
 options:
-  -a, --all                     all of ~/d instead of just ~/d/notes
   -y, --yes                     delete without asking
 
 Push refuses to take total Google storage (Drive, Gmail, Photos) past
@@ -271,9 +265,8 @@ the 15 GB free tier.
 
 examples:
   gdrive                        show what differs from Drive
-  gdrive push                   back up ~/d/notes
-  gdrive pull                   restore it on a new machine
-  gdrive push --all             also back up videos, books, etc. in ~/d"""
+  gdrive push                   back up videos, books, etc. in ~/d
+  gdrive pull                   restore them on a new machine"""
 
 
 def main():
@@ -288,7 +281,7 @@ def main():
             f"  Create a Google Drive remote with that name: rclone config")
 
     args = sys.argv[1:]
-    flags = {"yes": ("-y", "--yes"), "all": ("-a", "--all")}
+    flags = {"yes": ("-y", "--yes")}
     found = {key: False for key in flags}
     for key, spellings in flags.items():
         for flag in spellings:
@@ -302,7 +295,7 @@ def main():
     for name in rest:
         if name not in TARGETS:
             die(f"unknown target '{name}' (choose from: {', '.join(TARGETS)})")
-    names = rest or (ALL_TARGETS if found["all"] else DEFAULT_TARGETS)
+    names = rest or DEFAULT_TARGETS
 
     if command is None:
         cmd_status(names)

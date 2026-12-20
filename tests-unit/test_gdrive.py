@@ -36,6 +36,7 @@ def world(tmp_path, monkeypatch):
     home, remote = tmp_path / "home", tmp_path / "remote"
     for base in (home, remote):
         (base / "d" / "notes").mkdir(parents=True)
+        (base / "d" / "books").mkdir()
     monkeypatch.setattr(gdrive, "HOME", str(home))
     monkeypatch.setattr(gdrive, "REMOTE_ROOT", str(remote))
     # The quota check talks to the real Drive; tested separately below.
@@ -106,18 +107,19 @@ class TestMain:
         monkeypatch.setattr(gdrive, "remote_configured", lambda: True)
         calls = []
         monkeypatch.setattr(gdrive, "sync", lambda *a: calls.append(a))
-        self._main(monkeypatch, ["--yes", "pull", "notes"])
-        assert calls == [(["notes"], "pull", True)]
+        self._main(monkeypatch, ["--yes", "pull"])
+        assert calls == [(["d"], "pull", True)]
 
-    def test_keys_are_not_targets(self):
-        # Drive is unencrypted: keys must never be backed up there.
-        assert not {"ssh", "gnupg"} & set(gdrive.TARGETS)
+    def test_keys_and_git_repos_are_not_backed_up(self):
+        # Drive is unencrypted: keys must never go there; notes and
+        # projects come from GitHub.
+        assert not {"ssh", "gnupg", "notes"} & set(gdrive.TARGETS)
+        assert {"projects/**", "/notes/**"} <= set(gdrive.TARGETS["d"][1])
 
     @pytest.mark.parametrize("argv,expected", [
-        (["push"], ["notes"]),
-        (["push", "--all"], ["d"]),
-        (["pull", "-a"], ["d"]),
-        (["push", "notes"], ["notes"]),
+        (["push"], ["d"]),
+        (["pull"], ["d"]),
+        (["push", "d"], ["d"]),
     ])
     def test_target_selection(self, monkeypatch, argv, expected):
         monkeypatch.setattr(gdrive, "which", lambda _: "/usr/bin/rclone")
@@ -130,65 +132,65 @@ class TestMain:
 
 @needs_rclone
 class TestDefaults:
-    def test_push_defaults_to_notes_only(self, world):
+    def test_push_backs_up_d_without_notes(self, world):
         home, remote = world
         (home / "d" / "notes" / "todo.md").write_text("todo")
         (home / "d" / "video.mp4").write_bytes(BINARY)
         gdrive.sync(gdrive.DEFAULT_TARGETS, "push", assume_yes=True)
-        assert (remote / "d" / "notes" / "todo.md").exists()
-        assert not (remote / "d" / "video.mp4").exists()
-
-    def test_all_pushes_rest_of_d(self, world):
-        home, remote = world
-        (home / "d" / "notes" / "todo.md").write_text("todo")
-        (home / "d" / "video.mp4").write_bytes(BINARY)
-        gdrive.sync(gdrive.ALL_TARGETS, "push", assume_yes=True)
         assert (remote / "d" / "video.mp4").read_bytes() == BINARY
-        assert (remote / "d" / "notes" / "todo.md").exists()
+        assert not (remote / "d" / "notes").exists()
 
-    def test_default_pull_leaves_rest_of_d_alone(self, world):
+    def test_only_top_level_notes_is_excluded(self, world):
         home, remote = world
-        (home / "d" / "video.mp4").write_bytes(BINARY)
-        (remote / "d" / "notes" / "todo.md").write_text("todo")
+        (home / "d" / "books" / "notes").mkdir(parents=True)
+        (home / "d" / "books" / "notes" / "ch1.txt").write_text("x")
+        gdrive.sync(gdrive.DEFAULT_TARGETS, "push", assume_yes=True)
+        assert (remote / "d" / "books" / "notes" / "ch1.txt").exists()
+
+    def test_pull_leaves_local_notes_alone(self, world):
+        home, remote = world
+        (home / "d" / "notes" / "todo.md").write_text("mine")
+        (remote / "d" / "notes" / "todo.md").write_text("stale drive copy")
+        (remote / "d" / "video.mp4").write_bytes(BINARY)
         gdrive.sync(gdrive.DEFAULT_TARGETS, "pull", assume_yes=True)
+        assert (home / "d" / "notes" / "todo.md").read_text() == "mine"
         assert (home / "d" / "video.mp4").exists()
-        assert (home / "d" / "notes" / "todo.md").exists()
 
 
 @needs_rclone
 class TestGitExcluded:
     def test_push_skips_git_dirs(self, world):
         home, remote = world
-        (home / "d" / "notes" / ".git" / "objects").mkdir(parents=True)
-        (home / "d" / "notes" / ".git" / "objects" / "ab").write_text("obj")
-        (home / "d" / "notes" / "todo.md").write_text("todo")
-        gdrive.sync(["notes"], "push", assume_yes=True)
-        assert (remote / "d" / "notes" / "todo.md").exists()
-        assert not (remote / "d" / "notes" / ".git").exists()
+        (home / "d" / "books" / ".git" / "objects").mkdir(parents=True)
+        (home / "d" / "books" / ".git" / "objects" / "ab").write_text("obj")
+        (home / "d" / "books" / "todo.md").write_text("todo")
+        gdrive.sync(["d"], "push", assume_yes=True)
+        assert (remote / "d" / "books" / "todo.md").exists()
+        assert not (remote / "d" / "books" / ".git").exists()
 
     def test_push_removes_git_already_on_drive(self, world):
         home, remote = world
-        (remote / "d" / "notes" / ".git").mkdir()
-        (remote / "d" / "notes" / ".git" / "HEAD").write_text("ref")
-        (home / "d" / "notes" / "todo.md").write_text("todo")
-        gdrive.sync(["notes"], "push", assume_yes=True)
-        assert not (remote / "d" / "notes" / ".git" / "HEAD").exists()
+        (remote / "d" / "books" / ".git").mkdir()
+        (remote / "d" / "books" / ".git" / "HEAD").write_text("ref")
+        (home / "d" / "books" / "todo.md").write_text("todo")
+        gdrive.sync(["d"], "push", assume_yes=True)
+        assert not (remote / "d" / "books" / ".git" / "HEAD").exists()
 
     def test_pull_keeps_local_git(self, world):
         home, remote = world
-        (home / "d" / "notes" / ".git").mkdir()
-        (home / "d" / "notes" / ".git" / "HEAD").write_text("ref")
-        (remote / "d" / "notes" / "todo.md").write_text("todo")
-        gdrive.sync(["notes"], "pull", assume_yes=True)
-        assert (home / "d" / "notes" / ".git" / "HEAD").exists()
-        assert (home / "d" / "notes" / "todo.md").exists()
+        (home / "d" / "books" / ".git").mkdir()
+        (home / "d" / "books" / ".git" / "HEAD").write_text("ref")
+        (remote / "d" / "books" / "todo.md").write_text("todo")
+        gdrive.sync(["d"], "pull", assume_yes=True)
+        assert (home / "d" / "books" / ".git" / "HEAD").exists()
+        assert (home / "d" / "books" / "todo.md").exists()
 
     def test_local_size_skips_git(self, world):
         home, _ = world
-        (home / "d" / "notes" / ".git").mkdir()
-        (home / "d" / "notes" / ".git" / "pack").write_text("x" * 100)
-        (home / "d" / "notes" / "todo.md").write_text("12345")
-        assert gdrive.local_size("notes") == 5
+        (home / "d" / "books" / ".git").mkdir()
+        (home / "d" / "books" / ".git" / "pack").write_text("x" * 100)
+        (home / "d" / "books" / "todo.md").write_text("12345")
+        assert gdrive.local_size("d") == 5
 
 
 class TestFreeTier:
