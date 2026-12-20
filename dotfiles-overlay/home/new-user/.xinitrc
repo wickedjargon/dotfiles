@@ -4,9 +4,14 @@ export PATH="$HOME/.local/bin:$HOME/.local/scripts:$PATH"
 export XDG_CURRENT_DESKTOP=GNOME
 export XDG_SESSION_TYPE=x11
 
-# Start GNOME Keyring Daemon
-eval $(/usr/bin/gnome-keyring-daemon --start --components=pkcs11,secrets,ssh)
-export SSH_AUTH_SOCK
+# Start GNOME Keyring Daemon (secrets only: not its ssh component, a
+# pass-through that dies with the daemon and leaves a dead SSH_AUTH_SOCK)
+eval $(/usr/bin/gnome-keyring-daemon --start --components=pkcs11,secrets)
+
+# SSH agent: GCR's own (gcr4, socket-activated user service), the one
+# gnome-keyring forwarded to. It asks for key passphrases with gcr-prompter
+# and can remember them in the login keyring.
+export SSH_AUTH_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/gcr/ssh"
 
 xset-settings
 
