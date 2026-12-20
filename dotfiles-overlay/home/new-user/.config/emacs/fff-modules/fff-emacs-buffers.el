@@ -114,20 +114,6 @@ Dired's subdir functions read."
   (tab-bar-new-tab-to 'rightmost)
   (tab-bar-new-tab-choice 'empty-buffer))
 
-(use-package popper
-  :straight t
-  :init
-  (setq popper-display-control nil)
-  (setq popper-reference-buffers
-        '("\\*Messages\\*"
-          "Output\\*$"
-          "\\*Async Shell Command\\*"
-          "^\\*Flymake diagnostics"
-          help-mode
-          compilation-mode))
-  :config
-  (popper-mode +1))
-
 ;;; Windows / Frames
 
 (use-package windsize :straight t :defer t)

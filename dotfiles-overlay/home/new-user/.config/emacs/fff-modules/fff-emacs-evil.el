@@ -198,11 +198,6 @@
   ;; eval
   "e e" #'eval-last-sexp
 
-  ;; popper
-  "TAB TAB" #'popper-toggle
-  "TAB t" #'popper-toggle-type
-  "TAB c" #'popper-cycle
-
   ;; text scaling
   "0" #'fff-set-scale-to-zero
   "=" #'text-scale-increase
@@ -423,10 +418,6 @@ C-@ opens it too, for terminals: see `fff-tty-keys'.")
     :repeat t
     "[" #'evil-backward-paragraph
     "]" #'evil-forward-paragraph)
-
-  (defvar-keymap fff-popper-repeat-map
-    :repeat t
-    "c" #'popper-cycle)
 
   (repeat-mode +1))
 
