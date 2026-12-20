@@ -99,8 +99,9 @@ Dired's subdir functions read."
 
 (use-package tab-bar :ensure nil
   :init
-  ;; Tabs work, but the bar is never drawn: switch with C-c t, C-c h/l
-  ;; (stop at the ends) or C-<tab> (wraps around).  The mode stays on for its C-<tab> bindings.
+  ;; Tabs work, but the bar is never drawn: switch with C-c b (like
+  ;; C-x b), C-c h/l (stop at the ends) or C-<tab> (wraps around).  The
+  ;; mode stays on for its C-<tab> bindings.
   (setq tab-bar-show nil)
   (tab-bar-mode 1)
   ;; The first tab of each frame is "Main"; new tabs ask for a name
@@ -114,7 +115,7 @@ Dired's subdir functions read."
   (("C-c w" . tab-bar-close-tab)
    ("C-c n" . fff-tab-bar-new-tab)
    ("C-c r" . tab-bar-rename-tab)
-   ("C-c t" . tab-switch)
+   ("C-c b" . tab-switch)
    ("C-c h" . fff-tab-bar-left)
    ("C-c l" . fff-tab-bar-right)))
 
