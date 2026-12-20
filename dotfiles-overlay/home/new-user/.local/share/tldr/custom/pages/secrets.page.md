@@ -8,10 +8,10 @@
 
 `secrets`
 
-- Encrypt the keys and push them (after a key or syncthing change):
+- Push the notes and the password store, and the keys if they changed (asks for the passphrase only then):
 
 `secrets push`
 
-- Restore the keys on a new machine and clone the password store and notes (after gh auth login):
+- Restore the keys on a new machine and clone or update the password store and notes (after gh auth login):
 
 `secrets pull`

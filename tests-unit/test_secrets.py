@@ -141,3 +141,88 @@ def test_clone_private_repos(tmp_path, monkeypatch):
 def test_private_repos_include_pass_store_and_notes():
     dests = {str(d.relative_to(secrets.HOME)) for d in secrets.PRIVATE_REPOS.values()}
     assert dests == {".password-store", "d/notes"}
+
+
+# ── Notes and pass store ────────────────────────────────────────────
+def git(cwd, *args):
+    import subprocess
+    return subprocess.run(["git", "-C", str(cwd), "-c", "user.name=t", "-c",
+                           "user.email=t@t", *args], check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def notes(tmp_path, monkeypatch):
+    """~/d/notes cloned from a bare remote, with one commit."""
+    import subprocess
+    home = tmp_path / "home"
+    bare = tmp_path / "notes.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "clone", "-q", str(bare), str(seed)], check=True,
+                   capture_output=True)
+    (seed / "a.md").write_text("a")
+    git(seed, "add", "a.md")
+    git(seed, "commit", "-qm", "first")
+    git(seed, "push", "-q", "origin", "HEAD:main")
+    dest = home / "d/notes"
+    subprocess.run(["git", "clone", "-q", str(bare), str(dest)], check=True,
+                   capture_output=True)
+    git(dest, "config", "user.name", "t")
+    git(dest, "config", "user.email", "t@t")
+    monkeypatch.setattr(secrets, "HOME", home)
+    monkeypatch.setattr(secrets, "PRIVATE_REPOS", {str(bare): dest})
+    return dest, bare, seed
+
+
+def test_push_commits_and_pushes_changes(notes):
+    dest, bare, _ = notes
+    (dest / "a.md").write_text("edited")
+    (dest / "new.md").write_text("new")
+    assert secrets.push_private_repo(dest) == "~/d/notes pushed (1 commit)"
+    assert git(bare, "show", "main:new.md") == "new"
+    assert git(dest, "status", "--porcelain") == ""
+
+
+def test_push_with_nothing_new(notes):
+    dest, _, _ = notes
+    assert secrets.push_private_repo(dest) == "~/d/notes up to date"
+
+
+def test_push_rebases_on_remote_changes(notes):
+    dest, bare, seed = notes
+    (seed / "phone.md").write_text("from the phone")
+    git(seed, "add", "phone.md")
+    git(seed, "commit", "-qm", "phone")
+    git(seed, "push", "-q", "origin", "HEAD:main")
+    (dest / "laptop.md").write_text("from the laptop")
+    assert secrets.push_private_repo(dest) == "~/d/notes pushed (1 commit)"
+    assert git(bare, "show", "main:phone.md") == "from the phone"
+    assert git(bare, "show", "main:laptop.md") == "from the laptop"
+
+
+def test_pull_updates_existing_clone(notes):
+    dest, _, seed = notes
+    (seed / "b.md").write_text("b")
+    git(seed, "add", "b.md")
+    git(seed, "commit", "-qm", "second")
+    git(seed, "push", "-q", "origin", "HEAD:main")
+    secrets.clone_private_repos()
+    assert (dest / "b.md").read_text() == "b"
+
+
+def test_fingerprint_follows_the_keys_not_their_times(home):
+    first = secrets.keys_fingerprint()
+    os.utime(home / ".ssh/id_ed25519", (0, 0))
+    assert secrets.keys_fingerprint() == first
+    (home / ".ssh/id_ed25519").write_text("NEW KEY")
+    assert secrets.keys_fingerprint() != first
+
+
+def test_fingerprint_sees_gpg_key_files(home):
+    keydir = home / ".gnupg/private-keys-v1.d"
+    keydir.mkdir(parents=True)
+    (keydir / "A.key").write_text("protected")
+    first = secrets.keys_fingerprint()
+    (keydir / "B.key").write_text("another")
+    assert secrets.keys_fingerprint() != first
