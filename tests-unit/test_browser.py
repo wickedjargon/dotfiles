@@ -8,29 +8,29 @@ browser_mod = import_script(get_bin_path("browser"))
 MIMEAPPS_CHROME = """\
 [Default Applications]
 text/x-python=emacs-client.desktop
-x-scheme-handler/http=google-chrome.desktop
-x-scheme-handler/https=google-chrome.desktop
-x-scheme-handler/chrome=google-chrome.desktop
-text/html=google-chrome.desktop
-application/x-extension-htm=google-chrome.desktop
-application/x-extension-html=google-chrome.desktop
-application/x-extension-shtml=google-chrome.desktop
-application/xhtml+xml=google-chrome.desktop
-application/x-extension-xhtml=google-chrome.desktop
-application/x-extension-xht=google-chrome.desktop
+x-scheme-handler/http=archbox-google-chrome.desktop
+x-scheme-handler/https=archbox-google-chrome.desktop
+x-scheme-handler/chrome=archbox-google-chrome.desktop
+text/html=archbox-google-chrome.desktop
+application/x-extension-htm=archbox-google-chrome.desktop
+application/x-extension-html=archbox-google-chrome.desktop
+application/x-extension-shtml=archbox-google-chrome.desktop
+application/xhtml+xml=archbox-google-chrome.desktop
+application/x-extension-xhtml=archbox-google-chrome.desktop
+application/x-extension-xht=archbox-google-chrome.desktop
 application/pdf=org.pwmt.zathura.desktop
 
 [Added Associations]
-x-scheme-handler/http=google-chrome.desktop;
-x-scheme-handler/https=google-chrome.desktop;
-x-scheme-handler/chrome=google-chrome.desktop;
-text/html=google-chrome.desktop;
-application/x-extension-htm=google-chrome.desktop;
-application/x-extension-html=google-chrome.desktop;
-application/x-extension-shtml=google-chrome.desktop;
-application/xhtml+xml=google-chrome.desktop;
-application/x-extension-xhtml=google-chrome.desktop;
-application/x-extension-xht=google-chrome.desktop;
+x-scheme-handler/http=archbox-google-chrome.desktop;
+x-scheme-handler/https=archbox-google-chrome.desktop;
+x-scheme-handler/chrome=archbox-google-chrome.desktop;
+text/html=archbox-google-chrome.desktop;
+application/x-extension-htm=archbox-google-chrome.desktop;
+application/x-extension-html=archbox-google-chrome.desktop;
+application/x-extension-shtml=archbox-google-chrome.desktop;
+application/xhtml+xml=archbox-google-chrome.desktop;
+application/x-extension-xhtml=archbox-google-chrome.desktop;
+application/x-extension-xht=archbox-google-chrome.desktop;
 """
 
 ROFI_WEB_CHROME = (
@@ -77,7 +77,7 @@ class TestSwitchMimeapps:
     def test_switch_to_firefox_updates_all_handlers(self, fake_home):
         browser_mod.switch_mimeapps(browser_mod.BROWSERS["firefox"])
         content = (fake_home / ".config" / "mimeapps.list").read_text()
-        assert "google-chrome.desktop" not in content
+        assert "archbox-google-chrome.desktop" not in content
         # Default section: bare value; Added section: trailing semicolon kept.
         assert "x-scheme-handler/http=firefox-esr.desktop\n" in content
         assert "x-scheme-handler/http=firefox-esr.desktop;\n" in content

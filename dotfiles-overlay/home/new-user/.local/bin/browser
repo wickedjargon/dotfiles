@@ -46,7 +46,7 @@ BROWSERS = {
     },
     "chrome": {
         "label": "Google Chrome",
-        "desktop": "google-chrome.desktop",
+        "desktop": "archbox-google-chrome.desktop",
         "rofi_order": r"Google Chrome\nFirefox\nFirefox Private",
     },
 }
