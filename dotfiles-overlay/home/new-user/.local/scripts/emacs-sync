@@ -1,0 +1,8 @@
+#!/bin/sh
+# emacs-sync — install missing straight.el packages for the emacs config.
+#
+# Shortcut for scripts/emacs-sync-packages.sh in the dotfiles repo
+# ($DOTFILES_REPO, default ~/d/projects/dotfiles). Run it after deploying
+# an emacs config that adds a package, then restart emacs.
+REPO="${DOTFILES_REPO:-$HOME/d/projects/dotfiles}"
+exec "$REPO/scripts/emacs-sync-packages.sh" "$@"
