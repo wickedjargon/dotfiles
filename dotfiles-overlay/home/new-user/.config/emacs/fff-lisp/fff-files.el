@@ -136,6 +136,22 @@ The projects directory itself (\".\") is always the first candidate."
   (let ((default-directory "/ssh:pi@127.0.0.1#5022:"))
     (find-file default-directory)))
 
+(defun fff-search-straight-package-readmes (pattern)
+  "Search the README of every straight package for PATTERN.
+Finds a package by what it does when its docstrings don't say it in the
+words you'd search for.  The matches go to a `grep-mode' buffer, as
+with `rgrep': RET opens one, n/p move between them, g searches again.
+PATTERN is a ripgrep regexp, case-insensitive unless it has capitals."
+  (interactive (list (read-string "Search package READMEs: ")))
+  (require 'grep)
+  (let ((default-directory
+         (expand-file-name "straight/repos/" straight-base-dir)))
+    ;; In rg globs `*' doesn't cross `/', so this matches only each repo's
+    ;; top-level README; --iglob ignores case (README.md, Readme.org, ...).
+    (grep (concat "rg --no-heading --with-filename --line-number "
+                  "--color=never --smart-case --iglob '*/readme*' -e "
+                  (shell-quote-argument pattern) " ."))))
+
 (defun fff-open-straight-package-readme (package-name)
   "Open the README file of a straight package in read-only mode.
 Prompt for PACKAGE-NAME with completion."
