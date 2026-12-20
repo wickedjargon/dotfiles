@@ -59,7 +59,12 @@
 (use-package vertico-prescient :straight t
   :config
   (setq prescient-filter-method  '(literal regexp initialism))
-  (vertico-prescient-mode +1))
+  (vertico-prescient-mode +1)
+  ;; List buffers in Emacs's own buffer-list order instead of prescient's,
+  ;; so `bury-buffer' moves a buffer to the bottom of `switch-to-buffer'.
+  ;; After the mode is enabled, since enabling it rewrites this variable.
+  (add-to-list 'completion-category-overrides
+               '(buffer (display-sort-function . identity))))
 
 (use-package marginalia
   :straight t
