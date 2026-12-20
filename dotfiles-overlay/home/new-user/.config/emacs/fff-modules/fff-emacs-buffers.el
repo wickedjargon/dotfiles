@@ -100,9 +100,10 @@ Dired's subdir functions read."
 (use-package tab-bar :ensure nil
   :init
   ;; Tabs work, but the bar is never drawn: switch with C-c b (like
-  ;; C-x b), C-c h/l (stop at the ends) or C-<tab> (wraps around).  The
-  ;; C-c tab keys, also under SPC c, are in `fff-c-map'
-  ;; (fff-emacs-evil.el).  The mode stays on for its C-<tab> bindings.
+  ;; C-x b), C-c h/l (stop at the ends) or C-<tab> / C-S-<tab> (wrap
+  ;; around; C-c j/k in a terminal).  The C-c tab keys, also under
+  ;; SPC c, are in `fff-c-map' (fff-emacs-evil.el).  The mode stays on
+  ;; for its C-<tab> bindings.
   (setq tab-bar-show nil)
   (tab-bar-mode 1)
   ;; The first tab of each frame is "Main"; new tabs ask for a name

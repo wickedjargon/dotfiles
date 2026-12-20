@@ -238,10 +238,11 @@
 (defvar fff-tty-keys
   '((:gui "C-;" :tty "M-;" :command iedit-mode)
     ;; C-<tab> and C-S-<tab> come from `tab-bar-mode' and wrap around;
-    ;; C-c l and C-c h stop at the last and first tab.  Both are also
-    ;; bound in GUI frames (`fff-c-map', fff-emacs-evil.el).
-    (:gui "C-<tab>" :tty "C-c l" :command fff-tab-bar-right)
-    (:gui "C-S-<tab>" :tty "C-c h" :command fff-tab-bar-left)
+    ;; C-c j and C-c k are their terminal keys (also SPC c j/k, via
+    ;; `fff-c-map' in fff-emacs-evil.el).  C-c l and C-c h, which stop
+    ;; at the last and first tab instead, stay in `fff-c-map'.
+    (:gui "C-<tab>" :tty "C-c j" :command tab-next)
+    (:gui "C-S-<tab>" :tty "C-c k" :command tab-previous)
     (:gui "C-'" :tty "M-'" :command hippie-expand
      :map evil-insert-state-map :after evil)
     (:gui "C-/" :tty "M-/" :command fff-comment

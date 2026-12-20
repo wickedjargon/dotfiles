@@ -156,6 +156,8 @@
   "c" #'compile
   "e" #'embark-act
   "h" #'fff-tab-bar-left
+  "j" #'tab-next
+  "k" #'tab-previous
   "l" #'fff-tab-bar-right
   "n" #'fff-tab-bar-new-tab
   "p" #'fff-project-find-file
