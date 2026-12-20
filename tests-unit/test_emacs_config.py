@@ -38,7 +38,7 @@ CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
     (message "TOPSY-FN %s %s" mode
              (and (boundp 'topsy-mode-functions)
                   (alist-get mode topsy-mode-functions))))
-  ;; Batch frames are not graphic, so every tty alternative should be bound.
+  ;; Every tty alternative is bound, whether the frame is graphic or not.
   (dolist (entry fff-tty-keys)
     (when-let* ((feature (plist-get entry :after)))
       (require feature nil t))
@@ -55,7 +55,7 @@ CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
            (map (and (not var)
                      (symbol-value (or (plist-get entry :map) 'global-map))))
            (states (ensure-list (plist-get entry :state)))
-           (ok (cond (var (equal (symbol-value var) tty))
+           (ok (cond (var (member tty (ensure-list (symbol-value var))))
                      (states
                       (seq-every-p
                        (lambda (s)

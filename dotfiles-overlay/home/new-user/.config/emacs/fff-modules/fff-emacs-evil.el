@@ -330,7 +330,7 @@ Set entries with `fff-leader-set-key-for-mode'.")
 (defvar fff-leader-key-binding
   `(menu-item "" ,fff-leader-map :filter fff-leader--current-map)
   "What the leader key is bound to.
-A tty frame also binds it to C-@: see `fff-tty-keys'.")
+C-@ opens it too, for terminals: see `fff-tty-keys'.")
 
 (with-eval-after-load 'evil
   (dolist (state '(normal visual motion))

@@ -217,18 +217,21 @@
 ;;; TTY Key Alternatives
 
 ;; Terminals cannot send keys like C-; or C-<return>.  Each entry below
-;; gives such a GUI key a terminal alternative.  The same table sets the
-;; tty bindings and is shown by `fff-tty-keys-show' (SPC h k), so the
-;; cheat sheet cannot drift from what is bound.
+;; gives such a GUI key a terminal alternative.  The alternatives are
+;; bound in GUI frames too, beside the GUI keys, so the same keys work
+;; everywhere.  The same table sets the bindings and is shown by
+;; `fff-tty-keys-show' (SPC h k), so the cheat sheet cannot drift from
+;; what is bound.
 ;;
 ;; Entry keys:
 ;;   :gui      GUI key, or nil when the binding exists only in a tty
-;;   :tty      key bound in tty frames
+;;   :tty      terminal alternative, bound in every frame
 ;;   :command  command bound to :tty
 ;;   :map      keymap symbol (default `global-map')
 ;;   :state    evil state or list of states: bind with `evil-define-key'
 ;;   :after    feature that defines :map
-;;   :set      variable set to :tty instead of binding a key
+;;   :set      variable set to the list of :gui and :tty, instead of
+;;             binding a key
 ;;   :value    non-nil: bind to the value of :command, not the symbol
 ;;   :desc     text shown instead of :command
 
@@ -278,7 +281,7 @@ See the comment above this variable for the entry format.")
   (let ((tty (plist-get entry :tty))
         (var (plist-get entry :set)))
     (if var
-        (set var tty)
+        (set var (delq nil (list (plist-get entry :gui) tty)))
       (let ((map (symbol-value (or (plist-get entry :map) 'global-map)))
             (state (plist-get entry :state))
             (def (if (plist-get entry :value)
@@ -292,11 +295,10 @@ See the comment above this variable for the entry format.")
 ;; bindings evil-collection makes when that mode loads.
 (add-hook 'after-init-hook
           (lambda ()
-            (unless (display-graphic-p)
-              (dolist (entry fff-tty-keys)
-                (if-let* ((feature (plist-get entry :after)))
-                    (with-eval-after-load feature (fff-tty-keys--apply entry))
-                  (fff-tty-keys--apply entry))))))
+            (dolist (entry fff-tty-keys)
+              (if-let* ((feature (plist-get entry :after)))
+                  (with-eval-after-load feature (fff-tty-keys--apply entry))
+                (fff-tty-keys--apply entry)))))
 
 (defun fff-tty-keys--where (entry)
   "Describe where ENTRY is bound, for `fff-tty-keys-show'."
