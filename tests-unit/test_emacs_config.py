@@ -27,6 +27,17 @@ CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
   (dolist (f features)
     (when (string-prefix-p "fff-emacs-" (symbol-name f))
       (message "LOADED-MODULE %s" f)))
+  ;; topsy loads on its mode hooks; load it to run its use-package :config.
+  (require 'topsy nil t)
+  (require 'window-stool nil t)
+  (dolist (mode '(markdown-mode gfm-mode))
+    (message "WINDOW-STOOL-FN %s %s" mode
+             (and (boundp 'window-stool-major-mode-functions-alist)
+                  (alist-get mode window-stool-major-mode-functions-alist))))
+  (dolist (mode '(nil emacs-lisp-mode markdown-mode gfm-mode))
+    (message "TOPSY-FN %s %s" mode
+             (and (boundp 'topsy-mode-functions)
+                  (alist-get mode topsy-mode-functions))))
   ;; Batch frames are not graphic, so every tty alternative should be bound.
   (dolist (entry fff-tty-keys)
     (when-let* ((feature (plist-get entry :after)))
@@ -112,3 +123,18 @@ def test_every_module_loads(startup_output):
               if line.startswith("LOADED-MODULE ")}
     assert expected - loaded == set(), startup_output.stderr[-4000:]
 
+
+def test_topsy_uses_sticky_scroll_functions(startup_output):
+    fns = dict(line.split()[1:3] for line in startup_output.stderr.splitlines()
+               if line.startswith("TOPSY-FN "))
+    assert fns == {"nil": "fff-topsy-enclosing-defun",
+                   "emacs-lisp-mode": "fff-topsy-enclosing-defun",
+                   "markdown-mode": "fff-topsy-outline-heading",
+                   "gfm-mode": "fff-topsy-outline-heading"}
+
+
+def test_window_stool_uses_outline_context_in_markdown(startup_output):
+    fns = dict(line.split()[1:3] for line in startup_output.stderr.splitlines()
+               if line.startswith("WINDOW-STOOL-FN "))
+    assert fns == {"markdown-mode": "fff-window-stool-outline-context",
+                   "gfm-mode": "fff-window-stool-outline-context"}

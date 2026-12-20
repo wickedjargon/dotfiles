@@ -80,12 +80,42 @@
                         'evil-paste-pop 'evil-move)
   (vhl/install-extension 'evil))
 
-;; sticky header function/struct signature
+;; Sticky context at the window top, like VS Code's sticky scroll.  On
+;; trial; to go back to topsy, move the prog-mode and markdown hooks to the
+;; topsy block below.
+(use-package window-stool
+  :straight (window-stool :type git :host github :repo "jaszhe/window-stool")
+  :hook ((prog-mode markdown-mode) . window-stool-mode)
+  :custom
+  ;; 4 context lines, one less than VS Code's default 5: the outermost
+  ;; plus the 3 innermost.  The innermost count includes the window's top
+  ;; line itself, which the overlay redraws under the context, hence 4.
+  (window-stool-n-from-top 1)
+  (window-stool-n-from-bottom 4)
+  :config
+  ;; Line numbers, highlighting and a separator for the context rows; see
+  ;; fff-window-stool--restyle in fff-lisp/fff-ui.el.
+  (add-hook 'window-stool-mode-hook #'fff-window-stool--wrap-fn)
+  (advice-add 'window-stool-single-overlay :after #'fff-window-stool--restyle)
+  (advice-add 'pixel-scroll-precision :around #'fff-window-stool--pixel-scroll)
+  (setf (alist-get 'markdown-mode window-stool-major-mode-functions-alist)
+        #'fff-window-stool-outline-context
+        (alist-get 'gfm-mode window-stool-major-mode-functions-alist)
+        #'fff-window-stool-outline-context))
+
+;; sticky section header in magit buffers (header functions in
+;; fff-lisp/fff-ui.el)
 (use-package topsy
   :straight (topsy :type git :host github :repo "alphapapa/topsy.el")
-  :hook
-  ((prog-mode . topsy-mode)
-   (magit-section-mode . topsy-mode)))
+  :hook (magit-section-mode . topsy-mode)
+  :config
+  (setf (alist-get nil topsy-mode-functions) #'fff-topsy-enclosing-defun
+        (alist-get 'emacs-lisp-mode topsy-mode-functions)
+        #'fff-topsy-enclosing-defun
+        (alist-get 'markdown-mode topsy-mode-functions)
+        #'fff-topsy-outline-heading
+        (alist-get 'gfm-mode topsy-mode-functions)
+        #'fff-topsy-outline-heading))
 
 (use-package keycast :straight t :defer t)
 
