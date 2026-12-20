@@ -17,49 +17,97 @@
         (Info-search-backward (car Info-search-history))
       (call-interactively 'Info-search))))
 
-(defun fff-find-packages-with-categories ()
-  "Scan init.el and list category headers (;;; ...) and packages (use-package ...)
-   in the order they appear."
-  (interactive)
-  (let* ((file (expand-file-name "./init.el" user-emacs-directory))
-         (category-regexp "^;;;\\s-+\\(.*\\)$")
-         (package-regexp "^(?use-package\\s-+\\([A-Za-z0-9-]+\\)")
-         (buffer-name "*Packages & Categories*")
-         (items '()))
+;; Section headers that every Emacs Lisp file has, not categories.
+(defconst fff--package-list-skip-headers
+  "\\`\\(?:Commentary:\\|Code:\\|.*\\.el\\b.*\\)\\'"
+  "Regexp of `;;; ' headers that `fff-find-packages-with-categories' ignores.")
 
+(defun fff--use-package-straight-p (form)
+  "Non-nil if the `use-package' FORM has a non-nil `:straight' value.
+A body is not a plist (`:config' takes several forms), so walk it."
+  (let ((rest (cddr form)) found)
+    (while rest
+      (if (eq (car rest) :straight)
+          (setq found (cadr rest) rest nil)
+        (setq rest (cdr rest))))
+    found))
+
+(defun fff--package-list-scan (file)
+  "Return the `;;;' headers and `use-package' forms of FILE, in order.
+Each item is (category NAME) for a `;;; NAME' header or
+\(package NAME LINE BUILT-IN) for a `use-package' form; BUILT-IN is
+non-nil when the form has no non-nil `:straight'."
+  (let (items)
     (with-temp-buffer
       (insert-file-contents file)
-      (goto-char (point-min))
+      (with-syntax-table emacs-lisp-mode-syntax-table
+        (goto-char (point-min))
+        (while (re-search-forward
+                "^;;;[ \t]+\\(.*?\\)[ \t]*$\\|(use-package[ \t\n]" nil t)
+          (let ((start (match-beginning 0))
+                (header (match-string 1)))
+            (cond
+             (header
+              (unless (string-match-p fff--package-list-skip-headers header)
+                (push (list 'category header) items)))
+             ;; Skip `(use-package' inside comments and strings.
+             ((nth 8 (syntax-ppss start)))
+             (t
+              (goto-char start)
+              (condition-case nil
+                  (let ((form (read (current-buffer)))
+                        (line (line-number-at-pos start)))
+                    (when (symbolp (cadr form))
+                      (push (list 'package (symbol-name (cadr form)) line
+                                  (not (fff--use-package-straight-p form)))
+                            items)))
+                (error (goto-char (1+ start))))))))))
+    (nreverse items)))
 
-      ;; walk through the file
-      (while (not (eobp))
-        (cond
-         ;; CATEGORY
-         ((looking-at category-regexp)
-          (let ((title (match-string 1)))
-            (push (list :type 'category :name title) items)))
-
-         ;; PACKAGE
-         ((looking-at package-regexp)
-          (let ((pkg (match-string 1)))
-            (push (list :type 'package :name pkg) items))))
-        (forward-line 1)))
-
-    ;; Output
-    (with-current-buffer (get-buffer-create buffer-name)
-      (erase-buffer)
-      (insert "Packages and categories found in init.el:\n\n")
-
-      (dolist (item (nreverse items))
-        (pcase item
-          (`(:type category :name ,name)
-           (insert (format "=== %s ===\n" name)))
-          (`(:type package :name ,pkg)
-           (insert (format "  %s\n" pkg)))))
-
-      (goto-char (point-min)))
-
-    (pop-to-buffer buffer-name)))
+(defun fff-find-packages-with-categories (&optional all)
+  "List the packages the config installs, under their `;;;' headers.
+Scans init.el and fff-modules/*.el, one file after another, and
+lists every `use-package' form with `:straight'.  With prefix argument
+ALL, list built-in packages too, marked \"(built-in)\".
+RET or a click on a package opens its `use-package' form."
+  (interactive "P")
+  (let* ((modules (expand-file-name "fff-modules" user-emacs-directory))
+         (files (cons (expand-file-name "init.el" user-emacs-directory)
+                      (directory-files modules t "\\.el\\'")))
+         (count 0))
+    (with-current-buffer (get-buffer-create "*Packages & Categories*")
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (dolist (file files)
+          (let (pending-file pending-category)
+            (setq pending-file (file-name-nondirectory file))
+            (pcase-dolist (`(,type ,name ,line ,built-in)
+                           (fff--package-list-scan file))
+              (if (eq type 'category)
+                  (setq pending-category name)
+                (when (or all (not built-in))
+                  (when pending-file
+                    (insert (propertize (format "%s\n" pending-file)
+                                        'face 'bold))
+                    (setq pending-file nil))
+                  (when pending-category
+                    (insert (format "  ;;; %s\n" pending-category))
+                    (setq pending-category nil))
+                  (insert "    ")
+                  (insert-text-button
+                   name 'action (lambda (_)
+                                  (find-file-other-window file)
+                                  (goto-char (point-min))
+                                  (forward-line (1- line))))
+                  (insert (if built-in " (built-in)\n" "\n"))
+                  (setq count (1+ count)))))
+            (unless pending-file (insert "\n"))))
+        (goto-char (point-min))
+        (insert (format "%d packages%s\n\n" count
+                        (if all " (built-in included)" " installed")))
+        (special-mode)
+        (goto-char (point-min))))
+    (pop-to-buffer "*Packages & Categories*")))
 
 
 
