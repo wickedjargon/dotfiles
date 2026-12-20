@@ -1,7 +1,6 @@
 """Tests for deploy_lib.overlay_source_files: deploy picks the overlay's
 files the way dsync does (tracked + new, not ignored)."""
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -11,14 +10,6 @@ import pytest
 sys.path.append(str(Path(__file__).parent.parent))
 
 import deploy_lib
-
-
-@pytest.fixture(autouse=True)
-def clean_git_env(monkeypatch):
-    """The pre-commit hook sets GIT_INDEX_FILE and friends for the dotfiles
-    repo; the test repo must not see them."""
-    for name in [n for n in os.environ if n.startswith("GIT_")]:
-        monkeypatch.delenv(name)
 
 
 def git(cwd, *args):

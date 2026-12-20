@@ -67,15 +67,6 @@ class World:
         self.state["declared"].extend(packages)
 
 
-@pytest.fixture(autouse=True)
-def clean_git_env(monkeypatch):
-    """The pre-commit hook runs these tests with GIT_INDEX_FILE and friends
-    set for the dotfiles repo; the test repos must not see them."""
-    import os
-    for name in [n for n in os.environ if n.startswith("GIT_")]:
-        monkeypatch.delenv(name)
-
-
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     w = World(tmp_path)
