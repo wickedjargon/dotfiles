@@ -117,12 +117,17 @@
     "Show the selected candidate's documentation.
 In a GUI frame, toggle the popup.  A tty frame cannot show the popup
 (Emacs 30 has no tty child frames), so show the documentation in a
-buffer in another window instead; C-M-v scrolls it.  Not
+buffer in a window below the code; C-M-v scrolls it.  (A side window
+on the right squeezed the corfu popup.)  The placement applies to
+whatever buffer the completion source returns (\" *corfu-info*\" for
+Emacs Lisp, \" *eglot doc*\" for eglot, ...), not to one buffer name.  Not
 `corfu--popup-support-p': corfu-terminal makes that true in a tty."
     (interactive)
     (if (or (display-graphic-p) (featurep 'tty-child-frames))
         (corfu-popupinfo-toggle)
-      (call-interactively #'corfu-info-documentation)))
+      (let ((display-buffer-overriding-action
+             '((display-buffer-below-selected) (window-height . 0.4))))
+        (call-interactively #'corfu-info-documentation))))
   (add-to-list 'corfu-continue-commands #'fff-corfu-documentation)
 
   ;; Bind C-h in Corfu's maps
