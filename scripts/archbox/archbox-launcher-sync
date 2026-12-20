@@ -19,7 +19,8 @@ handlers (VS Code's vscode:// sign-in callback) are exported but stay hidden.
 
 Every run also prunes stale entries: <container>-*.desktop launcher files
 whose source desktop file no longer exists in the container (an app removed
-before the hooks existed, or renamed its desktop file in an update).
+before the hooks existed, or renamed its desktop file in an update), or is on
+the skip list (so adding a name there removes its entry).
 
 Never fails the pacman transaction: problems are printed and it exits 0.
 """
@@ -80,16 +81,21 @@ def container_name():
     raise KeyError("no container name in /run/.containerenv")
 
 
-def stale_entries(launcher_dir, container, apps_dir=APPS_DIR):
-    """Launcher files exported from this container whose source is gone."""
+def stale_entries(launcher_dir, container, apps_dir=APPS_DIR, skip=frozenset()):
+    """Launcher files exported from this container whose source is gone or
+    skipped."""
     prefix = f"{container}-"
-    return sorted(p for p in Path(launcher_dir).glob(f"{prefix}*.desktop")
-                  if not (Path(apps_dir) / p.name[len(prefix):]).exists())
+    stale = []
+    for p in Path(launcher_dir).glob(f"{prefix}*.desktop"):
+        source = p.name[len(prefix):]
+        if source in skip or not (Path(apps_dir) / source).exists():
+            stale.append(p)
+    return sorted(stale)
 
 
-def prune(user, container):
+def prune(user, container, skip):
     launcher = Path(user.pw_dir) / ".local/share/applications"
-    stale = stale_entries(launcher, container)
+    stale = stale_entries(launcher, container, skip=skip)
     for p in stale:
         p.unlink()
         print(f"archbox: removed stale launcher entry {p.name}")
@@ -142,7 +148,7 @@ def main(argv):
     apps = [p for p in paths if is_launcher_app(p, skip)]
     if apps:
         export(apps, user, delete=(mode == "remove"))
-    if mode != "remove" and prune(user, container_name()):
+    if mode != "remove" and prune(user, container_name(), skip):
         # distrobox-export refreshes the MIME cache; do the same after pruning.
         subprocess.run(["runuser", "-u", user.pw_name, "--", "env",
                         f"HOME={user.pw_dir}", "/usr/bin/distrobox-host-exec",

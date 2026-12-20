@@ -85,3 +85,13 @@ def test_stale_entries(tmp_path):
         (launcher / name).write_text("")
     stale = sync.stale_entries(launcher, "archbox", apps)
     assert [p.name for p in stale] == ["archbox-code.desktop"]
+
+
+def test_skipped_entries_are_stale(tmp_path):
+    apps, launcher = tmp_path / "apps", tmp_path / "launcher"
+    apps.mkdir(); launcher.mkdir()
+    (apps / "google-chrome.desktop").write_text("")
+    (launcher / "archbox-google-chrome.desktop").write_text("")
+    stale = sync.stale_entries(launcher, "archbox", apps,
+                               skip={"google-chrome.desktop"})
+    assert [p.name for p in stale] == ["archbox-google-chrome.desktop"]
