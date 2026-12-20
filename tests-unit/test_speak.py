@@ -118,3 +118,49 @@ class TestStop:
         pidfile.write_text("999999999")
         assert speak.stop_if_speaking() is False
         assert not pidfile.exists()
+
+
+class TestFailureReport:
+    """The detached pipeline reports failures, but not a deliberate stop."""
+
+    @pytest.fixture
+    def env(self, tmp_path, monkeypatch):
+        notes = tmp_path / "notes"
+        (tmp_path / "notify-send").write_text(
+            f'#!/bin/sh\nprintf "%s\\n" "$@" >> {notes}\n')
+        (tmp_path / "notify-send").chmod(0o755)
+        monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+        monkeypatch.setattr(speak, "RUNTIME", str(tmp_path))
+        monkeypatch.setattr(speak, "PIDFILE", tmp_path / "speak.pid")
+        monkeypatch.setattr(speak, "LOGFILE", tmp_path / "speak.log")
+        monkeypatch.setattr(speak, "CONFIG_FILE", tmp_path / "cfg" / "config")
+
+        def run(engine_body):
+            fake = tmp_path / "espeak-ng"
+            fake.write_text(f"#!/bin/sh\n{engine_body}\n")
+            fake.chmod(0o755)
+            speak.main(["--engine", "espeak", "hello"])
+            return int((tmp_path / "speak.pid").read_text())
+
+        run.notes = notes
+        return run
+
+    def test_engine_failure_is_notified(self, env):
+        pid = env("cat >/dev/null; echo 'boom: no audio' >&2; exit 3")
+        os.waitpid(pid, 0)
+        text = env.notes.read_text()
+        assert "exit 3" in text and "boom: no audio" in text
+
+    def test_success_is_silent(self, env):
+        pid = env("cat >/dev/null")
+        os.waitpid(pid, 0)
+        assert not env.notes.exists()
+
+    def test_stop_is_not_reported(self, env):
+        import time
+        pid = env("cat >/dev/null; sleep 30")
+        time.sleep(0.2)
+        assert speak.stop_if_speaking() is True
+        os.waitpid(pid, 0)
+        assert not env.notes.exists()

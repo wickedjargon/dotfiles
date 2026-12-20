@@ -41,6 +41,8 @@ is read as "google.com") and Wikipedia-style citation markers such as [12],
 [a], [note 3] and [citation needed] are dropped.
 
 Bound to a key, pressing it again while speaking stops playback (toggle).
+If playback fails, a notification shows the error; the engine's full
+output is in $XDG_RUNTIME_DIR/speak.log.
 The voice and rate can also be overridden per-run with the SPEAK_VOICE and
 SPEAK_RATE environment variables.
 
@@ -89,6 +91,8 @@ ENV_VARS = {"voice": "SPEAK_VOICE", "rate": "SPEAK_RATE"}
 # Track the player so a second keypress can stop it.
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
 PIDFILE = Path(RUNTIME) / "speak.pid"
+# The playback pipeline runs detached; its stderr lands here.
+LOGFILE = Path(RUNTIME) / "speak.log"
 # Set in the playback pipeline's environment, so a pid read back from
 # PIDFILE can be confirmed as ours before we signal it.
 MARKER = b"SPEAK_PIPELINE=1"
@@ -546,7 +550,8 @@ def main(argv):
     # per string (a long PDF selection would fail to launch), and which a
     # selection containing quotes, $(...) or backticks could break out of.
     # A file rather than a pipe, so we needn't stay around to feed it.
-    env = {**os.environ, "SPEAK_PIPELINE": "1", "SPEAK_PIDFILE": str(PIDFILE)}
+    env = {**os.environ, "SPEAK_PIPELINE": "1", "SPEAK_PIDFILE": str(PIDFILE),
+           "SPEAK_LOG": str(LOGFILE)}
     textfile = tempfile.TemporaryFile(dir=RUNTIME)
     textfile.write(text.encode())
     textfile.seek(0)
@@ -567,13 +572,26 @@ def main(argv):
         env["SPEAK_VOICE"] = espeak_voice(voice)
         env["SPEAK_RATE"] = espeak_speed(rate)
         cmd = 'espeak-ng --stdin -v "$SPEAK_VOICE" -s "$SPEAK_RATE"'
+    # The pipeline runs detached, so report its failure (edge-tts losing the
+    # network or its token scheme changing, mpv erroring) as a notification
+    # rather than silence; pipefail catches a failing edge-tts upstream of
+    # mpv. A stop keypress SIGTERMs this bash too, so it never reports that.
     # When playback ends on its own, remove the pidfile -- unless a newer
     # run has already replaced it with its own pid.
-    cmd += ('\n[ "$(cat "$SPEAK_PIDFILE" 2>/dev/null)" = "$$" ] '
-            '&& rm -f "$SPEAK_PIDFILE"\n')
+    script = f"""set -o pipefail
+{{ {cmd} ; }} 2>"$SPEAK_LOG"
+status=$?
+if [ "$status" -ne 0 ] && command -v notify-send >/dev/null; then
+    err=$(grep -v '^[[:space:]]*$' "$SPEAK_LOG" | tail -n 1 | cut -c1-200)
+    notify-send -u critical -a speak speak \\
+        "playback failed (exit $status): ${{err:-no error output}}
+see $SPEAK_LOG"
+fi
+[ "$(cat "$SPEAK_PIDFILE" 2>/dev/null)" = "$$" ] && rm -f "$SPEAK_PIDFILE"
+"""
     proc = subprocess.Popen(
-        cmd,
-        shell=True, start_new_session=True, env=env,
+        ["bash", "-c", script],
+        start_new_session=True, env=env,
         stdin=textfile,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
