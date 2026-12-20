@@ -4,9 +4,7 @@ The sync tests run real rclone against local temp directories standing in
 for $HOME and the Drive remote.
 """
 
-import os
 import shutil
-import stat
 
 import pytest
 
@@ -38,8 +36,6 @@ def world(tmp_path, monkeypatch):
     home, remote = tmp_path / "home", tmp_path / "remote"
     for base in (home, remote):
         (base / "d" / "notes").mkdir(parents=True)
-        (base / ".ssh").mkdir()
-        (base / ".gnupg").mkdir()
     monkeypatch.setattr(gdrive, "HOME", str(home))
     monkeypatch.setattr(gdrive, "REMOTE_ROOT", str(remote))
     # The quota check talks to the real Drive; tested separately below.
@@ -78,16 +74,6 @@ class TestSync:
         assert (home / "d" / "notes.txt").read_text() == "notes"
         assert (home / "d" / "projects" / "dotfiles" / "README.md").exists()
 
-    def test_pull_fixes_ssh_permissions(self, world):
-        home, remote = world
-        (remote / ".ssh" / "id_ed25519").write_text("private")
-        (remote / ".ssh" / "id_ed25519.pub").write_text("public")
-        gdrive.sync(["ssh"], "pull", assume_yes=True)
-        mode = lambda p: stat.S_IMODE(os.stat(p).st_mode)
-        assert mode(home / ".ssh") == 0o700
-        assert mode(home / ".ssh" / "id_ed25519") == 0o600
-        assert mode(home / ".ssh" / "id_ed25519.pub") == 0o644
-
 
 class TestMain:
     def _main(self, monkeypatch, argv):
@@ -120,13 +106,17 @@ class TestMain:
         monkeypatch.setattr(gdrive, "remote_configured", lambda: True)
         calls = []
         monkeypatch.setattr(gdrive, "sync", lambda *a: calls.append(a))
-        self._main(monkeypatch, ["--yes", "pull", "ssh"])
-        assert calls == [(["ssh"], "pull", True)]
+        self._main(monkeypatch, ["--yes", "pull", "notes"])
+        assert calls == [(["notes"], "pull", True)]
+
+    def test_keys_are_not_targets(self):
+        # Drive is unencrypted: keys must never be backed up there.
+        assert not {"ssh", "gnupg"} & set(gdrive.TARGETS)
 
     @pytest.mark.parametrize("argv,expected", [
-        (["push"], ["notes", "ssh", "gnupg"]),
-        (["push", "--all"], ["d", "ssh", "gnupg"]),
-        (["pull", "-a"], ["d", "ssh", "gnupg"]),
+        (["push"], ["notes"]),
+        (["push", "--all"], ["d"]),
+        (["pull", "-a"], ["d"]),
         (["push", "notes"], ["notes"]),
     ])
     def test_target_selection(self, monkeypatch, argv, expected):
@@ -140,14 +130,12 @@ class TestMain:
 
 @needs_rclone
 class TestDefaults:
-    def test_push_defaults_to_notes_ssh_gnupg(self, world):
+    def test_push_defaults_to_notes_only(self, world):
         home, remote = world
         (home / "d" / "notes" / "todo.md").write_text("todo")
         (home / "d" / "video.mp4").write_bytes(BINARY)
-        (home / ".gnupg" / "pubring.kbx").write_bytes(BINARY)
         gdrive.sync(gdrive.DEFAULT_TARGETS, "push", assume_yes=True)
         assert (remote / "d" / "notes" / "todo.md").exists()
-        assert (remote / ".gnupg" / "pubring.kbx").read_bytes() == BINARY
         assert not (remote / "d" / "video.mp4").exists()
 
     def test_all_pushes_rest_of_d(self, world):

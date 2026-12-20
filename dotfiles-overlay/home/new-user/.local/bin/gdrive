@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """gdrive — back up and restore private files on Google Drive.
 
-Mirrors ~/d/notes, ~/.ssh and ~/.gnupg to gdrive:Backup/new-user/ with
-rclone. --all backs up all of ~/d instead of just ~/d/notes (videos, books,
+Mirrors ~/d/notes to gdrive:Backup/new-user/ with rclone. Keys
+(~/.ssh, ~/.gnupg) are deliberately not backed up here: Drive stores files
+unencrypted. --all backs up all of ~/d instead of just ~/d/notes (videos, books,
 ...). Push and pull share one list of paths and excludes, so a restore never
 deletes local files the backup leaves out on purpose (e.g. ~/d/projects).
 Both directions preview deletions and ask first. Push refuses to take total
@@ -47,8 +48,6 @@ HOME = os.path.expanduser("~")
 # unanchored "<dir>/**" matches a directory of that name at any depth.
 TARGETS = {
     "notes": ("d/notes", []),
-    "ssh":   (".ssh",    []),
-    "gnupg": (".gnupg",  []),
     "d":     ("d",       ["node_modules/**", "projects/**"]),
 }
 
@@ -57,8 +56,8 @@ TARGETS = {
 GLOBAL_EXCLUDES = [".git/**"]
 
 # What push/pull/status cover with no target named. "d" includes notes.
-DEFAULT_TARGETS = ["notes", "ssh", "gnupg"]
-ALL_TARGETS = ["d", "ssh", "gnupg"]
+DEFAULT_TARGETS = ["notes"]
+ALL_TARGETS = ["d"]
 
 # Google's free tier: Drive, Gmail and Photos together. Push refuses to go
 # past it.
@@ -239,27 +238,8 @@ def sync(names, direction, assume_yes):
             continue
         ok(label(name))
 
-    if direction == "pull":
-        fix_permissions(names)
     if failed:
         die(f"failed: {', '.join(failed)}")
-
-
-def fix_permissions(names):
-    """ssh and gpg refuse keys that other users can read."""
-    for name in ("ssh", "gnupg"):
-        if name not in names:
-            continue
-        top = local_path(name)
-        if not os.path.isdir(top):
-            continue
-        for root, dirs, files in os.walk(top):
-            os.chmod(root, 0o700)
-            for f in files:
-                path = os.path.join(root, f)
-                if os.path.islink(path):
-                    continue
-                os.chmod(path, 0o644 if f.endswith(".pub") else 0o600)
 
 
 # ── Help + Main ─────────────────────────────────────────────────────
@@ -277,10 +257,8 @@ Saying no to deleting still copies new and changed files.
 
 targets:
   notes                         ~/d/notes
-  ssh                           ~/.ssh
-  gnupg                         ~/.gnupg
   d                             all of ~/d (no projects/, node_modules/)
-  (none)                        notes, ssh and gnupg
+  (none)                        notes
 
 .git directories are always skipped (and removed from Drive on push).
 
@@ -293,9 +271,8 @@ the 15 GB free tier.
 
 examples:
   gdrive                        show what differs from Drive
-  gdrive push                   back up notes, ~/.ssh and ~/.gnupg
-  gdrive pull                   restore them on a new machine
-  gdrive pull ssh               restore only ~/.ssh
+  gdrive push                   back up ~/d/notes
+  gdrive pull                   restore it on a new machine
   gdrive push --all             also back up videos, books, etc. in ~/d"""
 
 
