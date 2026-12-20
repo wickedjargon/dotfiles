@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""rustbooks — install the Rust books from rustup's local docs into Emacs devdocs.
+"""rustbooks — install Rust books into Emacs devdocs, in reading order.
 
-rustup's rust-docs component ships the mdBook books (The Rust Programming
-Language, Rust by Example, the Nomicon, the Cargo Book, ...) as HTML. This
-converts one into devdocs.el's on-disk format (a metadata file, an index and
-one HTML file per page) so `devdocs-lookup' finds its chapters and the
-next/previous page keys go through them in reading order, taken from the
-book's own table of contents.
+Two sources of mdBook books:
+  - rustup's rust-docs component, which ships The Rust Programming
+    Language, Rust by Example, the Nomicon, the Cargo Book, ... as HTML;
+  - free books on GitHub (GIT_BOOKS below), cloned and built with mdbook.
+
+Each is converted into devdocs.el's on-disk format (a metadata file, an
+index and one HTML file per page) so `devdocs-lookup' finds its chapters
+and the next/previous page keys go through them in reading order, taken
+from the book's own table of contents.
 
 devdocs.el only updates documents listed on devdocs.io, so
-`devdocs-update-all' never touches these. Re-run after `rustup update' to
-match the new toolchain.
+`devdocs-update-all' never touches these. Re-run install after
+`rustup update', or to pull a newer revision of a git book.
 
-Requires: rustup with the rust-docs component (rustup component add rust-docs)
+Requires: rustup with the rust-docs component; for git books, git and
+mdbook (on the host, or in the archbox container: pacman -S mdbook)
 """
 
 import base64
@@ -25,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import urllib.parse
 from html.parser import HTMLParser
 from pathlib import Path
@@ -52,12 +57,35 @@ def die(msg):
 DEFAULT_BOOKS = ["book", "rust-by-example", "cargo", "reference", "nomicon",
                  "edition-guide"]
 
+# Free mdBook books on GitHub: name -> (git repository, published web copy).
+# The web copy is where links that leave the book point.
+GIT_BOOKS = {
+    "too-many-lists": ("https://github.com/rust-unofficial/too-many-lists",
+                       "https://rust-unofficial.github.io/too-many-lists/"),
+    "async-book": ("https://github.com/rust-lang/async-book",
+                   "https://rust-lang.github.io/async-book/"),
+    "perf-book": ("https://github.com/nnethercote/perf-book",
+                  "https://nnethercote.github.io/perf-book/"),
+    "api-guidelines": ("https://github.com/rust-lang/api-guidelines",
+                       "https://rust-lang.github.io/api-guidelines/"),
+    "cli-book": ("https://github.com/rust-cli/book",
+                 "https://rust-cli.github.io/book/"),
+}
+
 # Where devdocs.el keeps documents: `devdocs-data-dir', which defaults to
 # devdocs/ under `user-emacs-directory'.
 DEVDOCS_DIR = Path(
     os.environ.get("DEVDOCS_DIR")
     or Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     / "emacs" / "devdocs"
+)
+
+# Git clones of GIT_BOOKS, kept between runs so an update is a small fetch.
+# Under $HOME, which the archbox container shares, so its mdbook can read it.
+CACHE_DIR = Path(
+    os.environ.get("RUSTBOOKS_CACHE")
+    or Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    / "rustbooks"
 )
 
 # Must match `devdocs--data-format-version' in devdocs.el.
@@ -95,14 +123,29 @@ def rust_version():
     return m.group(0) if m else ""
 
 
-def available_books(root):
+def rustup_books(root):
     """Book directory names under root: mdBook output has a toc.html."""
     return sorted(p.parent.name for p in root.glob("*/toc.html"))
 
 
 def slug_for(book):
-    """devdocs slug for a book directory: book -> rust-book."""
+    """devdocs slug for a book name: book -> rust-book."""
     return book if book.startswith("rust") else f"rust-{book}"
+
+
+def mdbook_cmd():
+    """How to run mdbook: on the host, else in the archbox container."""
+    if shutil.which("mdbook"):
+        return ["mdbook"]
+    if shutil.which("distrobox"):
+        probe = subprocess.run(
+            ["distrobox", "enter", "archbox", "--", "mdbook", "--version"],
+            capture_output=True, text=True,
+        )
+        if probe.returncode == 0:
+            return ["distrobox", "enter", "archbox", "--", "mdbook"]
+    die("mdbook not found (run: distrobox enter archbox -- "
+        "sudo pacman -S --needed mdbook)")
 
 
 # ── Table of contents ───────────────────────────────────────────────
@@ -200,8 +243,27 @@ PRE_RE = re.compile(
 ATTR_RE = re.compile(r'\b(href|src)="([^"]*)"')
 
 
-def convert_page(html, path, book, book_dir, pages):
-    """Return the devdocs HTML for one page: its <main>, with fixed links."""
+def own_url_re(web_base):
+    """Web addresses of this book's own pages, capturing the page part.
+
+    For rustup's books (under doc.rust-lang.org) any channel or version
+    prefix counts: /nightly/cargo/x.html is a page of the Cargo Book.
+    """
+    m = re.fullmatch(r"https://doc\.rust-lang\.org/stable/(.+/)", web_base)
+    if m:
+        return re.compile(
+            r"https?://doc\.rust-lang\.org/(?:(?:stable|beta|nightly"
+            r"|\d+\.\d+\.\d+)/)?" + re.escape(m.group(1)) + r"(.*)")
+    return re.compile(
+        re.escape(web_base).replace("https", "https?", 1) + r"(.*)")
+
+
+def convert_page(html, path, book_dir, pages, web_base):
+    """Return the devdocs HTML for one page: its <main>, with fixed links.
+
+    web_base is the book's published web copy, ending in /: links that
+    leave the book (or point at a page that isn't a chapter) go there.
+    """
     m = MAIN_RE.search(html)
     body = m.group(1) if m else html
     # Lines mdBook hides behind a toggle in code examples.
@@ -212,9 +274,11 @@ def convert_page(html, path, book, book_dir, pages):
                    f'{m.group(2)}<code class="language-{m.group(3)}"'),
         body)
     base = posixpath.dirname(path)
+    own = own_url_re(web_base)
 
-    own = re.compile(r"https?://doc\.rust-lang\.org/(?:(?:stable|beta|nightly"
-                     r"|\d+\.\d+\.\d+)/)?" + re.escape(book) + r"/(.*)")
+    def internal(page, frag):
+        rel = posixpath.relpath(page, base or ".")
+        return f'href="{rel}{"#" + frag if frag else ""}"'
 
     def fix(m):
         attr, url = m.group(1), m.group(2)
@@ -226,26 +290,24 @@ def convert_page(html, path, book, book_dir, pages):
             target, _, frag = (mo.group(1) if mo else "").partition("#")
             page = urllib.parse.unquote(target).removesuffix(".html")
             if mo and page in pages:
-                rel = posixpath.relpath(page, base or ".")
-                return f'href="{rel}{"#" + frag if frag else ""}"'
+                return internal(page, frag)
             return m.group(0)
         target, _, frag = url.partition("#")
         resolved = posixpath.normpath(
             posixpath.join(base, urllib.parse.unquote(target)))
+        web = urllib.parse.urljoin(web_base, resolved)
         if attr == "src":
             file = book_dir / resolved
             if not resolved.startswith("..") and file.is_file():
                 mime = mimetypes.guess_type(file.name)[0] or "image/png"
                 data = base64.b64encode(file.read_bytes()).decode()
                 return f'src="data:{mime};base64,{data}"'
-            return f'src="{WEB_ROOT}{posixpath.normpath(book + "/" + resolved)}"'
+            return f'src="{web}"'
         page = resolved[:-5] if resolved.endswith(".html") else resolved
         if page in pages:
-            rel = posixpath.relpath(page, base or ".")
-            return f'href="{rel}{"#" + frag if frag else ""}"'
+            return internal(page, frag)
         # Outside this book (or not one of its chapters): the web copy.
-        web = posixpath.normpath(book + "/" + resolved)
-        return f'href="{WEB_ROOT}{web}{"#" + frag if frag else ""}"'
+        return f'href="{web}{"#" + frag if frag else ""}"'
 
     return ATTR_RE.sub(fix, body).strip() + "\n"
 
@@ -267,13 +329,14 @@ def elisp(value):
     raise TypeError(value)
 
 
-def build(book, root, dest_root):
-    """Convert one book into a devdocs document; return (slug, page count)."""
-    book_dir = root / book
+def build(book_dir, slug, web_base, release, attribution, dest_root):
+    """Convert built mdBook HTML into a devdocs document.
+
+    Returns (name, page count).
+    """
     chapters = read_toc(book_dir)
     if not chapters:
-        die(f"{book}: no chapters found in {book_dir / 'toc.html'}")
-    slug = slug_for(book)
+        die(f"{slug}: no chapters found in {book_dir / 'toc.html'}")
     pages = [path for _, _, path in chapters]
     page_set = set(pages)
 
@@ -282,7 +345,7 @@ def build(book, root, dest_root):
     try:
         for path in pages:
             html = (book_dir / (path + ".html")).read_text()
-            out = convert_page(html, path, book, book_dir, page_set)
+            out = convert_page(html, path, book_dir, page_set, web_base)
             name = urllib.parse.quote(path + ".html", safe="")
             (tmp / name).write_text(out)
 
@@ -304,17 +367,15 @@ def build(book, root, dest_root):
         }
         (tmp / "index").write_text(elisp(index) + "\n")
 
-        name = book_title(book_dir, book)
+        name = book_title(book_dir, slug)
         metadata = {
             "name": name,
             "slug": slug,
             "type": "rust",
-            "release": rust_version(),
+            "release": release,
             "mtime": int(time.time()),
-            "links": {"home": f"{WEB_ROOT}{book}/"},
-            "attribution": "&copy; The Rust Project Developers. Licensed "
-                           "under the Apache License, Version 2.0 or the "
-                           "MIT license, at your option.",
+            "links": {"home": web_base},
+            "attribution": attribution,
             "maker": MAKER,
         }
         (tmp / "metadata").write_text(
@@ -327,9 +388,102 @@ def build(book, root, dest_root):
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
-    return slug, len(pages), name
+    return name, len(pages)
 
 
+RUST_ATTRIBUTION = ("&copy; The Rust Project Developers. Licensed under the "
+                    "Apache License, Version 2.0 or the MIT license, at your "
+                    "option.")
+
+
+def install_rustup_book(book, root):
+    return build(root / book, slug_for(book), f"{WEB_ROOT}{book}/",
+                 rust_version(), RUST_ATTRIBUTION, DEVDOCS_DIR)
+
+
+# ── Git books ───────────────────────────────────────────────────────
+def git(*args, cwd=None):
+    res = subprocess.run(["git", *args], cwd=cwd, capture_output=True,
+                         text=True)
+    if res.returncode != 0:
+        die(f"git {' '.join(args)} failed: {res.stderr.strip()}")
+    return res.stdout.strip()
+
+
+def fetch(book):
+    """Clone or update the book's repository; return its directory."""
+    repo, _ = GIT_BOOKS[book]
+    src = CACHE_DIR / book
+    if (src / ".git").is_dir():
+        git("fetch", "--quiet", "--depth", "1", "origin", "HEAD", cwd=src)
+        git("reset", "--quiet", "--hard", "FETCH_HEAD", cwd=src)
+    else:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(src, ignore_errors=True)
+        git("clone", "--quiet", "--depth", "1", repo, str(src))
+    return src
+
+
+def minimal_book_toml(src):
+    """A book.toml that builds src's book with mdbook's built-ins only.
+
+    Books enable extra preprocessors (translations, link checking) and
+    renderers (PDF via pandoc) that would each need installing; none of
+    them changes the text we keep. So keep the book's own settings and
+    point a plain html build at its sources. create-missing stays off, so
+    mdbook never writes into the clone.
+    """
+    with open(src / "book.toml", "rb") as f:
+        config = tomllib.load(f)
+    book = config.get("book", {})
+    title = book.get("title", src.name)
+    srcdir = (src / book.get("src", "src")).resolve()
+    lines = ["[book]", f"title = {toml_str(title)}",
+             f"src = {toml_str(str(srcdir))}"]
+    if book.get("language"):
+        lines.append(f"language = {toml_str(book['language'])}")
+    lines += ["", "[build]", "create-missing = false", "", "[output.html]"]
+    return "\n".join(lines) + "\n"
+
+
+def toml_str(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def install_git_book(book):
+    _, web_base = GIT_BOOKS[book]
+    mdbook = mdbook_cmd()
+    src = fetch(book)
+    rev = git("log", "-1", "--format=%cd %h", "--date=short", cwd=src)
+    # Build under the cache (inside $HOME), where archbox can see it too.
+    work = Path(tempfile.mkdtemp(prefix=f".build-{book}-", dir=CACHE_DIR))
+    try:
+        (work / "book.toml").write_text(minimal_book_toml(src))
+        out = work / "html"
+        res = subprocess.run(mdbook + ["build", str(work), "-d", str(out)],
+                             capture_output=True, text=True)
+        if res.returncode != 0 or not (out / "toc.html").is_file():
+            tail = "\n".join(res.stderr.strip().splitlines()[-5:])
+            die(f"{book}: mdbook build failed\n{tail}")
+        lic = license_note(src)
+        return build(out, slug_for(book), web_base, rev, lic, DEVDOCS_DIR)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def license_note(src):
+    """A one-line attribution from the repository's license file."""
+    for name in ("LICENSE", "LICENSE.md", "LICENSE-MIT", "LICENSE-APACHE",
+                 "COPYING"):
+        f = src / name
+        if f.is_file():
+            first = next((line.strip() for line in f.read_text().splitlines()
+                          if line.strip()), "")
+            return f"See {GIT_BOOKS[src.name][0]} ({first})."
+    return f"See {GIT_BOOKS[src.name][0]}."
+
+
+# ── Status ──────────────────────────────────────────────────────────
 def installed(slug):
     """Whether slug is a document this script made."""
     try:
@@ -348,41 +502,52 @@ def installed_release(slug):
     return m.group(1) if m else ""
 
 
+def status_line(book, note=""):
+    slug = slug_for(book)
+    if installed(slug):
+        print(f"  {GREEN}●{RESET} {book:<20} {DIM}{slug} "
+              f"{installed_release(slug)}{RESET}{note}")
+    else:
+        print(f"  {DIM}○ {book:<20} not installed{RESET}")
+
+
 # ── Commands ────────────────────────────────────────────────────────
 def cmd_status():
     root = docs_root()
-    books = available_books(root)
     version = rust_version()
-    print(f"{BOLD}Rust books{RESET} {DIM}(rustup docs {version}, "
-          f"devdocs dir {DEVDOCS_DIR}){RESET}")
-    for book in books:
-        slug = slug_for(book)
-        if installed(slug):
-            rel = installed_release(slug)
-            stale = f"  {YELLOW}(toolchain is {version}){RESET}" if (
-                rel and rel != version) else ""
-            print(f"  {GREEN}●{RESET} {book:<20} {DIM}{slug} {rel}{RESET}"
-                  f"{stale}")
-        else:
-            print(f"  {DIM}○ {book:<20} not installed{RESET}")
+    print(f"{BOLD}From rustup's docs{RESET} {DIM}({version}){RESET}")
+    for book in rustup_books(root):
+        rel = installed_release(slug_for(book))
+        stale = f"  {YELLOW}(toolchain is {version}){RESET}" if (
+            installed(slug_for(book)) and rel != version) else ""
+        status_line(book, stale)
+    print(f"{BOLD}From GitHub{RESET} {DIM}(built with mdbook){RESET}")
+    for book in GIT_BOOKS:
+        status_line(book)
+    print(f"{DIM}devdocs dir: {DEVDOCS_DIR}{RESET}")
 
 
 def cmd_list():
-    for book in available_books(docs_root()):
+    for book in rustup_books(docs_root()) + list(GIT_BOOKS):
         print(book)
 
 
 def cmd_install(books):
     root = docs_root()
-    available = available_books(root)
+    local = rustup_books(root)
     books = books or DEFAULT_BOOKS
-    unknown = [b for b in books if b not in available]
+    unknown = [b for b in books if b not in local and b not in GIT_BOOKS]
     if unknown:
         die(f"unknown book: {', '.join(unknown)} (see: rustbooks list)")
     for book in books:
-        info(f"Converting {book}...")
-        slug, count, name = build(book, root, DEVDOCS_DIR)
-        ok(f"Installed {name} as devdocs document '{slug}' ({count} pages)")
+        if book in local:
+            info(f"Converting {book}...")
+            name, count = install_rustup_book(book, root)
+        else:
+            info(f"Fetching and building {book}...")
+            name, count = install_git_book(book)
+        ok(f"Installed {name} as devdocs document '{slug_for(book)}' "
+           f"({count} pages)")
 
 
 def cmd_remove(books):
@@ -401,24 +566,26 @@ def cmd_remove(books):
 HELP_TEXT = """\
 usage: rustbooks [command] [BOOK...]
 
-Install the Rust books from rustup's local docs into Emacs devdocs, with
-pages in reading order (devdocs-lookup, and next/previous page).
+Install Rust books into Emacs devdocs, with pages in reading order
+(devdocs-lookup, and next/previous page): books from rustup's local docs,
+and free books on GitHub, built with mdbook.
 
 commands:
   (none)                        show which books are installed
-  list                          list the books in the local Rust docs
-  install [BOOK...]             convert books into devdocs documents
+  list                          list the books that can be installed
+  install [BOOK...]             install or update books
                                 (default: book rust-by-example cargo
                                 reference nomicon edition-guide)
   remove BOOK...                delete a document rustbooks installed
 
-Re-run install after `rustup update` to match the new toolchain.
+Re-run install after `rustup update`, or to update a GitHub book.
 
 examples:
   rustbooks                     show status
   rustbooks install             install the default books
-  rustbooks install clippy      also install the Clippy book
-  rustbooks remove clippy       remove it again"""
+  rustbooks install too-many-lists
+                                fetch, build and install a GitHub book
+  rustbooks remove clippy       remove a book"""
 
 
 def main():

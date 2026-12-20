@@ -1,14 +1,14 @@
 # rustbooks
 
-> Install the Rust books from rustup's local docs into Emacs devdocs.
+> Install Rust books into Emacs devdocs: from rustup's local docs, or free books on GitHub built with mdbook.
 > Pages are in reading order, so devdocs' next/previous page keys go chapter by chapter.
-> Re-run install after `rustup update`.
+> Re-run install after `rustup update`, or to update a GitHub book.
 
 - Show which books are installed:
 
 `rustbooks`
 
-- List the books in the local Rust docs:
+- List the books that can be installed:
 
 `rustbooks list`
 
@@ -19,6 +19,10 @@
 - Install another book, e.g. the Clippy book:
 
 `rustbooks install {{clippy}}`
+
+- Fetch, build and install a GitHub book (needs mdbook, e.g. in archbox):
+
+`rustbooks install {{too-many-lists}}`
 
 - Remove a book rustbooks installed:
 

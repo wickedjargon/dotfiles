@@ -173,3 +173,93 @@ class TestElisp:
         assert rb.elisp('a "q" \\ b') == '"a \\"q\\" \\\\ b"'
         assert rb.elisp(("a", 1)) == '["a" 1]'
         assert rb.elisp({"k": {"j": "v"}}) == '((k . ((j . "v"))))'
+
+
+class TestGitBooks:
+    """GitHub books: clone, plugin-free mdbook build, convert."""
+
+    @pytest.fixture
+    def repo(self, tmp_path, monkeypatch):
+        import subprocess
+        repo = tmp_path / "repo"
+        (repo / "text").mkdir(parents=True)
+        (repo / "book.toml").write_text(
+            '[book]\ntitle = "Git Book"\nsrc = "text"\nlanguage = "en"\n\n'
+            '[preprocessor.gettext]\nafter = ["links"]\n\n'
+            '[output.html]\ngit-repository-url = "x"\n\n'
+            '[output.pandoc]\n')
+        (repo / "LICENSE").write_text("MIT License\n\nCopyright ...\n")
+        (repo / "text" / "SUMMARY.md").write_text("- [Intro](intro.md)\n")
+        env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
+               "PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}
+        for cmd in (["init", "-q"], ["add", "."], ["commit", "-qm", "init"]):
+            subprocess.run(["git", *cmd], cwd=repo, env=env, check=True)
+
+        # A stand-in mdbook: record the book.toml it was given and "build"
+        # a one-chapter book into the -d directory.
+        html = tmp_path / "html"
+        html.mkdir()
+        (html / "toc.html").write_text(
+            '<ol class="chapter"><li class="chapter-item">'
+            '<a href="intro.html"><strong>1.</strong> Intro</a></li></ol>')
+        (html / "intro.html").write_text(
+            "<html><head><title>Intro - Git Book</title></head><body>"
+            '<main><p><a href="https://example.org/ex/intro.html#a">self</a> '
+            '<a href="other.html">other</a></p></main></body></html>')
+        (html / "index.html").write_text((html / "intro.html").read_text())
+        bindir = tmp_path / "bin"
+        bindir.mkdir()
+        (bindir / "mdbook").write_text(
+            f'#!/bin/sh\ncp "$2/book.toml" {tmp_path}/seen.toml\n'
+            f'cp -r {html} "$4"\n')
+        (bindir / "mdbook").chmod(0o755)
+        monkeypatch.setenv("PATH", f"{bindir}:/usr/bin:/bin")
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+        monkeypatch.setattr(rb, "CACHE_DIR", tmp_path / "cache")
+        monkeypatch.setattr(rb, "DEVDOCS_DIR", tmp_path / "devdocs")
+        monkeypatch.setattr(rb, "GIT_BOOKS", {
+            "git-book": (str(repo), "https://example.org/ex/")})
+        return tmp_path
+
+    def test_install(self, repo):
+        name, count = rb.install_git_book("git-book")
+        assert (name, count) == ("Git Book", 1)
+        doc = repo / "devdocs" / "rust-git-book"
+        html = (doc / "intro.html").read_text()
+        assert 'href="intro#a"' in html  # own web address -> internal
+        assert 'href="https://example.org/ex/other.html"' in html
+        meta = (doc / "metadata").read_text()
+        assert "(MIT License)" in meta
+        assert rb.installed("rust-git-book")
+        # The build directory is cleaned up; the clone stays for updates.
+        assert [p.name for p in (repo / "cache").iterdir()] == ["git-book"]
+
+    def test_build_uses_only_builtins(self, repo):
+        rb.install_git_book("git-book")
+        seen = (repo / "seen.toml").read_text()
+        assert 'title = "Git Book"' in seen
+        assert f'src = "{repo / "cache" / "git-book" / "text"}"' in seen
+        assert 'language = "en"' in seen
+        assert "create-missing = false" in seen
+        assert "preprocessor" not in seen and "pandoc" not in seen
+
+    def test_reinstall_updates_clone(self, repo):
+        import subprocess
+        rb.install_git_book("git-book")
+        (repo / "repo" / "new.txt").write_text("x")
+        env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
+               "PATH": "/usr/bin:/bin", "HOME": str(repo)}
+        for cmd in (["add", "."], ["commit", "-qm", "two"]):
+            subprocess.run(["git", *cmd], cwd=repo / "repo", env=env,
+                           check=True)
+        rb.install_git_book("git-book")
+        assert (repo / "cache" / "git-book" / "new.txt").exists()
+
+    def test_build_failure_dies(self, repo):
+        (repo / "bin" / "mdbook").write_text("#!/bin/sh\necho boom >&2\n"
+                                             "exit 1\n")
+        with pytest.raises(SystemExit):
+            rb.install_git_book("git-book")
+        assert [p.name for p in (repo / "cache").iterdir()] == ["git-book"]

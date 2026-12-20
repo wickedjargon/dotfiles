@@ -26,6 +26,7 @@ less
 lsof
 man-db
 man-pages
+mdbook
 mesa
 mtr
 nodejs

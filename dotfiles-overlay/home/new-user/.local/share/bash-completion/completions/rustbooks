@@ -13,11 +13,7 @@ _rustbooks() {
     local cmd="${COMP_WORDS[1]}"
     case "$cmd" in
         install|remove)
-            # Book directories in the toolchain's docs (mdBook output has a toc.html).
-            local root books
-            root="$(rustc --print sysroot 2>/dev/null)/share/doc/rust/html"
-            books=$(cd "$root" 2>/dev/null && ls -d */toc.html 2>/dev/null | sed 's|/toc.html||')
-            COMPREPLY=( $(compgen -W "$books" -- "$cur") )
+            COMPREPLY=( $(compgen -W "$(rustbooks list 2>/dev/null)" -- "$cur") )
             ;;
     esac
 }
