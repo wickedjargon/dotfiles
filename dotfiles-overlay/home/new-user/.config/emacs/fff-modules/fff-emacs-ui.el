@@ -51,6 +51,7 @@
   :config
   (display-time))
 
+;; TODO: see the volatile-highlights note above.
 (use-package pulsar :straight t :defer t
   :hook (after-init . pulsar-global-mode)
   :config
@@ -72,6 +73,8 @@
   (add-to-list 'pulsar-pulse-functions 'fff-delete-till-beginning-of-line)
   (add-to-list 'pulsar-pulse-functions 'fff-evil-yank-to-eol))
 
+;; TODO: volatile-highlights and pulsar overlap (both briefly highlight
+;; what changed).  Investigate whether one of them is enough.
 (use-package volatile-highlights :straight t :defer t
   :init
   (volatile-highlights-mode t)
@@ -140,6 +143,11 @@
   (hl-todo ((t (:inherit hl-todo :italic t))))
   :hook ((prog-mode . hl-todo-mode)))
 
+;; Note: doom-modeline shows no minor modes while
+;; `doom-modeline-minor-modes' is nil (the default), so diminish hides
+;; nothing today.  Kept for the day that option is turned on:
+;; doom-modeline then builds its list from `minor-mode-alist', which
+;; diminish edits.
 (use-package diminish :straight t :defer t)
 
 (provide 'fff-emacs-ui)

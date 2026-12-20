@@ -136,6 +136,8 @@ Dired's subdir functions read."
 
 (use-package windsize :straight t :defer t)
 
+;; TODO: consider removing switch-window.  Nothing binds or calls it;
+;; find out why it was added first.
 (use-package switch-window :straight t :defer t)
 
 (use-package winner :ensure nil :defer t

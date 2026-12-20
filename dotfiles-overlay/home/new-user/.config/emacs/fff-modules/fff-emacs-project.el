@@ -27,6 +27,8 @@
           "tsconfig.json" ".babelrc" ".prettierrc"
           "CMakeLists.txt" ".project" "hugo.toml")))
 
+;; Note: nothing binds deadgrep.  `consult-ripgrep' plus embark export
+;; and wgrep covers the same ground, so it could go.
 (use-package deadgrep :straight t :defer t)
 
 (use-package wgrep :straight t :defer t)

@@ -15,9 +15,12 @@
          ("\\.cl\\'" . lisp-mode)))
 
 ;; common lisp hyperspec
+;; Note: nothing calls clhs; `fff-hyperspec-lookup' below uses hyperspec.
 (use-package clhs :straight t :defer t)
 
 ;; common lisp documentation
+;; Note: sly ships its own hyperspec.el (straight/build/sly/hyperspec.el),
+;; so this package could go once sly's copy is confirmed to work here.
 (use-package hyperspec :straight t :defer t
   :commands (hyperspec-lookup)
   :init
