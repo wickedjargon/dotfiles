@@ -33,14 +33,27 @@
 
 (use-package eshell
   :ensure nil
-  :hook (eshell-mode . fff-eshell-clear-1-binding)
+  :hook ((eshell-mode . fff-eshell-clear-1-binding)
+         (eshell-mode . fff-eshell-osc-setup))
   :init
   ;; C-c c and SPC c c clear here; elsewhere they run `compile'.
   (fff-leader-set-key-for-mode 'eshell-mode "c c" #'fff-eshell-clear-1)
   :config
   (defun fff-eshell-clear-1-binding ()
     "Bind C-c c to fff-eshell-clear-1 in eshell."
-    (local-set-key (kbd "C-c c") #'fff-eshell-clear-1)))
+    (local-set-key (kbd "C-c c") #'fff-eshell-clear-1))
+
+  ;; Programs like rustlings print OSC 8 hyperlinks for real terminals;
+  ;; eshell shows them as raw ^[]8;;... text.
+  (defun fff-eshell-osc-setup ()
+    "Turn OSC 8 links in command output into clickable text."
+    (require 'ansi-osc)
+    ;; Only links: OSC 7 would change the directory behind eshell's back.
+    (setq-local ansi-osc-handlers '(("8" . ansi-osc-hyperlink-handler)))
+    (add-hook 'eshell-output-filter-functions #'fff-eshell-apply-osc nil t))
+  (defun fff-eshell-apply-osc ()
+    "Interpret OSC escape sequences in the latest eshell output."
+    (ansi-osc-apply-on-region eshell-last-output-start eshell-last-output-end)))
 
 (use-package vterm :straight t :defer t
   :hook (vterm-mode . fff-vterm-clear-binding)
