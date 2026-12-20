@@ -21,12 +21,40 @@ STRAIGHT_BOOTSTRAP = (STRAIGHT_BASE_DIR / "straight" / "repos"
                       / "straight.el" / "bootstrap.el")
 
 # Printed after init, one line per loaded fff-emacs-* module.
-CHECK_ELISP = """
+CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
 (progn
   (run-hooks 'after-init-hook 'emacs-startup-hook)
   (dolist (f features)
     (when (string-prefix-p "fff-emacs-" (symbol-name f))
-      (message "LOADED-MODULE %s" f))))
+      (message "LOADED-MODULE %s" f)))
+  ;; Batch frames are not graphic, so every tty alternative should be bound.
+  (dolist (entry fff-tty-keys)
+    (when-let* ((feature (plist-get entry :after)))
+      (require feature nil t))
+    (let* ((tty (plist-get entry :tty))
+           (var (plist-get entry :set))
+           (want (if (plist-get entry :value)
+                     (symbol-value (plist-get entry :command))
+                   (plist-get entry :command)))
+           ;; lookup-key resolves a filtered menu-item to what it opens.
+           (want (if (and (eq (car-safe want) 'menu-item)
+                          (plist-get (nthcdr 3 want) :filter))
+                     (funcall (plist-get (nthcdr 3 want) :filter) (nth 2 want))
+                   want))
+           (map (and (not var)
+                     (symbol-value (or (plist-get entry :map) 'global-map))))
+           (states (ensure-list (plist-get entry :state)))
+           (ok (cond (var (equal (symbol-value var) tty))
+                     (states
+                      (seq-every-p
+                       (lambda (s)
+                         (equal (lookup-key (evil-get-auxiliary-keymap map s)
+                                            (kbd tty))
+                                want))
+                       states))
+                     (t (equal (lookup-key map (kbd tty)) want)))))
+      (unless ok
+        (message "TTY-KEY-MISSING %s -> %S" tty (or var want))))))
 """
 
 pytestmark = pytest.mark.skipif(
@@ -42,13 +70,15 @@ def startup_output(tmp_path_factory):
         REPO_EMACS_DIR, config,
         ignore=shutil.ignore_patterns("eln-cache", "straight", "history",
                                       "recentf", "auto-save-list"))
+    check_file = config.parent / "check.el"
+    check_file.write_text(CHECK_ELISP)
     result = subprocess.run(
         ["emacs", "--batch", f"--init-directory={config}",
          "--eval",
          f'(setq straight-base-dir "{STRAIGHT_BASE_DIR}/" treesit-extra-load-path (list "{STRAIGHT_BASE_DIR}/tree-sitter"))',
          "-l", str(config / "early-init.el"),
          "-l", str(config / "init.el"),
-         "--eval", CHECK_ELISP],
+         "-l", str(check_file)],
         capture_output=True, text=True, timeout=180,
     )
     return result
@@ -69,9 +99,16 @@ def test_no_load_failures_or_missing_packages(startup_output):
     assert not problems, startup_output.stderr[-4000:]
 
 
+def test_tty_keys_are_bound(startup_output):
+    missing = [line for line in startup_output.stderr.splitlines()
+               if line.startswith("TTY-KEY-MISSING ")]
+    assert not missing, "\n".join(missing)
+
+
 def test_every_module_loads(startup_output):
     expected = {p.stem for p in (REPO_EMACS_DIR / "fff-modules").glob(
         "fff-emacs-*.el")}
     loaded = {line.split()[1] for line in startup_output.stderr.splitlines()
               if line.startswith("LOADED-MODULE ")}
     assert expected - loaded == set(), startup_output.stderr[-4000:]
+

@@ -279,7 +279,8 @@
   "j j" #'evil-switch-to-windows-last-buffer
 
   ;; tooltip hover
-  "h h" #'fff-display-tooltip-at-point)
+  "h h" #'fff-display-tooltip-at-point
+  "h k" #'fff-tty-keys-show)
 
 (defvar fff-leader-mode-alist nil
   "Alist of (MAJOR-MODE . KEYMAP): extra leader keys for one major mode.
@@ -306,15 +307,18 @@ Set entries with `fff-leader-set-key-for-mode'.")
   :global t
   :keymap fff-leader-mode-map)
 
+(defvar fff-leader-key-binding
+  `(menu-item "" ,fff-leader-map :filter fff-leader--current-map)
+  "What the leader key is bound to.
+A tty frame also binds it to C-@: see `fff-tty-keys'.")
+
 (with-eval-after-load 'evil
-  (let ((leader `(menu-item "" ,fff-leader-map
-                            :filter fff-leader--current-map)))
-    (dolist (state '(normal visual motion))
-      (evil-define-key state fff-leader-mode-map (kbd "SPC") leader)
-      (evil-make-intercept-map fff-leader-mode-map state t))
-    (dolist (state '(insert emacs))
-      (evil-define-key state fff-leader-mode-map (kbd "C-SPC") leader)
-      (evil-make-intercept-map fff-leader-mode-map state t)))
+  (dolist (state '(normal visual motion))
+    (evil-define-key state fff-leader-mode-map (kbd "SPC") fff-leader-key-binding)
+    (evil-make-intercept-map fff-leader-mode-map state t))
+  (dolist (state '(insert emacs))
+    (evil-define-key state fff-leader-mode-map (kbd "C-SPC") fff-leader-key-binding)
+    (evil-make-intercept-map fff-leader-mode-map state t))
   (fff-leader-mode +1))
 
 (use-package evil-surround :straight t

@@ -214,35 +214,123 @@
   (global-set-key [remap split-window-below] #'fff-split-window-below-and-focus)
   (global-set-key [remap split-window-right] #'fff-split-window-right-and-focus))
 
-(fff-configure
-  ;; tty bindings
-  (unless (display-graphic-p)
-    (with-eval-after-load 'evil
-      (define-key evil-insert-state-map (kbd "ESC ESC <escape>") #'evil-normal-state)))
+;;; TTY Key Alternatives
 
-  (unless (display-graphic-p)
-    (with-eval-after-load 'evil
-      (define-key evil-insert-state-map (kbd "M-'") #'hippie-expand)
+;; Terminals cannot send keys like C-; or C-<return>.  Each entry below
+;; gives such a GUI key a terminal alternative.  The same table sets the
+;; tty bindings and is shown by `fff-tty-keys-show' (SPC h k), so the
+;; cheat sheet cannot drift from what is bound.
+;;
+;; Entry keys:
+;;   :gui      GUI key, or nil when the binding exists only in a tty
+;;   :tty      key bound in tty frames
+;;   :command  command bound to :tty
+;;   :map      keymap symbol (default `global-map')
+;;   :state    evil state or list of states: bind with `evil-define-key'
+;;   :after    feature that defines :map
+;;   :set      variable set to :tty instead of binding a key
+;;   :value    non-nil: bind to the value of :command, not the symbol
+;;   :desc     text shown instead of :command
 
-      (define-key evil-visual-state-map (kbd "M-/") #'fff-comment)
-      (define-key evil-insert-state-map (kbd "M-/") #'fff-comment)
-      (define-key evil-normal-state-map (kbd "M-/") #'fff-comment)
+(defvar fff-tty-keys
+  '((:gui "C-;" :tty "M-;" :command iedit-mode)
+    ;; C-<tab> and C-S-<tab> come from `tab-bar-mode' and wrap around;
+    ;; C-c l and C-c h stop at the last and first tab.  Both are also
+    ;; bound in GUI frames (fff-emacs-buffers.el).
+    (:gui "C-<tab>" :tty "C-c l" :command fff-tab-bar-right)
+    (:gui "C-S-<tab>" :tty "C-c h" :command fff-tab-bar-left)
+    (:gui "C-'" :tty "M-'" :command hippie-expand
+     :map evil-insert-state-map :after evil)
+    (:gui "C-/" :tty "M-/" :command fff-comment
+     :map evil-normal-state-map :after evil)
+    (:gui "C-/" :tty "M-/" :command fff-comment
+     :map evil-insert-state-map :after evil)
+    (:gui "C-/" :tty "M-/" :command fff-comment
+     :map evil-visual-state-map :after evil)
+    (:gui "C-<backspace>" :tty "M-DEL" :command fff-delete-till-beginning-of-line
+     :map evil-normal-state-map :after evil)
+    (:gui "C-<backspace>" :tty "M-DEL" :command fff-delete-till-beginning-of-line
+     :map evil-insert-state-map :after evil)
+    (:gui "<backspace>" :tty "DEL" :command delete-char
+     :map evil-visual-state-map :after evil)
+    (:gui "C-S-o" :tty "C-M-o" :command evil-jump-backward
+     :map evil-normal-state-map :after evil)
+    (:gui "C-SPC" :tty "C-@" :command fff-leader-key-binding :value t
+     :map fff-leader-mode-map :state (insert emacs) :after fff-emacs-evil
+     :desc "leader key (fff-leader-map)")
+    (:gui nil :tty "ESC ESC <escape>" :command evil-normal-state
+     :map evil-insert-state-map :after evil)
+    (:gui "C-<backspace>" :tty "M-DEL" :command vertico-directory-up
+     :map vertico-map :after vertico)
+    (:gui "C-<return>" :tty "M-\\" :set consult-preview-key :after consult
+     :desc "consult: preview candidate")
+    (:gui "S-<return>" :tty "M-RET" :command fff-dired-open-other-window-no-focus
+     :map dired-mode-map :state normal :after dired)
+    (:gui "S-<return>" :tty "M-\\" :command fff-dired-open-other-window-no-focus
+     :map dired-mode-map :after dired)
+    (:gui "C-<return>" :tty "M-\\" :command sly-eval-print-last-expression
+     :map lisp-mode-map :after lisp-mode))
+  "GUI keys that terminals cannot send, and their tty alternatives.
+See the comment above this variable for the entry format.")
 
-      (define-key evil-insert-state-map (kbd "M-DEL") #'fff-delete-till-beginning-of-line)
-      (define-key evil-normal-state-map (kbd "M-DEL") #'fff-delete-till-beginning-of-line))
+(defun fff-tty-keys--apply (entry)
+  "Bind or set the tty alternative described by ENTRY."
+  (let ((tty (plist-get entry :tty))
+        (var (plist-get entry :set)))
+    (if var
+        (set var tty)
+      (let ((map (symbol-value (or (plist-get entry :map) 'global-map)))
+            (state (plist-get entry :state))
+            (def (if (plist-get entry :value)
+                     (symbol-value (plist-get entry :command))
+                   (plist-get entry :command))))
+        (if state
+            (evil-define-key* state map (kbd tty) def)
+          (define-key map (kbd tty) def))))))
 
-    (global-set-key (kbd "M-;") #'iedit-mode)
+;; Applied after init, so that entries for a mode run after the
+;; bindings evil-collection makes when that mode loads.
+(add-hook 'after-init-hook
+          (lambda ()
+            (unless (display-graphic-p)
+              (dolist (entry fff-tty-keys)
+                (if-let* ((feature (plist-get entry :after)))
+                    (with-eval-after-load feature (fff-tty-keys--apply entry))
+                  (fff-tty-keys--apply entry))))))
 
-    (with-eval-after-load 'vertico
-      (define-key vertico-map (kbd "M-DEL") #'vertico-directory-up))
+(defun fff-tty-keys--where (entry)
+  "Describe where ENTRY is bound, for `fff-tty-keys-show'."
+  (let ((state (plist-get entry :state))
+        (map (plist-get entry :map)))
+    (cond ((plist-get entry :set) (format "variable %s" (plist-get entry :set)))
+          (t (string-join
+              (delq nil (list (and map (symbol-name map))
+                              (and state (format "%s state"
+                                                 (mapconcat #'symbol-name
+                                                            (ensure-list state)
+                                                            "/")))))
+              ", ")))))
 
-    (with-eval-after-load 'dired
-      (define-key dired-mode-map (kbd "M-\\") #'fff-dired-open-other-window-no-focus))
-
-    (with-eval-after-load 'consult
-      (setq consult-preview-key "M-\\"))
-
-    (with-eval-after-load 'lisp-mode
-      (define-key lisp-mode-map (kbd "M-\\") #'sly-eval-print-last-expression))))
+(defun fff-tty-keys-show ()
+  "Show the GUI keys and their tty alternatives in a table."
+  (interactive)
+  (with-current-buffer (get-buffer-create "*TTY keys*")
+    (tabulated-list-mode)
+    (setq tabulated-list-format [("GUI key" 16 t)
+                                 ("TTY key" 18 t)
+                                 ("Command" 38 t)
+                                 ("Where" 0 t)])
+    (setq tabulated-list-entries
+          (seq-map-indexed
+           (lambda (entry i)
+             (list i (vector (or (plist-get entry :gui) "—")
+                             (plist-get entry :tty)
+                             (or (plist-get entry :desc)
+                                 (symbol-name (plist-get entry :command)))
+                             (or (fff-tty-keys--where entry) ""))))
+           fff-tty-keys))
+    (tabulated-list-init-header)
+    (tabulated-list-print)
+    (pop-to-buffer (current-buffer))))
 
 (provide 'fff-emacs-settings)
