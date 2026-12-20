@@ -23,6 +23,14 @@
 
 (use-package devdocs :straight t :defer t
   :init
-  (add-hook 'devdocs-mode-hook (lambda () (visual-line-mode +1))))
+  (add-hook 'devdocs-mode-hook (lambda () (visual-line-mode +1)))
+  :config
+  ;; evil-collection binds ]] / [[ to the next/previous page, but not the
+  ;; C-j / C-k pair it gives Info for the same motion; add them.  With
+  ;; `rustbooks' documents the pages are in reading order.
+  (with-eval-after-load 'evil
+    (evil-define-key 'normal devdocs-mode-map
+      (kbd "C-j") #'devdocs-next-page
+      (kbd "C-k") #'devdocs-previous-page)))
 
 (provide 'fff-emacs-docs)
