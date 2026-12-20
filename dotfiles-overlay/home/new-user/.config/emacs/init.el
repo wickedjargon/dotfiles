@@ -13,48 +13,66 @@
   (load bootstrap-file nil 'nomessage))
 
 ;; Don't auto-clone packages — use scripts/emacs-sync-packages.sh instead.
-;; Missing packages are skipped gracefully and reported after startup.
+;; A missing package is skipped, and listed in a warning after startup.
 (defvar fff-missing-packages '()
-  "List of packages that were not installed during init.")
+  "Names (strings) of packages that were not installed during init.")
 
-(advice-add 'straight--clone-repository :override
-  (lambda (recipe &optional _cause)
-    (straight--with-plist recipe (package)
-      (push package fff-missing-packages)
-      (message "⚠ Skipping %s (not installed)" package))))
+(defun fff--straight-skip-missing (package available)
+  "Tell straight.el not to clone PACKAGE when it is not AVAILABLE.
+Used as the NO-CLONE argument of `straight-use-package': a non-nil
+value stops straight.el before it clones, builds or activates."
+  (unless available
+    (push package fff-missing-packages)
+    t))
+
+(defun fff--straight-no-clone-args (args)
+  "Make ARGS of `straight-use-package' skip missing packages."
+  (if (cadr args)
+      args
+    (append (list (car args) #'fff--straight-skip-missing) (cddr args))))
+
+;; Only during init: afterwards, M-x straight-use-package clones as usual.
+(advice-add 'straight-use-package :filter-args #'fff--straight-no-clone-args)
+(add-hook 'after-init-hook
+  (lambda ()
+    (advice-remove 'straight-use-package #'fff--straight-no-clone-args)))
 
 (add-hook 'emacs-startup-hook
   (lambda ()
     (when fff-missing-packages
-      (message "")
-      (message "⚠ %d package(s) not installed:" (length fff-missing-packages))
-      (dolist (pkg (reverse fff-missing-packages))
-        (message "  • %s" pkg))
-      (message "")
-      (message "Run the following command to install them:")
-      (message "")
-      (message "  ~/d/projects/dotfiles/scripts/emacs-sync-packages.sh")
-      (message ""))))
+      (display-warning
+       'fff
+       (format "%d package(s) not installed: %s\nInstall them with:\n  ~/d/projects/dotfiles/scripts/emacs-sync-packages.sh"
+               (length fff-missing-packages)
+               (string-join (delete-dups (reverse fff-missing-packages)) " "))))))
 
 ;;; Error-Isolated Loading
 
 ;; Modelled on prot's `prot-emacs-configure': a failure inside one block
 ;; or module becomes a message instead of aborting the rest of init.
 ;; use-package blocks already get this per-block from use-package itself.
+;;
+;; Failures go to the *Warnings* buffer (type `fff'), like use-package's
+;; own errors.  Under `emacs --debug-init' they are not caught, so the
+;; debugger shows a backtrace.
 
 (defmacro fff-configure (&rest body)
   "Evaluate BODY, demoting any error to a message so init continues."
   (declare (indent 0))
-  `(condition-case err
+  `(condition-case-unless-debug err
        (progn ,@body)
      ((error user-error quit)
-      (message "⚠ Config block starting with `%S' failed: %S" (car ',body) (cdr err)))))
+      (display-warning
+       'fff (format "Config block starting with `%S' failed: %S"
+                    (car ',body) (cdr err))
+       :error))))
 
 (defun fff-require (feature)
   "Load FEATURE, demoting any error to a message so init continues."
-  (condition-case err
+  (condition-case-unless-debug err
       (require feature)
-    (error (message "⚠ Failed to load %s: %S" feature err))))
+    (error (display-warning 'fff (format "Failed to load %s: %S" feature err)
+                            :error))))
 
 ;;; Load Path
 

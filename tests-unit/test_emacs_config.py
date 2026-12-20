@@ -2,10 +2,12 @@
 
 Loads a temporary copy of dotfiles-overlay/home/new-user/.config/emacs in
 batch mode, using the packages already installed in ~/.config/emacs, and
-fails if any module fails to load or any package is missing.  The copy
-keeps eln-cache, recentf and the like out of the repo.
+fails if any module or use-package block fails to load, or any package
+is missing.  The copy keeps eln-cache, recentf and the like out of the
+repo.
 """
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -56,12 +58,15 @@ def test_emacs_exits_cleanly(startup_output):
     assert startup_output.returncode == 0, startup_output.stderr[-4000:]
 
 
+# fff-require, fff-configure and the missing package and grammar reports
+# warn with type `fff'; use-package reports errors in its own blocks.
+WARNING_RE = re.compile(r"^(Warning|Error) \((fff|use-package)\)")
+
+
 def test_no_load_failures_or_missing_packages(startup_output):
-    # fff-require, fff-configure and the missing-package advice in init.el
-    # all report through messages starting with this sign.
     problems = [line for line in startup_output.stderr.splitlines()
-                if line.lstrip().startswith("⚠")]
-    assert not problems, "\n".join(problems)
+                if WARNING_RE.match(line)]
+    assert not problems, startup_output.stderr[-4000:]
 
 
 def test_every_module_loads(startup_output):

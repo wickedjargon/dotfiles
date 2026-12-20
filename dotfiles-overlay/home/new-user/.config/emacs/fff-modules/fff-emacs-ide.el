@@ -53,9 +53,10 @@ and installs the missing ones.")
             (lambda ()
               (when-let* ((missing (seq-remove #'treesit-language-available-p
                                                fff-treesit-langs)))
-                (message "⚠ tree-sitter grammar(s) not installed: %s"
-                         (mapconcat #'symbol-name missing " "))
-                (message "  Run ~/d/projects/dotfiles/scripts/emacs-sync-packages.sh")))))
+                (display-warning
+                 'fff
+                 (format "tree-sitter grammar(s) not installed: %s\nInstall them with:\n  ~/d/projects/dotfiles/scripts/emacs-sync-packages.sh"
+                         (mapconcat #'symbol-name missing " ")))))))
 
 (use-package editorconfig
   :ensure nil
