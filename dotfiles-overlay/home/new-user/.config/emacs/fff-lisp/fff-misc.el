@@ -111,6 +111,33 @@ RET or a click on a package opens its `use-package' form."
 
 
 
+(defun fff-reload-config ()
+  "Load init.el and every fff-lisp and fff-modules file again.
+Changes take effect without restarting Emacs.  Reloading only adds:
+a removed setting, binding or package stays until a restart, and
+hooks added as lambdas run once more for each reload."
+  (interactive)
+  (let ((files (append
+                (directory-files
+                 (expand-file-name "fff-lisp" user-emacs-directory) t "\\.el\\'")
+                (directory-files
+                 (expand-file-name "fff-modules" user-emacs-directory) t "\\.el\\'"))))
+    (dolist (file files)
+      ;; `fff-require' uses `require', which skips a feature already
+      ;; loaded: forget the feature so init.el loads the file again.
+      (setq features (delq (intern (file-name-base file)) features))
+      ;; `defvar-keymap' keeps an existing map: unbind it so the
+      ;; reloaded file defines it afresh, with its new bindings.
+      (with-temp-buffer
+        (insert-file-contents file)
+        (while (re-search-forward "^(defvar-keymap[ \t]+\\([^ \t\n()]+\\)" nil t)
+          (makunbound (intern (match-string 1)))))))
+  (load user-init-file nil 'nomessage)
+  ;; init.el removes this advice from `after-init-hook', which does not
+  ;; run again.
+  (advice-remove 'straight-use-package #'fff--straight-no-clone-args)
+  (message "Reloaded %s" (abbreviate-file-name user-init-file)))
+
 (defun fff-keyboard-quit-dwim ()
   "Do-What-I-Mean behaviour for a general `keyboard-quit'.
 
