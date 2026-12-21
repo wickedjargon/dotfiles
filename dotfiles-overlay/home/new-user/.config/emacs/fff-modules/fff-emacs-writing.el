@@ -48,13 +48,29 @@
 (use-package markdown-mode
   :straight (:host github :repo "jrblevin/markdown-mode")
   :hook (markdown-mode . visual-line-mode)
+  :custom
+  ;; No checkbox buttons: a button toggles on RET and on a click.
+  ;; C-c C-c toggles instead.
+  (markdown-make-gfm-checkboxes-buttons nil)
   :bind (:map markdown-mode-map
          ;; md-mode's keys.  C-c C-c replaces markdown-mode's prefix for
          ;; compile, preview and export.
          ("M-RET" . fff-markdown-insert-dwim)
          ("C-c C-c" . fff-markdown-dwim))
   :config
-  (add-to-list 'markdown-code-lang-modes '("html" . web-mode)))
+  (add-to-list 'markdown-code-lang-modes '("html" . web-mode))
+  ;; evil-collection binds RET in normal state to `markdown-do', so RET
+  ;; on a checklist item toggles it.  Give RET back to evil (next line);
+  ;; C-c C-c toggles.  After its setup, which runs when markdown-mode
+  ;; loads, whichever of the two loads first.
+  (defun fff--markdown-free-evil-ret (&rest _)
+    (evil-define-key 'normal markdown-mode-map
+      (kbd "RET") nil
+      (kbd "<return>") nil))
+  (advice-add 'evil-collection-markdown-mode-setup :after
+              #'fff--markdown-free-evil-ret)
+  (when (fboundp 'evil-define-key)
+    (fff--markdown-free-evil-ret)))
 
 ;; generate markdown toc
 (use-package markdown-toc :straight t :defer t)
