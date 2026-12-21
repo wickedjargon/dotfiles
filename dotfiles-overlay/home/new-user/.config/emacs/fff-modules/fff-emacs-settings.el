@@ -220,8 +220,8 @@
 ;; gives such a GUI key a terminal alternative.  The alternatives are
 ;; bound in GUI frames too, beside the GUI keys, so the same keys work
 ;; everywhere.  The same table sets the bindings and is shown by
-;; `fff-tty-keys-show' (SPC h k), so the cheat sheet cannot drift from
-;; what is bound.
+;; `fff-tty-keys-show', so the cheat sheet cannot drift from what is
+;; bound.
 ;;
 ;; Entry keys:
 ;;   :gui      GUI key, or nil when the binding exists only in a tty

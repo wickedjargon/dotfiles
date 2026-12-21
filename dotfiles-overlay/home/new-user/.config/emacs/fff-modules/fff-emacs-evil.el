@@ -296,10 +296,7 @@
   "j j" #'evil-switch-to-windows-last-buffer
 
   ;; back to previous tab
-  "l l" #'tab-bar-switch-to-recent-tab
-
-  ;; terminal keys
-  "h k" #'fff-tty-keys-show)
+  "l l" #'tab-bar-switch-to-recent-tab)
 
 (defvar fff-leader-mode-alist nil
   "Alist of (MAJOR-MODE . KEYMAP): extra leader keys for one major mode.
