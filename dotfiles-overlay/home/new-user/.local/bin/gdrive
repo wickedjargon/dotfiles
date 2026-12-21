@@ -160,8 +160,8 @@ def check_free_tier(names):
             f"the {gb(FREE_LIMIT)} free tier.\n"
             f"  {DIM}now {gb(current)} (Drive, Gmail, Photos), pushing "
             f"{gb(pushing)}{RESET}")
-    info(f"Google storage after push: about {gb(projected)} of "
-         f"{gb(FREE_LIMIT)} free")
+    info(f"Google storage after push: about {gb(projected)} / "
+         f"{gb(FREE_LIMIT)} (free-tier plan)")
 
 
 # ── rclone output parsing ───────────────────────────────────────────
