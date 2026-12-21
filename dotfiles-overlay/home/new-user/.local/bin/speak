@@ -16,8 +16,9 @@ Options (for this run only):
   -u, --unwrap          Undo PDF-style hard line wrapping before speaking, so
                         soft-wrapped lines don't cause pauses mid-sentence.
                         Real paragraph breaks are preserved, and each list
-                        item (- * + 1.) keeps its own line, without its
-                        bullet, so it gets a pause. On by default.
+                        item (- * + 1.) keeps its own line, so it gets a
+                        pause; bullets are dropped, numbers are read.
+                        On by default.
   --no-unwrap           Keep line breaks as-is.
 
 Settings (persisted in ~/.config/speak/config, used by every run,
@@ -341,8 +342,9 @@ def active_window_class():
 
 
 # A markdown-style list item at the start of a line: its bullet or number
+# (the number captured, since it is read aloud)
 # and the space after it. Requiring the space keeps "-5" and "1.5" out.
-LIST_ITEM_RE = re.compile(r"^[ \t]*(?:[-*+\u2022]|\d+[.)])[ \t]+(?=\S)",
+LIST_ITEM_RE = re.compile(r"^[ \t]*(?:[-*+\u2022]|(\d+[.)]))[ \t]+(?=\S)",
                           re.MULTILINE)
 
 
@@ -355,13 +357,16 @@ def unwrap_text(text):
     a single pause.
 
     List items (- * + 1. 1)) each keep their own line, so the voice pauses
-    between them, and their bullets are dropped so they aren't read aloud.
+    between them. Bullets are dropped so they aren't read aloud; numbers
+    stay, since the order and count are worth hearing.
     """
     # Re-join words split across a line break: "exam-\nple" -> "example".
     text = re.sub(r"(\w)-\n(\w)", r"\1\2", text)
-    # Swap each list item's bullet for a sentinel that survives the joining.
+    # Put a sentinel that survives the joining before each list item, in
+    # place of its bullet; a number is kept after it.
     item = "\x01"
-    text = LIST_ITEM_RE.sub(item, text)
+    text = LIST_ITEM_RE.sub(
+        lambda m: item + (m.group(1) + " " if m.group(1) else ""), text)
     # Protect paragraph breaks (a blank line) with a sentinel before unwrapping.
     para = "\x00"
     text = re.sub(r"\n[ \t]*\n+", para, text)

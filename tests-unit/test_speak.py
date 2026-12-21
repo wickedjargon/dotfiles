@@ -314,13 +314,21 @@ class TestListItems:
         "- this is\n- a list\n- of items",
         "* this is\n* a list\n* of items",
         "+ this is\n+ a list\n+ of items",
-        "1. this is\n2. a list\n3. of items",
-        "1) this is\n2) a list\n3) of items",
         "  - this is\n  - a list\n  - of items",
         "\u2022 this is\n\u2022 a list\n\u2022 of items",
     ])
     def test_each_item_on_its_own_line(self, text):
         assert speak.unwrap_text(text) == "this is\na list\nof items"
+
+    @pytest.mark.parametrize("text", [
+        "1. this is\n2. a list\n3. of items",
+        "1) this is\n2) a list\n3) of items",
+        "  1.  this is\n  2.  a list\n  3.  of items",
+    ])
+    def test_numbers_are_kept(self, text):
+        sep = text.strip()[1]
+        assert (speak.unwrap_text(text)
+                == f"1{sep} this is\n2{sep} a list\n3{sep} of items")
 
     def test_wrapped_item_is_joined(self):
         assert (speak.unwrap_text("- a long item\n  that wraps\n- next")
