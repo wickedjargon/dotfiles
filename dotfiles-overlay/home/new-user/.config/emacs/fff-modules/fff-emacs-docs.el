@@ -36,9 +36,14 @@
   ;; evil-collection binds ]] / [[ to the next/previous page, but not the
   ;; C-j / C-k pair it gives Info for the same motion; add them.  With
   ;; `rustbooks' documents the pages are in reading order.
+  ;;
+  ;; gt goes to the book's first page, as evil-collection's gt goes to
+  ;; an Info manual's Top node.  In devdocs buffers this replaces evil's
+  ;; gt (next tab), as it does in Info.
   (with-eval-after-load 'evil
     (evil-define-key 'normal devdocs-mode-map
       (kbd "C-j") #'devdocs-next-page
-      (kbd "C-k") #'devdocs-previous-page)))
+      (kbd "C-k") #'devdocs-previous-page
+      (kbd "gt") #'devdocs-first-page)))
 
 (provide 'fff-emacs-docs)
