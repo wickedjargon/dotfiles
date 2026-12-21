@@ -9,9 +9,17 @@
 
 `gdrive`
 
+- Show what differs for only some subdirs of ~/d:
+
+`gdrive {{books}} {{images}}`
+
 - Back up ~/d:
 
 `gdrive push`
+
+- Back up only one subdir of ~/d:
+
+`gdrive push {{books}}`
 
 - Restore it on a new machine:
 

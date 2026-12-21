@@ -43,40 +43,63 @@ REMOTE_NAME = "gdrive"
 REMOTE_ROOT = f"{REMOTE_NAME}:Backup/new-user"
 HOME = os.path.expanduser("~")
 
-# name → (path relative to $HOME and to REMOTE_ROOT, rclone excludes).
-# Excluded paths are neither uploaded nor deleted in either direction; an
-# unanchored "<dir>/**" matches a directory of that name at any depth, a
-# leading "/" anchors it to the target's top.
-TARGETS = {
-    "d": ("d", ["node_modules/**", "projects/**", "/notes/**"]),
-}
+# Everything backed up here lives under ~/d, mirrored to REMOTE_ROOT/d. A
+# bare push/pull/status covers all of ~/d; naming a subdir (e.g. "books")
+# covers just ~/d/<name>, so a directory added later becomes a backup
+# target with no edit to this file.
+D = "d"
+
+# Subdirs of ~/d restored from GitHub (their own remotes), not from this
+# backup: left out of the full-d push and refused as explicit targets, so
+# they never land on unencrypted Drive.
+GIT_BACKED = ["projects", "notes"]
 
 # Excluded from every target: git repositories are backed up by their own
-# remotes, and their many small object files make Drive slow.
-GLOBAL_EXCLUDES = [".git/**"]
+# remotes and node_modules is reproducible; both are many small files that
+# make Drive slow. An unanchored "<dir>/**" matches at any depth, a leading
+# "/" anchors to the target's top.
+GLOBAL_EXCLUDES = [".git/**", "node_modules/**"]
 
-# What push/pull/status cover with no target named.
-DEFAULT_TARGETS = ["d"]
+# What push/pull/status cover with no subdir named.
+DEFAULT_TARGETS = [D]
 
 # Google's free tier: Drive, Gmail and Photos together. Push refuses to go
 # past it.
 FREE_LIMIT = 15 * 10**9
 
 
+def relpath(name):
+    """A target's path relative to both $HOME and REMOTE_ROOT."""
+    return D if name == D else f"{D}/{name}"
+
+
 def local_path(name):
-    return os.path.join(HOME, TARGETS[name][0]) + "/"
+    return os.path.join(HOME, relpath(name)) + "/"
 
 
 def remote_path(name):
-    return f"{REMOTE_ROOT}/{TARGETS[name][0]}/"
+    return f"{REMOTE_ROOT}/{relpath(name)}/"
 
 
 def label(name):
-    return f"~/{TARGETS[name][0]}"
+    return f"~/{relpath(name)}"
 
 
 def excludes(name):
-    return TARGETS[name][1] + GLOBAL_EXCLUDES
+    # The whole-d target also skips the git-backed subdirs at its top level;
+    # a single named subdir carries only the global excludes.
+    extra = [f"/{d}/**" for d in GIT_BACKED] if name == D else []
+    return extra + GLOBAL_EXCLUDES
+
+
+def subdirs():
+    """Backup-eligible subdirs of ~/d (git-backed ones excluded)."""
+    try:
+        entries = sorted(e for e in os.listdir(os.path.join(HOME, D))
+                         if os.path.isdir(os.path.join(HOME, D, e)))
+    except OSError:
+        return []
+    return [e for e in entries if e not in GIT_BACKED]
 
 
 def exclude_args(name):
@@ -101,7 +124,7 @@ def remote_configured():
 
 def local_size(name):
     """Bytes in the target's local files, honoring its excludes."""
-    skip = {p[:-3] for p in excludes(name) if p.endswith("/**")}
+    skip = {p[:-3].lstrip("/") for p in excludes(name) if p.endswith("/**")}
     total = 0
     for root, dirs, files in os.walk(local_path(name)):
         dirs[:] = [d for d in dirs if d not in skip]
@@ -243,19 +266,23 @@ def sync(names, direction, assume_yes):
 
 # ── Help + Main ─────────────────────────────────────────────────────
 HELP_TEXT = f"""\
-usage: gdrive [command] [--yes]
+usage: gdrive [command] [subdir] [--yes]
 
 Back up and restore private files on Google Drive ({REMOTE_ROOT}/).
 
 commands:
-  (none)                        compare local files with Drive
-  push                          back up ~/d to Drive (asks before deleting there)
-  pull                          restore ~/d from Drive (asks before deleting here)
+  (none) [subdir...]            compare local files (or just the named
+                                subdirs) with Drive
+  push [subdir...]              back up ~/d (or just the named subdirs) to Drive
+  pull [subdir...]              restore ~/d (or just the named subdirs) from Drive
 
-Saying no to deleting still copies new and changed files.
+Name one or more subdirs to cover only those (e.g. `gdrive push books`);
+with none the whole ~/d is covered. Push and pull ask before deleting at
+the destination — saying no still copies new and changed files.
 
-Left out: ~/d/projects and ~/d/notes (both in git, on GitHub),
-node_modules/ and .git directories (removed from Drive on push).
+Left out: ~/d/projects and ~/d/notes (both in git, on GitHub) — refused
+even when named; node_modules/ and .git directories (removed from Drive
+on push).
 
 options:
   -y, --yes                     delete without asking
@@ -265,8 +292,10 @@ the 15 GB free tier.
 
 examples:
   gdrive                        show what differs from Drive
-  gdrive push                   back up videos, books, etc. in ~/d
-  gdrive pull                   restore them on a new machine"""
+  gdrive books images           compare only those two subdirs
+  gdrive push                   back up everything in ~/d
+  gdrive push books             back up only ~/d/books
+  gdrive pull                   restore all of ~/d on a new machine"""
 
 
 def main():
@@ -289,22 +318,30 @@ def main():
                 args.remove(flag)
                 found[key] = True
 
-    command = args[0] if args else None
-    rest = args[1:]
+    # Only push/pull are commands; anything else is a subdir to compare, so
+    # `gdrive books images` shows the status of just those.
+    if args and args[0] in ("push", "pull"):
+        command, rest = args[0], args[1:]
+    else:
+        command, rest = None, args
 
     for name in rest:
-        if name not in TARGETS:
-            die(f"unknown target '{name}' (choose from: {', '.join(TARGETS)})")
+        if name == D:
+            continue
+        if name in GIT_BACKED:
+            die(f"'{name}' is restored from GitHub; refusing to back it up "
+                f"to unencrypted Drive")
+        # Status and push read local files; only pull may target a subdir
+        # that does not exist locally yet (restoring onto a fresh machine).
+        if command != "pull" and not os.path.isdir(local_path(name)):
+            die(f"no such directory ~/{D}/{name} "
+                f"(subdirs: {', '.join(subdirs()) or 'none'})")
     names = rest or DEFAULT_TARGETS
 
     if command is None:
         cmd_status(names)
-    elif command in ("push", "pull"):
-        sync(names, command, found["yes"])
     else:
-        print(f"Error: unknown command '{command}'", file=sys.stderr)
-        print("Run 'gdrive --help' for usage.", file=sys.stderr)
-        sys.exit(1)
+        sync(names, command, found["yes"])
 
 
 if __name__ == "__main__":

@@ -88,12 +88,50 @@ class TestMain:
         assert e.value.code == 0
         assert "usage: gdrive" in capsys.readouterr().out
 
-    def test_unknown_target(self, monkeypatch, capsys):
+    def test_unknown_subdir_rejected(self, monkeypatch, tmp_path, capsys):
+        (tmp_path / "d" / "books").mkdir(parents=True)
+        monkeypatch.setattr(gdrive, "HOME", str(tmp_path))
         monkeypatch.setattr(gdrive, "which", lambda _: "/usr/bin/rclone")
         monkeypatch.setattr(gdrive, "remote_configured", lambda: True)
         with pytest.raises(SystemExit):
             self._main(monkeypatch, ["push", "photos"])
-        assert "unknown target 'photos'" in capsys.readouterr().err
+        err = capsys.readouterr().err
+        assert "no such directory" in err and "books" in err  # lists choices
+
+    def test_git_backed_subdir_refused(self, monkeypatch, tmp_path, capsys):
+        # Named explicitly, a git-backed dir must still be refused — it would
+        # go to Drive unencrypted, and it is restored from GitHub anyway.
+        (tmp_path / "d" / "projects").mkdir(parents=True)
+        monkeypatch.setattr(gdrive, "HOME", str(tmp_path))
+        monkeypatch.setattr(gdrive, "which", lambda _: "/usr/bin/rclone")
+        monkeypatch.setattr(gdrive, "remote_configured", lambda: True)
+        with pytest.raises(SystemExit):
+            self._main(monkeypatch, ["push", "projects"])
+        assert "GitHub" in capsys.readouterr().err
+
+    def test_existing_subdir_selected(self, monkeypatch, tmp_path):
+        (tmp_path / "d" / "books").mkdir(parents=True)
+        monkeypatch.setattr(gdrive, "HOME", str(tmp_path))
+        monkeypatch.setattr(gdrive, "which", lambda _: "/usr/bin/rclone")
+        monkeypatch.setattr(gdrive, "remote_configured", lambda: True)
+        calls = []
+        monkeypatch.setattr(gdrive, "sync",
+                            lambda names, *a: calls.append(names))
+        self._main(monkeypatch, ["push", "books"])
+        assert calls == [["books"]]
+
+    def test_verbless_subdirs_check_status(self, monkeypatch, tmp_path):
+        # No command: the named subdirs are a status check, not an error.
+        for d in ("books", "images"):
+            (tmp_path / "d" / d).mkdir(parents=True)
+        monkeypatch.setattr(gdrive, "HOME", str(tmp_path))
+        monkeypatch.setattr(gdrive, "which", lambda _: "/usr/bin/rclone")
+        monkeypatch.setattr(gdrive, "remote_configured", lambda: True)
+        calls = []
+        monkeypatch.setattr(gdrive, "cmd_status",
+                            lambda names: calls.append(names))
+        self._main(monkeypatch, ["books", "images"])
+        assert calls == [["books", "images"]]
 
     def test_missing_remote_explains(self, monkeypatch, capsys):
         monkeypatch.setattr(gdrive, "which", lambda _: "/usr/bin/rclone")
@@ -112,9 +150,15 @@ class TestMain:
 
     def test_keys_and_git_repos_are_not_backed_up(self):
         # Drive is unencrypted: keys must never go there; notes and
-        # projects come from GitHub.
-        assert not {"ssh", "gnupg", "notes"} & set(gdrive.TARGETS)
-        assert {"projects/**", "/notes/**"} <= set(gdrive.TARGETS["d"][1])
+        # projects come from GitHub and are skipped in the whole-d push.
+        assert not {"ssh", "gnupg"} & set(gdrive.GIT_BACKED)
+        assert {"notes", "projects"} <= set(gdrive.GIT_BACKED)
+        assert {"/projects/**", "/notes/**"} <= set(gdrive.excludes("d"))
+
+    def test_named_subdir_carries_only_global_excludes(self):
+        # A single subdir is not the whole-d target, so it does not inherit
+        # the top-level projects/notes excludes.
+        assert gdrive.excludes("books") == gdrive.GLOBAL_EXCLUDES
 
     @pytest.mark.parametrize("argv,expected", [
         (["push"], ["d"]),

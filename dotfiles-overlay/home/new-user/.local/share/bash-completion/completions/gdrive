@@ -1,21 +1,34 @@
 # bash completion for gdrive
+_gdrive_subdirs() {
+    # backup-eligible subdirs of ~/d (git-backed ones excluded)
+    local e
+    [ -d "$HOME/d" ] || return
+    for e in "$HOME"/d/*/; do
+        e=${e%/}; e=${e##*/}
+        [ "$e" = projects ] || [ "$e" = notes ] && continue
+        printf '%s ' "$e"
+    done
+}
+
 _gdrive() {
-    local cur prev
+    local cur
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD-1]}"
 
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=( $(compgen -W "push pull help --help" -- "$cur") )
+        # first word: a command or, for a verb-less status check, a subdir
+        COMPREPLY=( $(compgen -W "push pull help --help $(_gdrive_subdirs)" \
+                      -- "$cur") )
         return
     fi
 
-    local cmd="${COMP_WORDS[1]}"
-    case "$cmd" in
-        push|pull)
-            COMPREPLY=( $(compgen -W "--yes" -- "$cur") )
-            ;;
+    # after a command (or after a verb-less subdir): more subdirs, plus --yes
+    # once push/pull is in play
+    local extra=""
+    case "${COMP_WORDS[1]}" in
+        push|pull) extra="--yes" ;;
     esac
+    COMPREPLY=( $(compgen -W "$(_gdrive_subdirs) $extra" -- "$cur") )
 }
 
 complete -F _gdrive gdrive
