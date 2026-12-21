@@ -48,6 +48,11 @@
 (use-package markdown-mode
   :straight (:host github :repo "jrblevin/markdown-mode")
   :hook (markdown-mode . visual-line-mode)
+  :bind (:map markdown-mode-map
+         ;; md-mode's keys.  C-c C-c replaces markdown-mode's prefix for
+         ;; compile, preview and export.
+         ("M-RET" . fff-markdown-insert-dwim)
+         ("C-c C-c" . fff-markdown-dwim))
   :config
   (add-to-list 'markdown-code-lang-modes '("html" . web-mode)))
 

@@ -377,5 +377,88 @@ but only if the buffer is read-only."
     (clipboard-kill-region (point-min) (point-max))))
 
 
+;;;; Markdown
+
+;; md-mode's two dwim commands (https://codeberg.org/rnkn/md-mode), on
+;; top of markdown-mode's own list, checkbox and table commands.
+
+(declare-function markdown-heading-at-point "markdown-mode")
+(declare-function markdown-insert-list-item "markdown-mode")
+(declare-function markdown-code-block-at-point-p "markdown-mode")
+(declare-function markdown-edit-code-block "markdown-mode")
+(declare-function markdown-do "markdown-mode")
+(declare-function markdown-footnote-text-positions "markdown-mode")
+(declare-function markdown-footnote-marker-positions "markdown-mode")
+(declare-function markdown-link-p "markdown-mode")
+(declare-function markdown-wiki-link-p "markdown-mode")
+(declare-function markdown-gfm-task-list-item-at-point "markdown-mode")
+(declare-function markdown-table-at-point-p "markdown-mode")
+(defvar markdown-regex-link-reference)
+(defvar markdown-regex-reference-definition)
+
+(defun fff--markdown-atx-hashes (&optional pos)
+  "The #s of the ATX heading on the line at POS, or nil.
+Uses markdown-mode's parse, so a # line in a code block is no heading."
+  (save-excursion
+    (when pos (goto-char pos))
+    (syntax-propertize (line-end-position))
+    (beginning-of-line)
+    (when (looking-at "\\(#+\\)[ \t]")
+      (let ((hashes (match-string-no-properties 1)))
+        ;; This check sets the match data, so read the #s first.
+        (and (markdown-heading-at-point (point)) hashes)))))
+
+(defun fff--markdown-previous-hashes ()
+  "The #s of the closest ATX heading above point, or nil."
+  (save-excursion
+    (let (hashes)
+      (while (and (not hashes) (zerop (forward-line -1)))
+        (setq hashes (fff--markdown-atx-hashes)))
+      hashes)))
+
+(defun fff-markdown-insert-dwim ()
+  "Insert the Markdown element the context calls for.
+On an empty line, insert a heading at the level of the previous
+one, or a top-level one.  On a heading, insert a new heading of the
+same level.  Anywhere else, insert a list item as
+`markdown-insert-list-item' does: a checklist item continues as an
+unchecked one."
+  (interactive)
+  (let ((hashes (fff--markdown-atx-hashes)))
+    (cond ((and (bolp) (eolp))
+           (insert (or (fff--markdown-previous-hashes) "#") " "))
+          (hashes
+           ;; Mid-heading, the rest of it becomes the new heading's text.
+           (delete-horizontal-space)
+           (insert "\n" hashes " "))
+          (t
+           (call-interactively #'markdown-insert-list-item)))))
+
+(defun fff--markdown-do-applies-p ()
+  "Non-nil if `markdown-do' has something to do at point.
+Its own tests, without its fallback of inserting a checkbox."
+  (or (markdown-footnote-text-positions)
+      (markdown-footnote-marker-positions)
+      (thing-at-point-looking-at markdown-regex-link-reference)
+      (thing-at-point-looking-at markdown-regex-reference-definition)
+      (markdown-link-p)
+      (markdown-wiki-link-p)
+      (markdown-gfm-task-list-item-at-point)
+      (markdown-table-at-point-p)))
+
+(defun fff-markdown-dwim ()
+  "Do what the Markdown at point calls for.
+In a fenced code block, edit it in an indirect buffer in the
+block's language mode.  On a checklist item, toggle it; in a table,
+align it; on a link, follow it; on a footnote or reference, jump
+to its other end, as `markdown-do' does."
+  (interactive)
+  (cond ((markdown-code-block-at-point-p)
+         (markdown-edit-code-block))
+        ((fff--markdown-do-applies-p)
+         (markdown-do))
+        (t
+         (user-error "Nothing to do here"))))
+
 (provide 'fff-text)
 ;;; fff-text.el ends here
