@@ -298,8 +298,7 @@
   ;; back to previous tab
   "l l" #'tab-bar-switch-to-recent-tab
 
-  ;; tooltip hover
-  "h h" #'fff-display-tooltip-at-point
+  ;; terminal keys
   "h k" #'fff-tty-keys-show)
 
 (defvar fff-leader-mode-alist nil
