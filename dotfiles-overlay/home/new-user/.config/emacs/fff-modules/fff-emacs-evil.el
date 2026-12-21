@@ -295,6 +295,9 @@
   ;; back to previous buffer commands
   "j j" #'evil-switch-to-windows-last-buffer
 
+  ;; back to previous tab
+  "l l" #'tab-bar-switch-to-recent-tab
+
   ;; tooltip hover
   "h h" #'fff-display-tooltip-at-point
   "h k" #'fff-tty-keys-show)
