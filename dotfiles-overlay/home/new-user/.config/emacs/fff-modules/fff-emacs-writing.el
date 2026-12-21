@@ -70,7 +70,45 @@
   (advice-add 'evil-collection-markdown-mode-setup :after
               #'fff--markdown-free-evil-ret)
   (when (fboundp 'evil-define-key)
-    (fff--markdown-free-evil-ret)))
+    (fff--markdown-free-evil-ret))
+
+  ;; Paragraph motions move by blocks of text between blank lines, as in
+  ;; other modes.  markdown-mode's own stop at every list item: its
+  ;; `paragraph-start' makes each item a paragraph.  That stays for
+  ;; filling, so M-q still fills one item; only the motions change.
+  ;; Remapped, so {/} and SPC [ / SPC ] (and the [ / ] repeat keys) all
+  ;; use them in markdown buffers.
+  (with-eval-after-load 'evil
+    (evil-define-motion fff-markdown-forward-paragraph (count)
+      "Move to the end of the COUNT-th next block of text.
+A block is text between blank lines; list items do not split it."
+      :jump t
+      :type exclusive
+      (let ((paragraph-start (default-value 'paragraph-start))
+            (paragraph-separate (default-value 'paragraph-separate)))
+        (evil-forward-paragraph count)))
+
+    (evil-define-motion fff-markdown-backward-paragraph (count)
+      "Move to the beginning of the COUNT-th previous block of text.
+A block is text between blank lines; list items do not split it."
+      :jump t
+      :type exclusive
+      (let ((paragraph-start (default-value 'paragraph-start))
+            (paragraph-separate (default-value 'paragraph-separate)))
+        (evil-backward-paragraph count)))
+
+    ;; Keep [ / ] repeating after them, as after evil's own.
+    (put 'fff-markdown-forward-paragraph 'repeat-map 'fff-paragraph-repeat-map)
+    (put 'fff-markdown-backward-paragraph 'repeat-map 'fff-paragraph-repeat-map)
+
+    (keymap-set markdown-mode-map "<remap> <markdown-forward-paragraph>"
+                #'fff-markdown-forward-paragraph)
+    (keymap-set markdown-mode-map "<remap> <markdown-backward-paragraph>"
+                #'fff-markdown-backward-paragraph)
+    (keymap-set markdown-mode-map "<remap> <evil-forward-paragraph>"
+                #'fff-markdown-forward-paragraph)
+    (keymap-set markdown-mode-map "<remap> <evil-backward-paragraph>"
+                #'fff-markdown-backward-paragraph)))
 
 ;; generate markdown toc
 (use-package markdown-toc :straight t :defer t)
