@@ -1,12 +1,16 @@
 #!/bin/sh
 
 # Restart xob positioned on the internal display.
-# Detects internal monitor geometry via xrandr and rewrites
-# the position/length in ~/.config/xob/styles.cfg with absolute
-# pixel offsets so the bar always appears on the laptop screen.
+# Builds ~/.config/xob/styles.cfg from the styles.cfg.in template (which
+# dotfiles deploys and theme colours), replacing its position/length with
+# absolute pixel offsets for the internal monitor, found via xrandr, so the
+# bar always appears on the laptop screen. xob's relative positions span all
+# monitors together. Without an internal monitor the template's own
+# positions are kept.
 
 PIPE="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/xobpipe"
 STYLES="$HOME/.config/xob/styles.cfg"
+TEMPLATE="$STYLES.in"
 
 # Get internal display name (LVDS, eDP, etc.)
 get_internal() {
@@ -37,14 +41,18 @@ if [ -n "$geom" ]; then
     bar_x=$((off_x + (width - bar_len) / 2))
     # Place bar at 90% height (y is top edge of bar)
     bar_y=$((off_y + height * 9 / 10))
+fi
 
-    # Rewrite position/length in styles.cfg (use absolute offsets)
-    if [ -f "$STYLES" ]; then
-        sed -i \
+# Generate styles.cfg from the template (use absolute offsets when known)
+if [ -f "$TEMPLATE" ]; then
+    if [ -n "$geom" ]; then
+        sed \
             -e "s|x = {[^}]*}|x = {relative = 0; offset = $bar_x;}|" \
             -e "s|y = {[^}]*}|y = {relative = 0; offset = $bar_y;}|" \
             -e "s|length = {[^}]*}|length = {relative = 0; offset = $bar_len;}|" \
-            "$STYLES"
+            "$TEMPLATE" > "$STYLES.tmp" && mv "$STYLES.tmp" "$STYLES"
+    else
+        cp "$TEMPLATE" "$STYLES"
     fi
 fi
 

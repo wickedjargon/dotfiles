@@ -35,7 +35,7 @@ THEME_MANAGED="
 .config/zathura/zathurarc
 .config/dunst/dunstrc
 .config/dmenu/config
-.config/xob/styles.cfg
+.config/xob/styles.cfg.in
 .config/theme-mode
 .config/bspwm/bspwmrc
 .config/rofi/config.rasi

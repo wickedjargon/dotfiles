@@ -80,7 +80,7 @@ def fake_home(tmp_path, monkeypatch):
     # XOB
     xob = home / ".config" / "xob"
     xob.mkdir(parents=True)
-    (xob / "styles.cfg").write_text(
+    (xob / "styles.cfg.in").write_text(
         "default = {\n"
         "    color = {\n"
         "        normal = {\n"
@@ -406,7 +406,7 @@ class TestBspwm:
 class TestXob:
     def test_switch_to_light(self, fake_home):
         theme_mod.switch_xob(theme_mod.THEMES["light"])
-        content = (fake_home / ".config" / "xob" / "styles.cfg").read_text()
+        content = (fake_home / ".config" / "xob" / "styles.cfg.in").read_text()
         assert '"#3584e4"' in content  # xob_fg light (Arc blue)
         assert '"#e0e0e1"' in content  # xob_bg light
         assert '"#d0d0d0"' in content  # xob_border light
@@ -414,13 +414,13 @@ class TestXob:
     def test_switch_to_dark(self, fake_home):
         theme_mod.switch_xob(theme_mod.THEMES["light"])
         theme_mod.switch_xob(theme_mod.THEMES["dark"])
-        content = (fake_home / ".config" / "xob" / "styles.cfg").read_text()
+        content = (fake_home / ".config" / "xob" / "styles.cfg.in").read_text()
         assert '"#5294e2"' in content
         assert '"#383C4A"' in content
         assert '"#2b2e39"' in content
 
     def test_missing_config(self, fake_home):
-        os.remove(str(fake_home / ".config" / "xob" / "styles.cfg"))
+        os.remove(str(fake_home / ".config" / "xob" / "styles.cfg.in"))
         theme_mod.switch_xob(theme_mod.THEMES["light"])
 
 

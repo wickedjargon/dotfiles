@@ -494,8 +494,12 @@ def switch_bspwm(theme):
 
 
 def switch_xob(theme):
-    """Update ~/.config/xob/styles.cfg colors."""
-    path = os.path.join(HOME, ".config", "xob", "styles.cfg")
+    """Update the colors in ~/.config/xob/styles.cfg.in.
+
+    That is the template xob-restart builds styles.cfg from (run by
+    restart_services), so the colors survive every restart.
+    """
+    path = os.path.join(HOME, ".config", "xob", "styles.cfg.in")
     if not os.path.exists(path):
         print("  xob → skipped (config not found)")
         return

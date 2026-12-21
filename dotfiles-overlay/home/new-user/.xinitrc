@@ -40,6 +40,7 @@ XOB_PIPE="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/xobpipe"
 if [ ! -p "$XOB_PIPE" ]; then
     mkfifo "$XOB_PIPE"
 fi
-tail -f "$XOB_PIPE" | xob &
+# xob-restart builds styles.cfg for the laptop screen, then starts xob.
+"$HOME/.local/scripts/xob-restart"
 
 exec bspwm
