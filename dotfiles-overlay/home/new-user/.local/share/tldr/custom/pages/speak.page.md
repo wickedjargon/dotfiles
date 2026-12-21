@@ -4,7 +4,7 @@
 > When offline, uses the configured offline engine (espeak by default).
 > With no arguments, speaks the highlighted text (X selection).
 > Running it again while speaking stops playback (toggle).
-> PDF-style hard line wrapping is undone by default (see unwrap setting).
+> PDF-style hard line wrapping is undone by default (see unwrap setting); list items keep a pause each.
 > URLs are read as their host (google.com) and citation markers like [12] are skipped.
 > A selection that is all comment is read without its markers (//, #, ;;, /* */ ...).
 

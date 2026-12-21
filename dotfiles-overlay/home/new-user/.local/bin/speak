@@ -15,7 +15,9 @@ Options (for this run only):
                         choice: edge (online), kokoro, or espeak.
   -u, --unwrap          Undo PDF-style hard line wrapping before speaking, so
                         soft-wrapped lines don't cause pauses mid-sentence.
-                        Real paragraph breaks are preserved. On by default.
+                        Real paragraph breaks are preserved, and each list
+                        item (- * + 1.) keeps its own line, without its
+                        bullet, so it gets a pause. On by default.
   --no-unwrap           Keep line breaks as-is.
 
 Settings (persisted in ~/.config/speak/config, used by every run,
@@ -338,6 +340,12 @@ def active_window_class():
         return ""
 
 
+# A markdown-style list item at the start of a line: its bullet or number
+# and the space after it. Requiring the space keeps "-5" and "1.5" out.
+LIST_ITEM_RE = re.compile(r"^[ \t]*(?:[-*+\u2022]|\d+[.)])[ \t]+(?=\S)",
+                          re.MULTILINE)
+
+
 def unwrap_text(text):
     """Undo PDF-style hard line wrapping so TTS doesn't pause mid-sentence.
 
@@ -345,16 +353,25 @@ def unwrap_text(text):
     break, so a single sentence is read in choppy fragments. Join soft-wrapped
     lines back into spaces while keeping real paragraph breaks (blank lines) as
     a single pause.
+
+    List items (- * + 1. 1)) each keep their own line, so the voice pauses
+    between them, and their bullets are dropped so they aren't read aloud.
     """
     # Re-join words split across a line break: "exam-\nple" -> "example".
     text = re.sub(r"(\w)-\n(\w)", r"\1\2", text)
+    # Swap each list item's bullet for a sentinel that survives the joining.
+    item = "\x01"
+    text = LIST_ITEM_RE.sub(item, text)
     # Protect paragraph breaks (a blank line) with a sentinel before unwrapping.
     para = "\x00"
     text = re.sub(r"\n[ \t]*\n+", para, text)
     # A lone newline within a paragraph is a soft wrap -> space.
     text = re.sub(r"\s*\n\s*", " ", text)
-    # Restore paragraph breaks as real newlines (a natural TTS pause).
+    # Restore list items and paragraph breaks as real newlines (a natural TTS
+    # pause); a paragraph break before an item is still only one.
+    text = re.sub(r"[ \t]*" + item, "\n", text)
     text = text.replace(para, "\n")
+    text = re.sub(r"\n{2,}", "\n", text)
     # Collapse runs of spaces/tabs left behind.
     text = re.sub(r"[ \t]+", " ", text)
     return text.strip()
@@ -413,7 +430,8 @@ LINE_COMMENT_MARKERS = [
     r"%+",         # LaTeX, MATLAB, Erlang, Prolog
     r"'",          # Visual Basic
     r"!",          # Fortran
-    r"\*",         # the middle lines of a /* */ block
+    # Not "*": a lone "* " line is a markdown list item. The middle lines of
+    # a /* */ block lose their stars as part of the block (BLOCK_COMMENTS).
     r">(?:[ \t]*>)*",  # quoted email replies
 ]
 

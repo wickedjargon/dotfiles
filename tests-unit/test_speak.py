@@ -181,6 +181,8 @@ class TestComments:
         "#!/bin/bash",
         "'Tis the season",
         "!important",
+        # A markdown list: "* " lines are bullets, not block comment lines.
+        "* this is\n* a list\n* of items",
         # Prose.
         "Save 50% today -- offer ends Friday.",
         "Just a sentence.",
@@ -305,3 +307,40 @@ class TestFailureReport:
         assert speak.stop_if_speaking() is True
         os.waitpid(pid, 0)
         assert not env.notes.exists()
+
+
+class TestListItems:
+    @pytest.mark.parametrize("text", [
+        "- this is\n- a list\n- of items",
+        "* this is\n* a list\n* of items",
+        "+ this is\n+ a list\n+ of items",
+        "1. this is\n2. a list\n3. of items",
+        "1) this is\n2) a list\n3) of items",
+        "  - this is\n  - a list\n  - of items",
+        "\u2022 this is\n\u2022 a list\n\u2022 of items",
+    ])
+    def test_each_item_on_its_own_line(self, text):
+        assert speak.unwrap_text(text) == "this is\na list\nof items"
+
+    def test_wrapped_item_is_joined(self):
+        assert (speak.unwrap_text("- a long item\n  that wraps\n- next")
+                == "a long item that wraps\nnext")
+
+    def test_list_after_paragraph(self):
+        assert (speak.unwrap_text("You need:\n\n- apples\n- pears")
+                == "You need:\napples\npears")
+
+    def test_list_in_a_comment(self):
+        assert (spoken("# You need:\n# - apples\n# - pears")
+                == "You need:\napples\npears")
+
+    @pytest.mark.parametrize("text, expected", [
+        ("the total is\n-5 degrees", "the total is -5 degrees"),
+        ("version\n1.5 is out", "version 1.5 is out"),
+    ])
+    def test_not_list_items(self, text, expected):
+        assert speak.unwrap_text(text) == expected
+
+    def test_star_block_comment_still_stripped(self):
+        assert (spoken("/*\n * Install the packages\n * then run the tests.\n */")
+                == "Install the packages then run the tests.")
