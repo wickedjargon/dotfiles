@@ -6,6 +6,7 @@
 > Running it again while speaking stops playback (toggle).
 > PDF-style hard line wrapping is undone by default (see unwrap setting).
 > URLs are read as their host (google.com) and citation markers like [12] are skipped.
+> A selection that is all comment is read without its markers (//, #, ;;, /* */ ...).
 
 - Speak the current selection:
 

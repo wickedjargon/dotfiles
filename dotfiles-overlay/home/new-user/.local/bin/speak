@@ -36,6 +36,11 @@ including keybindings):
                         e.g. speak --voices en-GB. --refresh re-fetches
                         the cached list.
 
+A selection that is all comment is read without its comment markers:
+every line starts with the same marker (// # ;; -- % and others), or it
+is one block comment (/* */, <!-- -->, docstrings and others). Its lines are
+joined into sentences. A selection with any code in it is read as is.
+
 Before speaking, URLs are shortened to their host (https://www.google.com/
 is read as "google.com") and Wikipedia-style citation markers such as [12],
 [a], [note 3] and [citation needed] are dropped.
@@ -395,6 +400,92 @@ def clean_text(text):
     return re.sub(r"[ \t]{2,}", " ", text)
 
 
+# Comment markers that start a line, one per family. A line is a comment of
+# that family when, after its indentation, the marker is followed by a space
+# or ends the line: "# note" and "#" are, "#include" and "--verbose" aren't.
+LINE_COMMENT_MARKERS = [
+    r"//+!?",      # C, C++, C#, Java, JS, TS, Go, Rust (///, //!), Kotlin,
+                   # Swift, Dart, PHP, Scala, Zig, SCSS, Less
+    r"#+",         # bash, Python, Ruby, Perl, R, PHP, YAML, TOML, Makefile,
+                   # PowerShell, Elixir, Julia, Nix, Nim
+    r";+",         # Emacs Lisp, Common Lisp, Clojure, Scheme, assembly, INI
+    r"--+",        # SQL, Lua, Haskell, Elm, Ada
+    r"%+",         # LaTeX, MATLAB, Erlang, Prolog
+    r"'",          # Visual Basic
+    r"!",          # Fortran
+    r"\*",         # the middle lines of a /* */ block
+    r">(?:[ \t]*>)*",  # quoted email replies
+]
+
+# Block comments as (opener, closer) regexps. The whole selection must be
+# one block: it opens with the opener, closes with the closer, and the
+# closer appears nowhere in between.
+BLOCK_COMMENTS = [
+    (r"\{/\*+", r"\*+/\}"),      # JSX {/* */}
+    (r"/\*+!?", r"\*+/"),        # C, C++, C#, Java, JS, TS, Go, Rust, CSS,
+                                 # SQL, PHP, Kotlin, Swift
+    (r"<!--+", r"--+>"),         # HTML, XML, Markdown, Vue, Svelte
+    (r"\{-", r"-\}"),            # Haskell, Elm
+    (r"\(\*+", r"\*+\)"),        # OCaml, F#, Pascal
+    (r"#\|", r"\|#"),            # Common Lisp, Scheme
+    (r"#=", r"=#"),              # Julia
+    (r"--\[=*\[", r"\]=*\]"),    # Lua
+    (r'"""', r'"""'),            # Python docstrings
+    (r"'''", r"'''"),
+]
+
+
+def strip_line_comments(lines, marker):
+    """LINES without MARKER at their start, or None if a line lacks it."""
+    pattern = re.compile(r"[ \t]*(?:" + marker + r")(?=[ \t]|$)[ \t]?")
+    out = []
+    for line in lines:
+        if not line.strip():
+            out.append("")
+            continue
+        m = pattern.match(line)
+        if not m:
+            return None
+        out.append(line[m.end():].rstrip())
+    return out
+
+
+def strip_comment_markers(text):
+    """Return (TEXT without comment markers, whether it was a comment).
+
+    Only a selection that is all comment changes: every non-blank line
+    starts with the same line-comment marker, or the whole selection is one
+    block comment. Anything with code in it is returned as it was, so text
+    meant to be heard is never cut.
+    """
+    body = text.strip()
+    if not body:
+        return text, False
+    for opener, closer in BLOCK_COMMENTS:
+        m = re.match(opener, body)
+        end = re.search(r"(?:" + closer + r")\Z", body)
+        if not (m and end) or end.start() < m.end():
+            continue
+        inner = body[m.end():end.start()]
+        if re.search(closer, inner):
+            return text, False
+        lines = inner.splitlines()
+        # Javadoc style: " * " at the start of every line after the opener's.
+        rest = lines[1:]
+        starred = strip_line_comments(rest, r"\*")
+        if starred is not None and any(line.strip() for line in rest):
+            lines = lines[:1] + starred
+        return "\n".join(lines).strip(), True
+    lines = body.splitlines()
+    for marker in LINE_COMMENT_MARKERS:
+        if re.match(r"[ \t]*(?:" + marker + r")(?=[ \t]|$)", lines[0]):
+            stripped = strip_line_comments(lines, marker)
+            if stripped is None:
+                return text, False
+            return "\n".join(stripped).strip(), True
+    return text, False
+
+
 def get_text(argv, clipboard_apps=("zathura",)):
     if argv == ["-"]:
         return sys.stdin.read()
@@ -538,7 +629,9 @@ def main(argv):
         if a.strip()
     ]
     text = get_text(args, clipboard_apps)
-    if unwrap_flag:
+    text, was_comment = strip_comment_markers(text)
+    # Comments are always hard-wrapped: join their lines whatever unwrap says.
+    if unwrap_flag or was_comment:
         text = unwrap_text(text)
     text = clean_text(text).strip()
     if not text:

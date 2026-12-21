@@ -64,6 +64,147 @@ class TestCitations:
         assert speak.clean_text("x[0] index") == "x index"
 
 
+def spoken(text):
+    """What speak reads for TEXT: comment markers off, lines joined."""
+    text, was_comment = speak.strip_comment_markers(text)
+    return speak.unwrap_text(text) if was_comment else text
+
+
+FRUITS = """\
+// A basket of fruits in the form of a hash map needs to be defined. The key
+// represents the name of the fruit and the value represents how many of that
+// particular fruit is in the basket. You have to put at least 3 different
+// types of fruits (e.g. apple, banana, mango) in the basket and the total count
+// of all the fruits should be at least 5.
+"""
+
+FRUITS_SPOKEN = (
+    "A basket of fruits in the form of a hash map needs to be defined. The key"
+    " represents the name of the fruit and the value represents how many of"
+    " that particular fruit is in the basket. You have to put at least 3"
+    " different types of fruits (e.g. apple, banana, mango) in the basket and"
+    " the total count of all the fruits should be at least 5."
+)
+
+
+class TestComments:
+    def test_fruit_basket(self):
+        assert spoken(FRUITS) == FRUITS_SPOKEN
+
+    @pytest.mark.parametrize("lang, text", [
+        # The languages in daily use.
+        ("bash", "# Install the packages\n# then run the tests."),
+        ("python", "    # Install the packages\n    # then run the tests."),
+        ("rust", "/// Install the packages\n/// then run the tests."),
+        ("rust inner doc", "//! Install the packages\n//! then run the tests."),
+        ("go", "\t// Install the packages\n\t// then run the tests."),
+        ("elisp", ";; Install the packages\n;; then run the tests."),
+        ("elisp header", ";;; Install the packages\n;; then run the tests."),
+        ("javascript", "// Install the packages\n// then run the tests."),
+        ("typescript", "  // Install the packages\n  // then run the tests."),
+        ("c", "/* Install the packages\n   then run the tests. */"),
+        ("c++", "// Install the packages\n// then run the tests."),
+        # Popular languages.
+        ("java", "/**\n * Install the packages\n * then run the tests.\n */"),
+        ("c#", "/// Install the packages\n/// then run the tests."),
+        ("php", "# Install the packages\n# then run the tests."),
+        ("ruby", "# Install the packages\n# then run the tests."),
+        ("kotlin", "/* Install the packages\n * then run the tests.\n */"),
+        ("swift", "// Install the packages\n// then run the tests."),
+        ("sql", "-- Install the packages\n-- then run the tests."),
+        ("sql block", "/* Install the packages\n   then run the tests. */"),
+        ("lua", "-- Install the packages\n-- then run the tests."),
+        ("lua block", "--[[ Install the packages\n   then run the tests. ]]"),
+        ("haskell", "-- Install the packages\n-- then run the tests."),
+        ("haskell block", "{- Install the packages\n   then run the tests. -}"),
+        ("r", "# Install the packages\n# then run the tests."),
+        ("perl", "# Install the packages\n# then run the tests."),
+        ("matlab", "% Install the packages\n% then run the tests."),
+        ("latex", "%% Install the packages\n%% then run the tests."),
+        ("erlang", "%% Install the packages\n%% then run the tests."),
+        ("visual basic", "' Install the packages\n' then run the tests."),
+        ("fortran", "! Install the packages\n! then run the tests."),
+        ("assembly", "; Install the packages\n; then run the tests."),
+        ("clojure", ";; Install the packages\n;; then run the tests."),
+        ("common lisp block", "#| Install the packages\n   then run the tests. |#"),
+        ("ocaml", "(* Install the packages\n   then run the tests. *)"),
+        ("julia block", "#= Install the packages\n   then run the tests. =#"),
+        ("yaml", "# Install the packages\n# then run the tests."),
+        ("toml", "# Install the packages\n# then run the tests."),
+        ("python docstring",
+         '"""Install the packages\n    then run the tests.\n    """'),
+        ("python single-quote docstring",
+         "'''Install the packages\nthen run the tests.'''"),
+        # Web languages.
+        ("html", "<!-- Install the packages\n     then run the tests. -->"),
+        ("xml", "<!--\n  Install the packages\n  then run the tests.\n-->"),
+        ("css", "/* Install the packages\n   then run the tests. */"),
+        ("scss", "// Install the packages\n// then run the tests."),
+        ("jsdoc", "  /**\n   * Install the packages\n   * then run the tests.\n   */"),
+        ("jsx", "{/* Install the packages\n    then run the tests. */}"),
+        ("vue/svelte", "<!-- Install the packages then run the tests. -->"),
+        # Not a language: quoted email.
+        ("email quote", "> Install the packages\n> then run the tests."),
+        ("nested quote", "> > Install the packages\n> > then run the tests."),
+    ])
+    def test_markers_dropped(self, lang, text):
+        assert spoken(text) == "Install the packages then run the tests."
+
+    def test_single_line(self):
+        assert spoken("# Install the packages.") == "Install the packages."
+
+    def test_marker_only_line_keeps_paragraphs(self):
+        assert (spoken("// First paragraph.\n//\n// Second paragraph.")
+                == "First paragraph.\nSecond paragraph.")
+
+    def test_rust_doc_keeps_inner_code_spans(self):
+        assert (spoken("/// Returns `None` when\n/// the basket is empty.")
+                == "Returns `None` when the basket is empty.")
+
+    @pytest.mark.parametrize("text", [
+        # Your own prefixes are not markers.
+        "jj hello my\njj name is freddie",
+        # Code anywhere in the selection: read as is.
+        "# Read the config\ncfg = load_config()",
+        "// Count the fruits\nlet n = basket.len();",
+        "/* first */ int x = 1; /* second */",
+        "<!-- nav --><nav>Home</nav><!-- /nav -->",
+        '"""Docstring."""\ndef f(): pass',
+        # Trailing comments are not stripped.
+        "x = 1  # the count",
+        # Different markers on different lines.
+        "// first line\n# second line",
+        # A marker not followed by a space is not a comment.
+        "#include <stdio.h>\n#include <stdlib.h>",
+        "--verbose  print more\n--quiet  print less",
+        "#rust is great",
+        "#!/bin/bash",
+        "'Tis the season",
+        "!important",
+        # Prose.
+        "Save 50% today -- offer ends Friday.",
+        "Just a sentence.",
+        "",
+    ])
+    def test_left_alone(self, text):
+        assert speak.strip_comment_markers(text) == (text, False)
+
+    def test_comment_joined_even_with_unwrap_off(self, tmp_path, monkeypatch):
+        out = tmp_path / "out"
+        fake = tmp_path / "espeak-ng"
+        fake.write_text(f"#!/bin/sh\ncat > {out}\n")
+        fake.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+        monkeypatch.setattr(speak, "RUNTIME", str(tmp_path))
+        monkeypatch.setattr(speak, "PIDFILE", tmp_path / "speak.pid")
+        monkeypatch.setattr(speak, "CONFIG_FILE", tmp_path / "cfg" / "config")
+        speak.main(["--engine", "espeak", "--no-unwrap", FRUITS])
+        pid = int((tmp_path / "speak.pid").read_text())
+        os.waitpid(pid, 0)
+        assert out.read_text().strip() == FRUITS_SPOKEN
+
+
 class TestStdinLaunch:
     def test_long_text_reaches_engine(self, tmp_path, monkeypatch):
         """Text past Linux's 128 KiB per-string limit still launches."""
