@@ -2,5 +2,6 @@
   "theme": "auto",
   "permissions": {
     "defaultMode": "bypassPermissions"
-  }
+  },
+  "skipDangerousModePermissionPrompt": true
 }
