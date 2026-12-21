@@ -107,6 +107,7 @@ value stops straight.el before it clones, builds or activates."
 
 (dolist (feature '(fff-files
                    fff-buffers
+                   fff-devdocs
                    fff-text
                    fff-evil
                    fff-shell
