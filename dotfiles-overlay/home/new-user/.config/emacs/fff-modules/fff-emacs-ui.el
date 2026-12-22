@@ -21,6 +21,7 @@
   (setq doom-modeline-modal t)              ;; Show evil state in modeline (NORMAL, INSERT, etc.)
   (setq doom-modeline-modal-icon nil)       ;; Use text labels instead of icons (better for terminal)
   (setq doom-modeline-env-enable-rust nil)
+  (setq doom-modeline-env-enable-python nil)
   ;; Just the basename in the modeline, and no name at all in file and
   ;; Dired buffers: the header line shows their project-relative path (see
   ;; `fff-header-line-mode').
@@ -29,6 +30,45 @@
   (setq doom-modeline-icon nil)
   :config
   (doom-modeline-mode +1)
+
+  (defun fff-doom-modeline-state-words (args)
+    "Spell out doom-modeline's buffer state markers as words.
+ARGS are those of `doom-modeline-buffer-file-state-icon': (ICON UNICODE
+TEXT FACE).  With icons off TEXT is what is shown, a single character
+that is easy to miss: * for unsaved changes, % for read-only, ^ for
+narrowed.  Read-only is only spelled out in file buffers; elsewhere
+(Dired, Help, Info...) it is the normal state, so it is left out."
+    (pcase-let ((`(,icon ,unicode ,text ,face) args))
+      (list icon unicode
+            (pcase text
+              ("%1+" "MODIFIED")
+              ("%1*" (if buffer-file-name "READ-ONLY" ""))
+              ;; Comes after one of the two above when both apply.
+              ("^" " NARROWED")
+              (_ text))
+            face)))
+  (advice-add 'doom-modeline-buffer-file-state-icon
+              :filter-args #'fff-doom-modeline-state-words)
+
+  (defun fff-doom-modeline-battery-words (args)
+    "Label the battery percentage with a word.
+ARGS are those of `doom-modeline-battery-icon': (ICON UNICODE TEXT
+FACE).  With icons off TEXT is what is shown: a dash that means nothing,
+or ! under 10%.  Show BAT instead, LOW under 10%, and CHG while
+charging, which doom-modeline otherwise tells by color alone."
+    (pcase-let ((`(,icon ,unicode ,text ,face) args))
+      (list icon unicode
+            (cond ((not (member text '("-" "!"))) text)
+                  ((eq face 'doom-modeline-battery-charging) "CHG")
+                  ((equal text "!") "LOW")
+                  (t "BAT"))
+            face)))
+  (advice-add 'doom-modeline-battery-icon
+              :filter-args #'fff-doom-modeline-battery-words)
+  ;; `doom-modeline-mode' above already read the battery once, before the
+  ;; advice; read it again so the label is right from the start instead of
+  ;; after the first periodic update.
+  (doom-modeline-update-battery-status)
   (set-face-attribute 'mode-line nil :box nil)
   (set-face-attribute 'mode-line-inactive nil :box nil)
   (advice-add 'doom-modeline--create-hud-image :filter-args
