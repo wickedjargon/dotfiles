@@ -419,38 +419,54 @@ elsewhere (Ibuffer, Info, Magit...) keep the theme's own look.
 Attributes are filled in by `fff-header-line-style' from
 `fff-header-line-variant'.")
 
+(defface fff-header-line-active nil
+  "Face of the whole header line in the selected window.
+Attributes are filled in by `fff-header-line-style'.")
+
+(defface fff-header-line-inactive nil
+  "Face of the whole header line in windows that are not selected.
+Attributes are filled in by `fff-header-line-style'.")
+
 (defface fff-header-line-file nil
   "Face of the file name, the last part of the header-line path.
 Attributes are filled in by `fff-header-line-style'.")
 
-(defface fff-header-line-root nil
-  "Face of the project name, the first part of the header-line path.
+(defface fff-header-line-file-inactive nil
+  "Face of the file name in windows that are not selected.
 Attributes are filled in by `fff-header-line-style'.")
 
 (defvar fff-header-line-variants
-  '((crumb-tint    :bold t :bg header-line)
-    (tint-mono     :bold t :bg header-line :mono t)
-    (tint-rule     :bold t :bg header-line :rule t)
-    (tint-accent   :bold t :bg header-line :root t
-                   :file-face font-lock-function-name-face)
-    (tint-light    :bg header-line)
-    (tint-tall     :bold t :bg header-line :pad 2)
-    (tint-soft     :bold t :bg hl-line)
-    (tint-inactive :bold t :bg mode-line-inactive))
+  (let ((bar (lambda (height)
+               ;; The mode line's colors, active and inactive.  The path
+               ;; trunk (all but the last part) of the active bar is in the
+               ;; inactive mode line's text color.
+               `(:bg mode-line-active :file-fg mode-line-active :bold t
+                 :fg mode-line-inactive :height ,height
+                 :inactive (:bg mode-line-inactive :fg mode-line-inactive
+                            :file-fg mode-line-inactive)))))
+    `((ml-grey    ,@(funcall bar 1.0))
+      (ml-grey-90 ,@(funcall bar 0.9))
+      (ml-grey-85 ,@(funcall bar 0.85))
+      (ml-grey-80 ,@(funcall bar 0.8))
+      (ml-grey-75 ,@(funcall bar 0.75))))
   "Looks of the path header line, as (NAME . TRAITS).
-`fff-header-line-select-variant' picks one, with a live preview.  All show dim
-directories joined with \" › \" and a bright file name, padded, starting
-where the buffer text starts.  TRAITS is a plist:
-  :bg FACE          take the background from FACE, not `default'
+`fff-header-line-select-variant' picks one, with a live preview.  All
+show the path parts joined with \" › \", padded, starting where the
+buffer text starts.  TRAITS is a plist; every color is the name of a
+face to take it from, so the looks follow the theme:
+  :bg FACE          background (default: `default')
+  :fg FACE          text color of the directories (default: `shadow')
+  :file-fg FACE     text color of the file name (default: `default')
   :bold BOOL        bold file name
-  :mono BOOL        the default (code) font, not `variable-pitch'
   :rule BOOL        thin line under the bar
-  :root BOOL        project name as bright as the file name
-  :file-face FACE   take the file name's color from FACE, not `default'
+  :inactive PLIST   the five traits above again, for windows that are
+                    not selected; what it leaves out stays the same
+  :height NUMBER    text size as a share of the buffer's, e.g. 0.85
+  :mono BOOL        the default (code) font, not `variable-pitch'
   :pad NUMBER       multiply the vertical padding
   :sep STRING       separator between path parts, instead of \" › \"")
 
-(defvar fff-header-line-variant 'tint-soft
+(defvar fff-header-line-variant 'ml-grey-80
   "Current look of the path header line; see `fff-header-line-variants'.")
 
 (defun fff-header-line--trait (trait)
@@ -512,77 +528,115 @@ changes its file (\\[write-file], a rename) gets the right path."
     (remove-hook 'after-set-visited-file-name-hook #'fff-header-line--turn-on)))
 
 (defun fff-header-line--render ()
-  "Render `fff-header-line--path' for `fff-header-line-variant'."
+  "Render `fff-header-line--path' for `fff-header-line-variant'.
+The colors go on the text itself, which is stretched to the window's
+right edge to fill the bar: Emacs 30 has no inactive `header-line' face,
+and a face remap is per buffer, not per window, so this is how a window
+that is not selected gets its own colors."
   (when fff-header-line--path
-    (let* ((parts (split-string fff-header-line--path "/" t))
+    (let* ((selected (mode-line-window-selected-p))
+           (parts (split-string fff-header-line--path "/" t))
            ;; Keep the leading slash of an absolute path as its own part.
            (parts (if (string-prefix-p "/" fff-header-line--path)
                       (cons "/" parts)
                     parts))
-           (last (1- (length parts)))
-           (n -1))
-      (concat
-       ;; The header line starts at the window edge; skip the fringe and
-       ;; margin so the path starts where the buffer text does.
-       (propertize " " 'display '(space :width (+ left-fringe left-margin)))
-       (mapconcat (lambda (part)
-                    (setq n (1+ n))
-                    (cond ((= n last)
-                           (propertize part 'face 'fff-header-line-file))
-                          ((= n 0)
-                           (propertize part 'face 'fff-header-line-root))
-                          (t part)))
-                  parts
-                  (or (fff-header-line--trait :sep) " › "))))))
+           (file (propertize (car (last parts))
+                             'face (if selected
+                                       'fff-header-line-file
+                                     'fff-header-line-file-inactive)))
+           (line (concat
+                  ;; The header line starts at the window edge; skip the
+                  ;; fringe and margin so the path starts where the buffer
+                  ;; text does.
+                  (propertize " " 'display
+                              '(space :width (+ left-fringe left-margin)))
+                  (mapconcat #'identity
+                             (append (butlast parts) (list file))
+                             (or (fff-header-line--trait :sep) " › "))
+                  (propertize " " 'display
+                              '(space :align-to
+                                      (+ right right-fringe right-margin))))))
+      (add-face-text-property 0 (length line)
+                              (if selected
+                                  'fff-header-line-active
+                                'fff-header-line-inactive)
+                              t line)
+      line)))
 
-(defun fff-header-line-style (&rest _)
-  "Set up the header-line faces for `fff-header-line-variant'.
-Colors are looked up in the current theme by face (`default', `shadow',
-`header-line'...), never hard-coded, so this is also added to
-`enable-theme-functions' to re-apply after a theme change."
-  (let* ((bg-face (or (fff-header-line--trait :bg) 'default))
-         (bg (progn
-               ;; `hl-line' is not defined until its library is loaded.
-               (when (eq bg-face 'hl-line) (require 'hl-line))
-               (face-attribute bg-face :background nil t)))
-         (dim (face-attribute 'shadow :foreground nil t))
-         (bright (face-attribute 'default :foreground nil t))
+(defun fff-header-line--style-bar (bar-face file-face traits)
+  "Give BAR-FACE and FILE-FACE the colors that TRAITS ask for.
+TRAITS is a plist of the color traits in `fff-header-line-variants'."
+  (let* ((color-of
+          (lambda (trait fallback attribute)
+            (let ((face (or (plist-get traits trait) fallback)))
+              ;; `hl-line' is not defined until its library is loaded.
+              (when (eq face 'hl-line) (require 'hl-line))
+              ;; Nor are doom-modeline's faces until it is.
+              (face-attribute (if (facep face) face fallback)
+                              attribute nil t))))
          ;; A terminal or batch frame may have no real color to give
          ;; (`unspecified-bg'); then leave out what needs one.
          (color-p (lambda (c) (and (stringp c)
                                    (not (string-prefix-p "unspecified" c)))))
-         (reset '(:background unspecified :foreground unspecified
-                  :family unspecified :slant unspecified :weight unspecified
-                  :box unspecified :underline unspecified
-                  :overline unspecified)))
-    (dolist (face '(fff-header-line fff-header-line-file fff-header-line-root))
-      (apply #'set-face-attribute face nil reset))
+         (bg (funcall color-of :bg 'default :background))
+         (fg (funcall color-of :fg 'shadow :foreground)))
     (set-face-attribute
-     'fff-header-line nil
+     bar-face nil
      :background bg
-     :foreground dim
-     :family (if (fff-header-line--trait :mono)
-                 (face-attribute 'default :family nil t)
-               (face-attribute 'variable-pitch :family nil t))
-     :weight 'normal :slant 'normal :overline nil
-     :underline (and (fff-header-line--trait :rule)
-                     (if (funcall color-p dim)
-                         (list :color dim :style 'line :position t)
+     :foreground fg
+     :underline (and (plist-get traits :rule)
+                     (if (funcall color-p fg)
+                         (list :color fg :style 'line :position t)
                        t))
      ;; Vertical padding: a box in the bar's own color.
      :box (and (funcall color-p bg)
                (list :line-width
                      (cons 1 (round (* (or (fff-header-line--trait :pad) 1)
-                                       (max 2 (/ (frame-char-height) 6)))))
+                                       (max 1 (/ (frame-char-height) 12)))))
                      :color bg)))
     (set-face-attribute
-     'fff-header-line-file nil
-     :weight (if (fff-header-line--trait :bold) 'bold 'normal)
-     :foreground (if-let* ((face (fff-header-line--trait :file-face)))
-                     (face-attribute face :foreground nil t)
-                   bright))
-    (when (fff-header-line--trait :root)
-      (set-face-attribute 'fff-header-line-root nil :foreground bright))))
+     file-face nil
+     :weight (if (plist-get traits :bold) 'bold 'normal)
+     :foreground (funcall color-of :file-fg 'default :foreground))))
+
+(defun fff-header-line-style (&rest _)
+  "Set up the header-line faces for `fff-header-line-variant'.
+Colors are looked up in the current theme by face (`default', `shadow',
+`hl-line'...), never hard-coded, so this is also added to
+`enable-theme-functions' to re-apply after a theme change."
+  (let* ((traits (alist-get fff-header-line-variant fff-header-line-variants))
+         (inactive (copy-sequence traits))
+         (reset '(:background unspecified :foreground unspecified
+                  :family unspecified :height unspecified
+                  :slant unspecified :weight unspecified
+                  :box unspecified :underline unspecified
+                  :overline unspecified)))
+    ;; The inactive traits are the active ones with :inactive laid on top.
+    (let ((overrides (plist-get traits :inactive)))
+      (while overrides
+        (setq inactive (plist-put inactive (pop overrides) (pop overrides)))))
+    (dolist (face '(fff-header-line
+                    fff-header-line-active fff-header-line-inactive
+                    fff-header-line-file fff-header-line-file-inactive))
+      (apply #'set-face-attribute face nil reset))
+    (fff-header-line--style-bar 'fff-header-line-active
+                                'fff-header-line-file traits)
+    (fff-header-line--style-bar 'fff-header-line-inactive
+                                'fff-header-line-file-inactive inactive)
+    ;; The remapped `header-line' itself: the font, and the active colors
+    ;; for anything the text does not cover.
+    (set-face-attribute
+     'fff-header-line nil
+     :family (if (plist-get traits :mono)
+                 (face-attribute 'default :family nil t)
+               (face-attribute 'variable-pitch :family nil t))
+     ;; A share of the buffer's text size, so it follows the font size
+     ;; and `text-scale-mode' instead of being a fixed size.
+     :height (or (plist-get traits :height) 1.0)
+     :weight 'normal :slant 'normal :overline nil :underline nil
+     :background (face-attribute 'fff-header-line-active :background)
+     :foreground (face-attribute 'fff-header-line-active :foreground)
+     :box (face-attribute 'fff-header-line-active :box))))
 
 (defun fff-header-line--set-variant (name)
   "Switch the path header line to the look NAME, a symbol, right away."

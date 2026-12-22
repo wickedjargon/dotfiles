@@ -133,7 +133,7 @@ def test_header_line_shows_project_path_in_any_mode(startup_output):
     lines = [line for line in startup_output.stderr.splitlines()
              if line.startswith("HEADER-LINE ")]
     assert len(lines) == 1, startup_output.stderr[-4000:]
-    assert re.fullmatch(r"HEADER-LINE \s*fff-proj\w* › \.gitignore", lines[0])
+    assert re.fullmatch(r"HEADER-LINE \s*fff-proj\w* › \.gitignore\s*", lines[0])
 
 
 def test_window_stool_uses_outline_context_in_markdown(startup_output):

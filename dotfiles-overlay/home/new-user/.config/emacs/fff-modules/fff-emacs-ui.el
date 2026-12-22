@@ -54,6 +54,8 @@
 ;; Re-apply on theme loads to pick up the new theme's colors.
 (add-hook 'enable-theme-functions #'fff-header-line-style)
 (fff-header-line-style)
+;; Some looks take colors from doom-modeline's faces.
+(with-eval-after-load 'doom-modeline (fff-header-line-style))
 
 (use-package time
   :ensure nil
