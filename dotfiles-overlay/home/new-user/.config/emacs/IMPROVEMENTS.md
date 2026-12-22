@@ -309,6 +309,74 @@ has been built or run, the names are from reading the package sources.
 - **Check first**: how devdocs records the document and the language of
   each code block.
 
+### Third-party packages with a built-in alternative
+
+Noted 2026-12-22, for Emacs 30.1 with 59 third-party packages. Nothing
+here was tested. The Emacs 31 points are from its development branch:
+check them against the release notes.
+
+Emacs 30, a clean swap:
+
+- **`modus-themes`**: an older version ships with Emacs. Dropping the
+  package only costs the latest theme tweaks.
+
+Emacs 30, a built-in exists but something is lost:
+
+| Package | Built-in | What would be lost |
+|---------|----------|--------------------|
+| `vertico` | `fido-vertical-mode` (the `emacs-q` script uses it) | Vertico's speed and extensions; Prescient sorting |
+| `marginalia` | `completions-detailed` | Most annotations; the custom key-binding column |
+| `corfu` | `completion-preview-mode` (new in 30) | The popup list: it shows one inline suggestion |
+| `cape` | `dabbrev-capf` for words in buffers | File-path completion (`cape-file`) |
+| `evil-anzu` | `isearch-lazy-count` | Possibly the count in the mode line; depends on how evil searches |
+| `pulsar` | `pulse.el` functions | The ready-made setup; the hooks would be hand-written |
+| `dumb-jump` | `etags-regen-mode` (new in 30) | Jumping without tags; it is tag-based |
+| `magit`, `git-timemachine` | `vc` (`vc-dir`, `vc-annotate`, `vc-region-history`) | Most of Magit's interface |
+| `pdf-tools` | `doc-view` | Speed, text selection, search quality |
+| `aggressive-indent` | `electric-indent-mode` | Re-indenting of surrounding code while typing |
+
+None of these is recommended for its own sake: each trades a chosen
+feature for one less package.
+
+Emacs 31, should become replaceable:
+
+- **`corfu-terminal`**: Emacs 31 draws child frames in a terminal, so
+  Corfu's popup works in `emacs -nw` by itself. The config already
+  checks for this (`tty-child-frames`).
+- **`treesit-auto`**: Emacs 31 has its own switches for using
+  tree-sitter modes automatically and installing missing grammars.
+- **`markdown-mode`**: Emacs 31 has a built-in `markdown-ts-mode`. It
+  is new and much smaller, so expect to lose commands; `gh-md` and the
+  `edit-indirect` use depend on `markdown-mode` too.
+
+Suggested: `modus-themes` now, if the newest Modus is not needed;
+`corfu-terminal` and `treesit-auto` on moving to Emacs 31.
+
+No built-in equivalent: `rainbow-delimiters`, `hl-todo`,
+`expand-region`, `xclip`, `git-gutter`, `evil` and its add-ons,
+`consult`, `embark`, `prescient`, `devdocs`, `denote`, `sly`, `vterm`,
+`nov`, `emms`, `iedit`, `window-stool`, `web-mode`, `emmet-mode`.
+
+### straight.el to the built-in `:vc`
+
+Discussed 2026-12-22, not decided. In Emacs 30 use-package has a
+built-in `:vc` keyword (the `vc-use-package` add-on is only for Emacs
+29); `package.el` would replace straight.el.
+
+- **Works the same**: installing from your own repository
+  (`:vc (:url "https://github.com/wickedjargon/window-stool")`), and
+  editing a package in place (it is a git checkout under `elpa/`).
+- **Gain**: no third-party package manager to bootstrap.
+- **Loss**: no lockfile of every package's commit, so `emsync`'s
+  snapshot and restore have no direct replacement (about 1,000 lines
+  and their tests are built on straight). Revisions can be pinned per
+  package by hand.
+- **Unknown**: the effect on startup time; not measured.
+- **Work**: 59 `:straight` entries, the bootstrap in `init.el`, the
+  advice that disables `package.el` commands.
+- **If tried**: in a scratch copy first, to measure startup and see
+  what `emsync` would need.
+
 ---
 
 ## Part F: changed, not yet confirmed in a real Emacs
