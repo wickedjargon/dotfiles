@@ -241,6 +241,9 @@
   ;; search and replace
   "r r" #'fff-evil-regex-search
 
+  ;; speak the selection or the paragraph aloud; again to stop
+  "s s" #'fff-speak
+
   ;; narrow
   "n n" #'narrow-to-region
   "n N" #'widen

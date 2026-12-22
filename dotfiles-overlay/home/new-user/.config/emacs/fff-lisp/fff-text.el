@@ -460,5 +460,44 @@ to its other end, as `markdown-do' does."
         (t
          (user-error "Nothing to do here"))))
 
+(defvar evil-visual-beginning)
+(defvar evil-visual-end)
+(declare-function pulsar-highlight-pulse "pulsar")
+
+(defun fff-speak ()
+  "Speak the selection aloud, or the paragraph at point without one.
+While something is being spoken, stop it instead.  Uses the `speak'
+script, like Super+s outside Emacs.  A paragraph that it starts to
+speak is flashed, to show what was picked."
+  (interactive)
+  (let* ((visual (eq (bound-and-true-p evil-state) 'visual))
+         (selection (or visual (use-region-p)))
+         (bounds (cond (visual (cons evil-visual-beginning evil-visual-end))
+                       (selection (cons (region-beginning) (region-end)))
+                       ;; The paragraph, without the blank lines around it.
+                       (t (save-excursion
+                            (forward-paragraph)
+                            (skip-chars-backward " \t\n")
+                            (let ((end (point)))
+                              (backward-paragraph)
+                              (skip-chars-forward " \t\n")
+                              (cons (point) (max (point) end)))))))
+         (text (string-trim
+                (buffer-substring-no-properties (car bounds) (cdr bounds)))))
+    (when (string-empty-p text)
+      (user-error "Nothing to speak here"))
+    (unless (executable-find "speak")
+      (user-error "The speak script is not installed"))
+    ;; Not a selection, which shows already, and not when this press
+    ;; stops the playback: speak keeps a pidfile while it is speaking.
+    (when (and (not selection)
+               (not (file-exists-p
+                     (expand-file-name "speak.pid"
+                                       (or (getenv "XDG_RUNTIME_DIR") "/tmp"))))
+               (require 'pulsar nil t))
+      (pulsar-highlight-pulse bounds))
+    ;; 0: do not wait for it.  --toggle: stop if it is already speaking.
+    (call-process-region text nil "speak" nil 0 nil "--toggle" "-")))
+
 (provide 'fff-text)
 ;;; fff-text.el ends here
