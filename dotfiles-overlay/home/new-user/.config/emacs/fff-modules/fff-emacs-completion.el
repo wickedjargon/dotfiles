@@ -167,6 +167,8 @@ Emacs Lisp, \" *eglot doc*\" for eglot, ...), not to one buffer name.  Not
   (corfu-prescient-mode +1)
   (prescient-persist-mode +1))
 
+;; need this to get file completions at point, for example, start typing a
+;; path in text /home/ff/...
 (use-package cape
   :straight t
   :defer t                              ; its capfs are autoloaded

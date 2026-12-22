@@ -357,6 +357,9 @@ C-@ opens it too, for terminals: see `fff-tty-keys'.")
   :config
   (global-evil-surround-mode +1))
 
+;; this gets me inc / dec number at point
+;; for example, try C-c a, C-c x, or
+;; or C-c g a and C-c g x
 (use-package evil-numbers :straight t :defer t)
 
 ;; use * / # to go to the next word under cursor

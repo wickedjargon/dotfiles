@@ -111,6 +111,8 @@ directory of the current file, so the search stays in that directory."
 
 (use-package edit-indirect :straight t :defer t)
 
+;; just ry adding text to the immediate left of a
+;; ( in a multi-line lisp expression and you'll see what it does
 (use-package aggressive-indent
   :straight t
   :hook
