@@ -408,8 +408,8 @@ not under ROOT."
 
 (defvar-local fff-header-line--path nil
   "Cached project-relative path shown in the header line.
-A file's path never changes, so it is computed once by
-`fff-header-line-mode' rather than on every redisplay.")
+Computed by `fff-header-line-mode' when it is turned on, rather than
+on every redisplay; Dired turns it on again after each read-in.")
 
 (defface fff-header-line nil
   "Look of the header line in buffers that show the project path.
@@ -461,32 +461,44 @@ where the buffer text starts.  TRAITS is a plist:
 (defvar-local fff-header-line--remap nil
   "Cookie of this buffer's `header-line' -> `fff-header-line' remap.")
 
+(defun fff-header-line--target ()
+  "Return the path the header line is about, or nil if there is none.
+The visited file, or in Dired the directory being listed."
+  (cond (buffer-file-name)
+        ((derived-mode-p 'dired-mode)
+         (directory-file-name (expand-file-name default-directory)))))
+
 (define-minor-mode fff-header-line-mode
   "Show the current file's project-relative path in the header line.
-Turned on in every file-visiting buffer by
-`fff-global-header-line-mode'."
+In Dired, the directory's.  Turned on in every file-visiting and Dired
+buffer by `fff-global-header-line-mode'."
   :lighter nil
   (when fff-header-line--remap
     (face-remap-remove-relative fff-header-line--remap)
     (setq fff-header-line--remap nil))
   (if (not fff-header-line-mode)
       (progn (kill-local-variable 'header-line-format)
-             (kill-local-variable 'fff-header-line--path))
+             (kill-local-variable 'fff-header-line--path)
+             (kill-local-variable 'doom-modeline-buffer-name)
+             ;; Show Dired's own top header again (see
+             ;; `fff-dired-header-line-refresh').
+             (remove-from-invisibility-spec 'fff-dired-top-header))
     (setq-local fff-header-line--path
-                (when buffer-file-name
-                  (let ((root (fff-project-root default-directory)))
-                    (if root
-                        (fff-project-short-path buffer-file-name root)
-                      (abbreviate-file-name buffer-file-name)))))
+                (when-let* ((target (fff-header-line--target)))
+                  (or (when-let* ((root (fff-project-root default-directory)))
+                        (fff-project-short-path target root))
+                      (abbreviate-file-name target))))
     (setq-local fff-header-line--remap
                 (face-remap-add-relative 'header-line 'fff-header-line))
+    ;; The header line names the buffer, so the modeline need not.
+    (setq-local doom-modeline-buffer-name nil)
     (setq-local header-line-format '((:eval (fff-header-line--render))))))
 
 (defun fff-header-line--turn-on ()
-  "Enable `fff-header-line-mode' if the buffer visits a file.
+  "Enable `fff-header-line-mode' if the buffer visits a file or is Dired.
 Also on `after-set-visited-file-name-hook', so a buffer that gains or
-changes its file (\[write-file], a rename) gets the right path."
-  (when buffer-file-name
+changes its file (\\[write-file], a rename) gets the right path."
+  (when (fff-header-line--target)
     (fff-header-line-mode 1)))
 
 ;; A globalized minor mode is the stock way to say "in every buffer,

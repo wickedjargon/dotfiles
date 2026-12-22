@@ -21,8 +21,9 @@
   (setq doom-modeline-modal t)              ;; Show evil state in modeline (NORMAL, INSERT, etc.)
   (setq doom-modeline-modal-icon nil)       ;; Use text labels instead of icons (better for terminal)
   (setq doom-modeline-env-enable-rust nil)
-  ;; Just the basename in the modeline; the project-relative path lives in
-  ;; the header line (see `fff-header-line-mode').
+  ;; Just the basename in the modeline, and no name at all in file and
+  ;; Dired buffers: the header line shows their project-relative path (see
+  ;; `fff-header-line-mode').
   (setq doom-modeline-buffer-file-name-style 'file-name)
   (setq doom-modeline-time-analogue-clock nil)
   (setq doom-modeline-icon nil)

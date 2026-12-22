@@ -56,27 +56,27 @@ absolute path that Dired's subdir functions read."
   ;; Runs on first read, on revert and after inserting a subdir (i).
   (add-hook 'dired-after-readin-hook #'fff-dired-apply-short-headers)
 
-  (defun fff-dired--modeline-label (&rest _)
-    "Show only the Dired directory's own name in the modeline.
-Dired buffers visit no file, so doom-modeline would otherwise show the
-plain buffer name.  The full project-relative path is already shown in
-the Dired directory header, so the modeline stays minimal and long paths
-no longer crowd its other segments."
-    (when (derived-mode-p 'dired-mode)
-      (let ((name (file-name-nondirectory
-                   (directory-file-name (expand-file-name default-directory)))))
-        (setq doom-modeline--buffer-file-name
-              (propertize (if (string-empty-p name) "/" name)
-                          'face 'doom-modeline-buffer-file
-                          'mouse-face 'doom-modeline-highlight
-                          'help-echo "Buffer directory
-mouse-1: Previous buffer\nmouse-3: Next buffer"
-                          'local-map mode-line-buffer-identification-keymap)))))
-  (with-eval-after-load 'doom-modeline
-    (advice-add 'doom-modeline-update-buffer-file-name
-                :after #'fff-dired--modeline-label))
-  ;; Recompute on readin so navigating/reverting a reused buffer updates.
-  (add-hook 'dired-after-readin-hook #'doom-modeline-update-buffer-file-name))
+  (defun fff-dired-header-line-refresh (&rest _)
+    "Put the Dired directory in the header line, not in the buffer.
+Refresh the header-line path (a Dired buffer can change directory) and
+hide the buffer's top directory header, which the header line replaces.
+The line is only hidden: Dired still reads the directory from it.
+Headers of subdirs inserted with \\[dired-maybe-insert-subdir] stay,
+since the header line shows one path only."
+    (when (bound-and-true-p fff-header-line-mode)
+      (fff-header-line-mode 1)
+      (add-to-invisibility-spec 'fff-dired-top-header)
+      (save-restriction
+        ;; Inserting a subdir runs this hook narrowed to that subdir.
+        (widen)
+        (save-excursion
+          (goto-char (point-min))
+          (when (looking-at "^  /.*:\n")
+            (let ((inhibit-read-only t))
+              (put-text-property (match-beginning 0) (match-end 0)
+                                 'invisible 'fff-dired-top-header)))))))
+  ;; After `fff-dired-apply-short-headers' (depth 90).
+  (add-hook 'dired-after-readin-hook #'fff-dired-header-line-refresh 90))
 
 (use-package dired-subtree
   :straight t
