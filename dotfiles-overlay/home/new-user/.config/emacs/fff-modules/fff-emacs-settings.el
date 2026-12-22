@@ -22,12 +22,13 @@
   (setq evil-want-C-d-scroll t)
   (setq evil-want-fine-undo t))
 
-(fff-configure
-  ;; for youtube change it to this:
-  ;; (set-face-attribute 'default nil :height 150)
+;; for youtube change it to 150
+(defvar fff-default-font-height 195
+  "Height of the `default' face at startup, in 1/10 pt.
+`fff-reset-font-size' (SPC )) goes back to it.")
 
-  ;; setting font height
-  (set-face-attribute 'default nil :height 195))
+(fff-configure
+  (set-face-attribute 'default nil :height fff-default-font-height))
 
 (fff-configure
   ;; hooks

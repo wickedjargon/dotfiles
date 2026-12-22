@@ -198,10 +198,14 @@
   ;; eval
   "e e" #'eval-last-sexp
 
-  ;; text scaling
+  ;; text scaling: this buffer only
   "0" #'fff-set-scale-to-zero
   "=" #'text-scale-increase
   "-" #'text-scale-decrease
+  ;; font size: everywhere, modeline and minibuffer too (shifted keys)
+  ")" #'fff-reset-font-size
+  "+" #'fff-increase-font-size
+  "_" #'fff-decrease-font-size
 
   ;; embark
   "RET" #'embark-dwim
@@ -406,7 +410,10 @@ C-@ opens it too, for terminals: see `fff-tty-keys'.")
     :repeat t
     "=" #'text-scale-increase
     "-" #'text-scale-decrease
-    "0" #'fff-set-scale-to-zero)
+    "0" #'fff-set-scale-to-zero
+    "+" #'fff-increase-font-size
+    "_" #'fff-decrease-font-size
+    ")" #'fff-reset-font-size)
 
   (defvar-keymap fff-expand-region-repeat-map
     :repeat t

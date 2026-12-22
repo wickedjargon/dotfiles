@@ -24,19 +24,33 @@
       (global-display-line-numbers-mode +1)
       (message "centered window mode off"))))
 
+;; Global font size: unlike `text-scale-increase' (one buffer only), these
+;; change the `default' face itself, so every buffer, the modeline and the
+;; minibuffer all follow.  SPC + / SPC _ / SPC ), next to the per-buffer
+;; SPC = / SPC - / SPC 0.
+
 (defun fff-increase-font-size ()
-  "Increase the font size."
+  "Increase the font size everywhere, by 10 (1 pt)."
   (interactive)
-  (let ((current-height (face-attribute 'default :height)))
-    (set-face-attribute 'default nil :height (+ current-height 10))
-    (message "Font size increased")))
+  (let ((height (+ (face-attribute 'default :height) 10)))
+    (set-face-attribute 'default nil :height height)
+    (message "Font height %d" height)))
 
 (defun fff-decrease-font-size ()
-  "Decrease the font size."
+  "Decrease the font size everywhere, by 10 (1 pt)."
   (interactive)
-  (let ((current-height (face-attribute 'default :height)))
-    (set-face-attribute 'default nil :height (- current-height 10))
-    (message "Font size decreased")))
+  (let ((height (- (face-attribute 'default :height) 10)))
+    (set-face-attribute 'default nil :height height)
+    (message "Font height %d" height)))
+
+(defun fff-reset-font-size ()
+  "Set the font size everywhere back to `fff-default-font-height'."
+  (interactive)
+  (let ((height (if (boundp 'fff-default-font-height)
+                    fff-default-font-height
+                  195)))
+    (set-face-attribute 'default nil :height height)
+    (message "Font height %d" height)))
 
 (defun fff-toggle-flymake-highlight ()
   "Toggle the highlighting of errors and warnings in Flymake."
