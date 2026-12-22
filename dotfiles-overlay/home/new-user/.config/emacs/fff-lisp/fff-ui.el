@@ -8,6 +8,19 @@
 
 ;;;; Theme and Display
 
+(defun fff-current-theme ()
+  "Show the current theme in the echo area.
+If more than one theme is enabled, the first one wins where they
+overlap; the others are listed after it."
+  (interactive)
+  (message "%s"
+           (pcase custom-enabled-themes
+             ('() "No theme enabled (Emacs defaults)")
+             (`(,theme) (format "Theme: %s" theme))
+             (`(,theme . ,rest)
+              (format "Theme: %s (also enabled: %s)" theme
+                      (mapconcat #'symbol-name rest ", "))))))
+
 (defun fff-set-scale-to-zero ()
   (interactive)
   (text-scale-set 0))
