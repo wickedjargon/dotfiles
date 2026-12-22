@@ -109,6 +109,14 @@
   (setq create-lockfiles nil))                            ;; no .#file lockfile litter
 
 (fff-configure
+  ;; kill ring and clipboard
+  ;; Text copied in another program goes into the kill ring before an
+  ;; Emacs kill or yank replaces the clipboard, so it is not lost.
+  (setq save-interprogram-paste-before-kill t)
+  ;; Killing the same text twice in a row adds one entry, not two.
+  (setq kill-do-not-save-duplicates t))
+
+(fff-configure
   (setq custom-safe-themes t)                             ;; make all themes safe
   (setq inhibit-startup-message t)                        ;; no splash screen
   (setq use-short-answers t)                              ;; just type `y`, not `yes`

@@ -12,6 +12,10 @@
 (defvar fff-completion-source-properties nil
   "Completion properties saved by `corfu-move-to-minibuffer'.")
 
+;; A minibuffer opened from inside another shows its depth before the
+;; prompt, as stock Emacs does: "[2] Find file: ".
+(add-hook 'fff-first-input-hook #'minibuffer-depth-indicate-mode)
+
 (use-package vertico :straight t :defer t
   :init
   (setq enable-recursive-minibuffers t)
