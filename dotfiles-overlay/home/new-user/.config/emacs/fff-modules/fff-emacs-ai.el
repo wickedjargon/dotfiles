@@ -17,7 +17,20 @@
   :straight (acp :type git :host github :repo "xenodium/acp.el")
   :defer t)
 
-;; Start with M-x agent-shell-anthropic-start-claude-code (or `SPC g a').
+;; Start with M-x agent-shell-anthropic-start-claude-code (or `SPC g G');
+;; `SPC g g' reuses the most recent Claude buffer, starting one if none.
+(defun fff-switch-or-create-claude ()
+  "Switch to the most recent Claude (agent-shell) buffer, or start one.
+Mirrors `fff-switch-or-create-eshell' (SPC t t), but for Claude Code:
+reuse the most recently used shell when one exists, otherwise start a
+fresh session (what `agent-shell-anthropic-start-claude-code', SPC g G,
+always does)."
+  (interactive)
+  (if-let* (((fboundp 'agent-shell-buffers))
+            (buffers (agent-shell-buffers)))
+      (switch-to-buffer (car buffers))
+    (agent-shell-anthropic-start-claude-code)))
+
 (use-package agent-shell
   :straight (agent-shell :type git :host github :repo "xenodium/agent-shell")
   :defer t

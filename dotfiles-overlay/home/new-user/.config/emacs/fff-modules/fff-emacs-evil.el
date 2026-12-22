@@ -261,7 +261,8 @@
   "t p" #'terminal-here
 
   ;; claude code
-  "g g" #'agent-shell-anthropic-start-claude-code
+  "g g" #'fff-switch-or-create-claude
+  "g G" #'agent-shell-anthropic-start-claude-code
 
   ;; x: C-x prefixes
   "x b" #'switch-to-buffer
