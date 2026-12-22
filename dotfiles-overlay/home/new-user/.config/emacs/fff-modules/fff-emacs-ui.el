@@ -45,11 +45,12 @@
                          (new-bottom (max 0 (- new-total new-top))))
                     (list face1 face2 width target-height new-top new-bottom))))))
 
-;; The header line (project path) blends into the buffer, like VS Code's
-;; breadcrumb.  Only in buffers showing the path: the look lives in the
-;; `fff-header-line' face, remapped buffer-locally, so Ibuffer, Info etc.
-;; keep the theme's header line.  Re-apply on theme loads to pick up the
-;; new theme's colors.
+;; The header line (project path) is a breadcrumb bar: dim directories, a
+;; bright file name, on a background taken from the theme.  The look is
+;; `fff-header-line-variant' (try others with
+;; `fff-header-line-select-variant') and lives in the `fff-header-line'
+;; face, remapped buffer-locally, so Ibuffer, Info etc. keep their own.
+;; Re-apply on theme loads to pick up the new theme's colors.
 (add-hook 'enable-theme-functions #'fff-header-line-style)
 (fff-header-line-style)
 

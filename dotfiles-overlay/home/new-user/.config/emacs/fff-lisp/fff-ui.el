@@ -401,9 +401,49 @@ A file's path never changes, so it is computed once by
 (defface fff-header-line nil
   "Look of the header line in buffers that show the project path.
 Applied through a buffer-local remap of `header-line' by
-`fff-header-line-mode', so header lines elsewhere (Ibuffer, Info,
-Magit...) keep the theme's own look.  Attributes are filled in by
-`fff-header-line-style'.")
+`fff-header-line-mode', on top of `header-line', so header lines
+elsewhere (Ibuffer, Info, Magit...) keep the theme's own look.
+Attributes are filled in by `fff-header-line-style' from
+`fff-header-line-variant'.")
+
+(defface fff-header-line-file nil
+  "Face of the file name, the last part of the header-line path.
+Attributes are filled in by `fff-header-line-style'.")
+
+(defface fff-header-line-root nil
+  "Face of the project name, the first part of the header-line path.
+Attributes are filled in by `fff-header-line-style'.")
+
+(defvar fff-header-line-variants
+  '((crumb-tint    :bold t :bg header-line)
+    (tint-mono     :bold t :bg header-line :mono t)
+    (tint-rule     :bold t :bg header-line :rule t)
+    (tint-accent   :bold t :bg header-line :root t
+                   :file-face font-lock-function-name-face)
+    (tint-light    :bg header-line)
+    (tint-tall     :bold t :bg header-line :pad 2)
+    (tint-soft     :bold t :bg hl-line)
+    (tint-inactive :bold t :bg mode-line-inactive))
+  "Looks of the path header line, as (NAME . TRAITS).
+`fff-header-line-select-variant' picks one, with a live preview.  All show dim
+directories joined with \" › \" and a bright file name, padded, starting
+where the buffer text starts.  TRAITS is a plist:
+  :bg FACE          take the background from FACE, not `default'
+  :bold BOOL        bold file name
+  :mono BOOL        the default (code) font, not `variable-pitch'
+  :rule BOOL        thin line under the bar
+  :root BOOL        project name as bright as the file name
+  :file-face FACE   take the file name's color from FACE, not `default'
+  :pad NUMBER       multiply the vertical padding
+  :sep STRING       separator between path parts, instead of \" › \"")
+
+(defvar fff-header-line-variant 'tint-soft
+  "Current look of the path header line; see `fff-header-line-variants'.")
+
+(defun fff-header-line--trait (trait)
+  "Return TRAIT of the current `fff-header-line-variant'."
+  (plist-get (alist-get fff-header-line-variant fff-header-line-variants)
+             trait))
 
 (defvar-local fff-header-line--remap nil
   "Cookie of this buffer's `header-line' -> `fff-header-line' remap.")
@@ -447,27 +487,106 @@ changes its file (\[write-file], a rename) gets the right path."
     (remove-hook 'after-set-visited-file-name-hook #'fff-header-line--turn-on)))
 
 (defun fff-header-line--render ()
-  "Render `fff-header-line--path' with a trailing colon, like a Dired header.
-Flush with the window's left edge."
+  "Render `fff-header-line--path' for `fff-header-line-variant'."
   (when fff-header-line--path
-    (concat fff-header-line--path ":")))
+    (let* ((parts (split-string fff-header-line--path "/" t))
+           ;; Keep the leading slash of an absolute path as its own part.
+           (parts (if (string-prefix-p "/" fff-header-line--path)
+                      (cons "/" parts)
+                    parts))
+           (last (1- (length parts)))
+           (n -1))
+      (concat
+       ;; The header line starts at the window edge; skip the fringe and
+       ;; margin so the path starts where the buffer text does.
+       (propertize " " 'display '(space :width (+ left-fringe left-margin)))
+       (mapconcat (lambda (part)
+                    (setq n (1+ n))
+                    (cond ((= n last)
+                           (propertize part 'face 'fff-header-line-file))
+                          ((= n 0)
+                           (propertize part 'face 'fff-header-line-root))
+                          (t part)))
+                  parts
+                  (or (fff-header-line--trait :sep) " › "))))))
 
 (defun fff-header-line-style (&rest _)
-  "Make `fff-header-line' blend into the buffer, like VS Code's breadcrumb.
-Buffer background, italic text colored like a comment, in the
-proportional (`variable-pitch') font, and no border.  The colors are
-copied from the current theme, so this is also added to
-`enable-theme-functions' to re-apply after a theme change.  The global
-`header-line' face is left alone."
-  (set-face-attribute 'fff-header-line nil
-                      :background (face-attribute 'default :background nil t)
-                      :foreground (face-attribute 'font-lock-comment-face
-                                                  :foreground nil t)
-                      :slant 'italic
-                      :family (face-attribute 'variable-pitch :family nil t)
-                      :box nil
-                      :underline nil
-                      :overline nil))
+  "Set up the header-line faces for `fff-header-line-variant'.
+Colors are looked up in the current theme by face (`default', `shadow',
+`header-line'...), never hard-coded, so this is also added to
+`enable-theme-functions' to re-apply after a theme change."
+  (let* ((bg-face (or (fff-header-line--trait :bg) 'default))
+         (bg (progn
+               ;; `hl-line' is not defined until its library is loaded.
+               (when (eq bg-face 'hl-line) (require 'hl-line))
+               (face-attribute bg-face :background nil t)))
+         (dim (face-attribute 'shadow :foreground nil t))
+         (bright (face-attribute 'default :foreground nil t))
+         ;; A terminal or batch frame may have no real color to give
+         ;; (`unspecified-bg'); then leave out what needs one.
+         (color-p (lambda (c) (and (stringp c)
+                                   (not (string-prefix-p "unspecified" c)))))
+         (reset '(:background unspecified :foreground unspecified
+                  :family unspecified :slant unspecified :weight unspecified
+                  :box unspecified :underline unspecified
+                  :overline unspecified)))
+    (dolist (face '(fff-header-line fff-header-line-file fff-header-line-root))
+      (apply #'set-face-attribute face nil reset))
+    (set-face-attribute
+     'fff-header-line nil
+     :background bg
+     :foreground dim
+     :family (if (fff-header-line--trait :mono)
+                 (face-attribute 'default :family nil t)
+               (face-attribute 'variable-pitch :family nil t))
+     :weight 'normal :slant 'normal :overline nil
+     :underline (and (fff-header-line--trait :rule)
+                     (if (funcall color-p dim)
+                         (list :color dim :style 'line :position t)
+                       t))
+     ;; Vertical padding: a box in the bar's own color.
+     :box (and (funcall color-p bg)
+               (list :line-width
+                     (cons 1 (round (* (or (fff-header-line--trait :pad) 1)
+                                       (max 2 (/ (frame-char-height) 6)))))
+                     :color bg)))
+    (set-face-attribute
+     'fff-header-line-file nil
+     :weight (if (fff-header-line--trait :bold) 'bold 'normal)
+     :foreground (if-let* ((face (fff-header-line--trait :file-face)))
+                     (face-attribute face :foreground nil t)
+                   bright))
+    (when (fff-header-line--trait :root)
+      (set-face-attribute 'fff-header-line-root nil :foreground bright))))
+
+(defun fff-header-line--set-variant (name)
+  "Switch the path header line to the look NAME, a symbol, right away."
+  (setq fff-header-line-variant name)
+  (fff-header-line-style)
+  (force-mode-line-update t))
+
+(defun fff-header-line-select-variant ()
+  "Pick a look for the path header line, previewing each candidate.
+Moving through the candidates applies each one at once; RET keeps the
+selected look and C-g goes back to the one before.  The choice lasts
+for the session.  To keep one, set `fff-header-line-variant'."
+  (interactive)
+  (require 'consult)
+  (let ((saved fff-header-line-variant))
+    (consult--read
+     (mapcar (lambda (variant) (symbol-name (car variant)))
+             fff-header-line-variants)
+     :prompt "Header line: "
+     :require-match t
+     :sort nil
+     :default (symbol-name saved)
+     ;; Preview on every move, whatever `consult-preview-key' says.
+     :preview-key 'any
+     :state (lambda (action cand)
+              (when (memq action '(preview return))
+                (fff-header-line--set-variant
+                 (if cand (intern cand) saved)))))
+    (message "Header line: %s" fff-header-line-variant)))
 
 ;;;; Sticky Header (window-stool)
 
