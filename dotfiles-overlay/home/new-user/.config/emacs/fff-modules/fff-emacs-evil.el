@@ -46,7 +46,12 @@
   ;; evil-want-* options are set in fff-emacs-settings.el, which loads
   ;; before this module.
   (setq evil-regexp-search nil)
+  ;; No "-- INSERT --", "-- VISUAL --"... in the echo area: the mode line
+  ;; shows the state.
   (setq evil-insert-state-message nil)
+  (setq evil-visual-state-message nil)
+  (setq evil-replace-state-message nil)
+  (setq evil-emacs-state-message nil)
   (setq evil-search-wrap nil)
   (setq evil-kill-on-visual-paste nil)
 
