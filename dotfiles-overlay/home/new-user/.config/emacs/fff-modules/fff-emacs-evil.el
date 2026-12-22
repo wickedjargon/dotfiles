@@ -174,7 +174,6 @@
   "n" #'fff-tab-bar-new-tab
   "p" #'fff-project-find-file
   "r" #'tab-bar-rename-tab
-  "s" #'yas-insert-snippet
   "w" #'tab-bar-close-tab
   "x" #'evil-numbers/dec-at-pt)
 

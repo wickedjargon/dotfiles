@@ -78,12 +78,6 @@
 (require 'face-remap)
 (setq-default text-scale-remap-header-line t)
 
-(use-package keycast :straight t :defer t)
-
-(use-package posframe
-  :defer t
-  :straight (posframe :type git :host github :repo "tumashu/posframe"))
-
 (use-package rainbow-mode :straight t :defer t)
 
 ;; colorful parentheses
@@ -101,9 +95,5 @@
   ;; The package's own face (bold, "#cc9393") plus italic.
   (hl-todo ((t (:weight bold :slant italic :foreground "#cc9393"))))
   :hook ((prog-mode . hl-todo-mode)))
-
-;; The mode line shows no minor modes, so diminish hides nothing today.
-;; Kept for `:diminish' in use-package forms.
-(use-package diminish :straight t :defer t)
 
 (provide 'fff-emacs-ui)

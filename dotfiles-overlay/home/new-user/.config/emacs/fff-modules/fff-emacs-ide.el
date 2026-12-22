@@ -1,4 +1,4 @@
-;;; fff-emacs-ide.el --- diagnostics, LSP, code navigation, editing aids, debugging -*- lexical-binding: t; -*-
+;;; fff-emacs-ide.el --- diagnostics, LSP, code navigation, editing aids -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -20,7 +20,6 @@
 (use-package eglot
   :ensure nil
   :hook ((rust-ts-mode
-          svelte-mode
           c-ts-mode c++-ts-mode
           c-mode c++-mode
           csharp-mode
@@ -118,9 +117,5 @@ to limit the search scope to just that directory."
     (advice-add fn :after (lambda (&rest _args)
                             (when (called-interactively-p 'any)
                               (dtrt-indent-try-set-offset))))))
-
-;;; Debugging
-
-(use-package realgud :straight t :defer t)
 
 (provide 'fff-emacs-ide)

@@ -95,8 +95,6 @@ since the header line shows one path only."
 
 ;; TODO: use dired-rainbow. attempt to color binary files, or use for something else
 
-(use-package casual :straight t :defer t)
-
 (use-package ibuffer  :ensure nil
   :config
   ;; No header bar when a filter is active (as in the project Ibuffer); the
@@ -134,10 +132,6 @@ since the header line shows one path only."
 ;;; Windows / Frames
 
 (use-package windsize :straight t :defer t)
-
-;; TODO: consider removing switch-window.  Nothing binds or calls it;
-;; find out why it was added first.
-(use-package switch-window :straight t :defer t)
 
 (use-package winner :ensure nil :defer t
   :init (winner-mode +1))

@@ -22,8 +22,6 @@
   (setq web-mode-enable-auto-pairing t)
   (setq web-mode-enable-auto-closing t))
 
-(use-package svelte-mode :straight t :mode "\\.svelte\\'")
-
 ;; live-reload preview server for HTML
 (use-package simple-httpd :straight t :defer t)
 
@@ -77,7 +75,5 @@
                                           ("Classes" "^\\s-*\\(.*\\)class +\\([a-zA-Z0-9_]+\\)" 2)
                                           ("Namespaces" "^namespace +\\([a-z0-9_]*\\)" 1))))
                                    (imenu--generic-function imenu-generic-expression)))))))
-
-(use-package pyvenv :straight t :defer t)
 
 (provide 'fff-emacs-langs)

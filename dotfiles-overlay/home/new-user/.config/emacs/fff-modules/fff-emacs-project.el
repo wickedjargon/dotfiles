@@ -19,10 +19,4 @@
   ;; .project file in it.
   (setq project-vc-extra-root-markers '(".project")))
 
-;; Note: nothing binds deadgrep.  `consult-ripgrep' plus embark export
-;; and wgrep covers the same ground, so it could go.
-(use-package deadgrep :straight t :defer t)
-
-(use-package wgrep :straight t :defer t)
-
 (provide 'fff-emacs-project)

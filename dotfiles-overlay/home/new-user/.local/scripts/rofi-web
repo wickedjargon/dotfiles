@@ -8,7 +8,7 @@ search() {
     eval "$2"
 }
 
-selection=$(printf "Google Chrome\nFirefox\nFirefox Private\nTor Browser\nBookmarks\nUpload Selection\nGmail\nWhatsApp\nTelegram\nYouTube\nGoogle Calendar\nSearch Google\nSearch Yandex\nSearch Wiby\nSearch Wikipedia\nSearch YouTube\nSearch Yeetube\nYouTube to MPV" | rofi -dmenu -i -p "Web" -kb-custom-1 "Alt+c")
+selection=$(printf "Google Chrome\nFirefox\nFirefox Private\nTor Browser\nBookmarks\nUpload Selection\nGmail\nWhatsApp\nTelegram\nYouTube\nGoogle Calendar\nSearch Google\nSearch Yandex\nSearch Wiby\nSearch Wikipedia\nSearch YouTube\nYouTube to MPV" | rofi -dmenu -i -p "Web" -kb-custom-1 "Alt+c")
 exit_code=$?
 
 [ $exit_code -eq 1 ] && exit 0
@@ -69,15 +69,6 @@ case "$selection" in
             exit 0
         fi
         search "YouTube" 'firefox --new-window "https://www.youtube.com/results?search_query=${encoded}"'
-        exit 0
-        ;;
-    'Search Yeetube')
-        if [ $exit_code -eq 10 ]; then
-            printf '%s' 'emacsclient -c -a "" --eval "(yeetube-search \"QUERY\")"' | xclip -selection clipboard
-            notify-send "Copied Command" 'Search Yeetube command template'
-            exit 0
-        fi
-        search "Yeetube" 'emacsclient -c -a "" --eval "(yeetube-search \"${query}\")"'
         exit 0
         ;;
     'YouTube to MPV') cmd='browser-to-mpv' ;;

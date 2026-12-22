@@ -1,4 +1,4 @@
-;;; fff-emacs-apps.el --- web, media, chat, reading, utilities and entertainment -*- lexical-binding: t; -*-
+;;; fff-emacs-apps.el --- web, media, chat and reading -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -51,7 +51,6 @@
 ;; audio / music payer
 (use-package emms :straight t :defer t
   :commands (emms)
-  :diminish emms-mode-line
   :init
   (defun emms-volume-set (level)
     "Set absolute volume directly using pactl (bypasses emms-volume-get)."
@@ -68,14 +67,6 @@
   :config
   (emms-all)
   (emms-default-players))
-
-(use-package yeetube
-  :defer t
-  :straight t
-  :config
-  (setf yeetube-mpv-disable-video t)
-  ;; Set RET in normal state when in yeetube-mode
-  (evil-define-key 'normal yeetube-mode-map (kbd "RET") #'yeetube-play))
 
 ;;; Chat
 
@@ -147,41 +138,5 @@
 (use-package nov :straight t :defer t
   :init
   (add-to-list 'auto-mode-alist '("\\.epub\\'" . nov-mode)))
-
-;;; Utilities
-
-(use-package tmr :straight t :defer t)
-
-(use-package read-aloud :defer t :straight t)
-
-(use-package gif-screencast
-  :defer t
-  :init
-  (setq gif-screencast-output-directory (expand-file-name "gif-screencast/" user-emacs-directory))
-  :straight (gif-screencast
-             :type git
-             :host gitlab
-             :repo "ambrevar/emacs-gif-screencast"))
-
-;;; Entertainment
-
-(use-package hacker-typer :straight t :defer t)
-
-;; cozy ascii fireplace
-(use-package fireplace
-  :straight t
-  :defer t
-  :commands (fireplace)
-  :custom
-  (fireplace-smoke-on t)
-  (fireplace-sound-on nil)
-  :config
-  (with-eval-after-load 'evil
-    (evil-define-key 'normal fireplace-mode-map
-      (kbd "q") #'fireplace-off
-      (kbd "s") #'fireplace-toggle-smoke
-      (kbd "+") #'fireplace-up
-      (kbd "=") #'fireplace-up
-      (kbd "-") #'fireplace-down)))
 
 (provide 'fff-emacs-apps)

@@ -43,12 +43,14 @@ this file; the numbers of the rest are unchanged, so there are gaps.
 | 13 | Done: all Org configuration and Org packages removed |
 | 14 | Done: `hl-todo` face is the default plus italic |
 | 15 | Done: the kill ring is no longer saved to disk |
-| 16 | Kept on purpose: `agent-shell` starts Claude Code in `bypassPermissions` mode |
+| 16 | No longer applies: `agent-shell` was removed |
 | 17 | No longer applies: the setting went with the Org configuration |
 | 18 | Done: six packages load on first use, `evil-matchit` when idle, `exec-path-from-shell` and `newsticker` removed |
 | 19 | Done: `corfu-auto-delay` back to its default (0.2s) |
 | 20 | Done: `early-init.el` keeps the file handlers added during init |
-| 21-24 | Not answered yet |
+| 21 | **Mostly done**: removed `shell-maker`, `acp`, `agent-shell`, `gptel`, `yeetube`, `tmr`, `read-aloud`, `gif-screencast`, `hacker-typer`, `fireplace`, `casual`, `switch-window`, `yasnippet`, `realgud`, `svelte-mode`, `pyvenv`, `deadgrep`, `wgrep`, `sublime-themes`, `zenburn-theme`, `doric-themes`, `standard-themes`, `keycast`, `posframe`, `diminish`, `markdown-toc`, `mw-thesaurus`, and earlier `key-chord`. `xclip` kept. See the note on 21. |
+| 22-24 | Not answered yet |
+| 35, 46 | No longer apply as written: `wgrep` was removed |
 | 25-90 | Not answered yet |
 
 ---
@@ -75,11 +77,10 @@ this file; the numbers of the rest are unchanged, so there are gaps.
 
 ### Clean-up
 
-21. **Packages that nothing uses** (several are your own TODO notes):
-    `switch-window`, `deadgrep`, `clhs`, the second `hyperspec`,
-    `read-aloud` (now covered by `SPC s s`), `volatile-highlights`
-    (overlaps pulsar), `diminish` (the mode line shows no minor modes).
-    `doom-modeline` is no longer loaded but is still installed.
+21. **Packages that nothing uses.** Mostly done: 28 packages were
+    removed on 2026-12-22 (see the table). Still installed and unused:
+    `clhs`, the second `hyperspec`, `volatile-highlights` (overlaps
+    pulsar). `doom-modeline` is no longer loaded but is still on disk.
 
 22. **Dead dumb-jump settings.** `dumb-jump-selector 'vertico` is not a
     valid value, and has no effect anyway through the xref backend. The

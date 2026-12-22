@@ -74,14 +74,9 @@ A block is text between blank lines; list items do not split it."
     (keymap-set markdown-mode-map "<remap> <evil-backward-paragraph>"
                 #'fff-markdown-backward-paragraph)))
 
-;; generate markdown toc
-(use-package markdown-toc :straight t :defer t)
-
 (use-package gh-md :straight t :defer t)
 
 ;;; Writing Aids
-
-(use-package mw-thesaurus :straight t :defer t)
 
 ;; Loaded by the first denote command, or by the first visit to a note:
 ;; `denote-rename-buffer-mode' has to be on to rename that buffer.

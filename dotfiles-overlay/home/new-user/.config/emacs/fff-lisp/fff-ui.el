@@ -92,50 +92,6 @@ overlap; the others are listed after it."
   (interactive)
   (message "Current line number: %d" (line-number-at-pos)))
 
-(defun fff-display-tooltip-at-point ()
-  "Display information about the symbol at point using posframe."
-  (interactive)
-  ;; Load help-mode now: the help-xref-following let must be dynamic.
-  (require 'help-mode)
-  (let ((help-xref-following t)
-        (thing (thing-at-point 'symbol t)))
-    (when thing
-      (let ((tooltip-text (or (get-text-property (point) 'help-echo)
-                              (help-at-pt-kbd-string)
-                              (fff-help-sym-short-doc thing)
-                              (fff-help-function-arglist thing))))
-        (when tooltip-text
-          (fff-display-centered-tooltip tooltip-text))))))
-
-(defun fff-display-centered-tooltip (text)
-  "Display TEXT horizontally centered in the window using posframe."
-  (unless (facep 'fff-tooltip-face)
-    (defface fff-tooltip-face
-      '((t :inherit default :height 1.5))  ; Adjust the :height value to change the font size
-      "Face for tooltip text in posframe."))
-  (posframe-show
-   "*fff-centered-tooltip*"
-   :string (propertize text 'face 'fff-tooltip-face)
-   :position (point)
-   :poshandler (lambda (info)
-                 (cons (/ (- (plist-get info :parent-frame-width)
-                             (plist-get info :posframe-width))
-                          2)
-                       0))
-   :timeout 10))
-
-(defun fff-help-sym-short-doc (sym)
-  "Return short documentation for symbol SYM."
-  (when (and sym (symbolp sym))
-    (or (and (boundp sym) (documentation-property sym 'variable-documentation))
-        (and (fboundp sym) (documentation sym 'function-documentation)))))
-
-(defun fff-help-function-arglist (sym)
-  "Return function argument list for symbol SYM."
-  (when (and (symbolp sym) (fboundp sym))
-    (when-let ((args (help-function-arglist sym t)))
-      (format "%s is a function: %s" sym (prin1-to-string args)))))
-
 (defun fff-toggle-light-dark-theme ()
   "Toggle between light and dark themes.
    The themes should be named themename-light and themename-dark,

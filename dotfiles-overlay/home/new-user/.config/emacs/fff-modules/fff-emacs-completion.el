@@ -235,12 +235,4 @@ Supports arguments and GUI programs. Expands path to avoid doubling."
           try-expand-dabbrev-from-kill
           try-complete-lisp-symbol-partially try-complete-lisp-symbol)))
 
-;; Loaded by the first `prog-mode' buffer or snippet command.
-(use-package yasnippet :straight t :defer t
-  :commands (yas-insert-snippet)
-  :hook (prog-mode . yas-minor-mode)
-  :config
-  (add-to-list 'yas-snippet-dirs (expand-file-name "snippets/" user-emacs-directory))
-  (yas-reload-all))
-
 (provide 'fff-emacs-completion)

@@ -80,13 +80,4 @@ TTY frames (standalone non-daemon only) get tty-dark."
               (lambda ()
                 (load-theme 'fogus t))))))
 
-(use-package sublime-themes :straight t :defer t)
-
-(use-package zenburn-theme :straight t :defer t)
-
-(use-package doric-themes :straight t :defer t)
-
-;; `dommand t` so that it's included when using `modus-themes-select'
-(use-package standard-themes :straight t :demand t)
-
 (provide 'fff-emacs-themes)

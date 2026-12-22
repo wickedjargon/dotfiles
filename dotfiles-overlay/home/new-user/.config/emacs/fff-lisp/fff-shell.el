@@ -128,11 +128,6 @@ can't prompt for a password)."
            (message "Sent %d file(s) to the VM desktop" (length files))
          (message "scp failed — see *vm-scp* (is sshd up in the guest?)"))))))
 
-(defun fff-yt-play (url)
-  "Play URL with `yeetube-mpv-play'."
-  (interactive "sURL: ")
-  (yeetube-mpv-play url))
-
 (defun fff-publish-region-online ()
   "Publish the current region to 0x0.st and return the URL.
 The URL is copied to the kill ring and displayed in the minibuffer."
