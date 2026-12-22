@@ -20,6 +20,11 @@
                   vc-handled-backends fff-emacs--vc-handled-backends)))
 
 (setq package-enable-at-startup nil)
+;; Skip the system's site-start file.  On Debian it loads the ispell
+;; dictionary list and autoconf and figlet support on every start (about
+;; 0.08s); this config uses none of them.  M-x ispell still works: Emacs
+;; then asks aspell for its dictionaries itself.
+(setq site-run-file nil)
 (setq load-prefer-newer noninteractive)
 (set-language-environment "UTF-8")
 (setq default-input-method nil)
