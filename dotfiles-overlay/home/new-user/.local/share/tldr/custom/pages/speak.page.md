@@ -55,3 +55,7 @@
 - Keep line breaks as-is for this run (unwrap is on by default):
 
 `speak --no-unwrap`
+
+- Speak text from stdin, or just stop if already speaking (for keys that pass the text themselves):
+
+`echo {{text}} | speak --toggle -`

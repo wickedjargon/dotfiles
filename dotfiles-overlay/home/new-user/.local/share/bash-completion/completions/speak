@@ -68,7 +68,7 @@ _speak() {
     # ("-" reads from stdin).
     if [[ "$cur" == -* ]]; then
         COMPREPLY=( $(compgen -W "--voice --rate --engine --set --show \
-            --voices -u --unwrap --no-unwrap --help -" -- "$cur") )
+            --voices -u --unwrap --no-unwrap -t --toggle --help -" -- "$cur") )
     fi
 }
 

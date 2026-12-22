@@ -20,6 +20,10 @@ Options (for this run only):
                         pause; bullets are dropped, numbers are read.
                         On by default.
   --no-unwrap           Keep line breaks as-is.
+  -t, --toggle          If already speaking, just stop, even with text given
+                        (otherwise given text stops the old playback and is
+                        spoken). For keys that pass the text themselves, as
+                        Emacs does: echo hi | speak --toggle -
 
 Settings (persisted in ~/.config/speak/config, used by every run,
 including keybindings):
@@ -547,6 +551,7 @@ def main(argv):
 
     # Pull flags off the argument list; the rest is text to speak.
     unwrap_flag = None            # None = use the persisted setting
+    toggle = False                # stop instead of speaking the given text
     voice = rate = engine = None  # one-shot overrides
     args = []
     i = 0
@@ -565,6 +570,8 @@ def main(argv):
             unwrap_flag = True
         elif a == "--no-unwrap":
             unwrap_flag = False
+        elif a in ("-t", "--toggle"):
+            toggle = True
         elif a == "--voice":
             voice = flag_value(a)
         elif a.startswith("--voice="):
@@ -608,7 +615,7 @@ def main(argv):
 
     # Toggle: a bare keypress while talking just stops playback.
     was_speaking = stop_if_speaking()
-    if was_speaking and not args:
+    if was_speaking and (toggle or not args):
         return
 
     # Pick the engine: edge-tts when its endpoint is reachable, else the

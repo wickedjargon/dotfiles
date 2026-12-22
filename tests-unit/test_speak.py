@@ -257,6 +257,21 @@ class TestStop:
         assert ours.wait(timeout=5) < 0  # killed by a signal
         assert not pidfile.exists()
 
+    def test_toggle_with_text_only_stops(self, pidfile, monkeypatch):
+        import subprocess
+        ours = subprocess.Popen(
+            ["sleep", "30"], start_new_session=True,
+            env={**os.environ, "SPEAK_PIPELINE": "1"},
+        )
+        pidfile.write_text(str(ours.pid))
+
+        def no_engine():
+            raise AssertionError("went on to speak the given text")
+        monkeypatch.setattr(speak, "edge_tts_cmd", no_engine)
+        speak.main(["--toggle", "hello"])
+        assert ours.wait(timeout=5) < 0  # killed by a signal
+        assert not pidfile.exists()
+
     def test_dead_pid_is_cleaned_up(self, pidfile):
         pidfile.write_text("999999999")
         assert speak.stop_if_speaking() is False
