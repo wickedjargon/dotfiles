@@ -186,7 +186,7 @@
 (fff-configure
   ;; Focus new windows: when one of these buffers is displayed, move the
   ;; cursor to its window.  This replaces the old
-  ;; `fff-focus-new-window-or-buffer' advice — it keys on what buffer
+
   ;; appears rather than on which command ran.
   (add-to-list 'display-buffer-alist
                '((or (derived-mode . occur-mode)
@@ -200,13 +200,8 @@
                  nil
                  (body-function . select-window)))
 
-  ;; Adaptive window splitting: when font height is large (e.g., 195),
-  ;; available columns/lines drop below these thresholds and `display-buffer'
-  ;; uses the full frame instead of splitting into cramped panes.
-  (setq split-width-threshold 120)
-  (setq split-height-threshold 40)
-  (setq display-buffer-base-action
-        '((display-buffer-reuse-window display-buffer-same-window)))
+  ;; (setq display-buffer-base-action
+  ;;       '((display-buffer-reuse-window display-buffer-same-window)))
 
   ;; `split-window-below'/`split-window-right' never go through
   ;; `display-buffer', so remap their keys to focusing wrappers
