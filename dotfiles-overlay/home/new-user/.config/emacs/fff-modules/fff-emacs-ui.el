@@ -11,7 +11,7 @@
 
 (use-package doom-modeline :straight t
   :init
-  (setq doom-modeline-height 16)
+  (setq doom-modeline-height 20)
   (setq doom-modeline-hud t)
   (setq doom-modeline-hud-min-height 4)
   (setq doom-modeline-highlight-modified-buffer-name nil)
@@ -26,12 +26,12 @@
   (setq doom-modeline-icon nil)
   :config
   (doom-modeline-mode +1)
-  (set-face-attribute 'mode-line nil :height 0.85 :box nil)
-  (set-face-attribute 'mode-line-inactive nil :height 0.85 :box nil)
+  (set-face-attribute 'mode-line nil :box nil)
+  (set-face-attribute 'mode-line-inactive nil :box nil)
   (advice-add 'doom-modeline--create-hud-image :filter-args
               (lambda (args)
                 (pcase-let ((`(,face1 ,face2 ,width ,height ,top ,bottom) args))
-                  (let* ((target-height 16)
+                  (let* ((target-height 20)
                          (total-margin (+ top bottom))
                          (max-margin (max 0 (- target-height doom-modeline-hud-min-height)))
                          (new-total (if (> total-margin 0)
