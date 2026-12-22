@@ -139,6 +139,5 @@ value stops straight.el before it clones, builds or activates."
                    fff-emacs-docs
                    fff-emacs-shell
                    fff-emacs-ui
-                   fff-emacs-ide
-                   fff-emacs-ai))
+                   fff-emacs-ide))
   (fff-require feature))

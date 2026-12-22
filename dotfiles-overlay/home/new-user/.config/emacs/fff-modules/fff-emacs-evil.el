@@ -274,10 +274,6 @@
   "t T" #'fff-open-new-eshell
   "t p" #'terminal-here
 
-  ;; claude code
-  "g g" #'fff-switch-or-create-claude
-  "g G" #'agent-shell-anthropic-start-claude-code
-
   ;; x: C-x prefixes
   "x b" #'switch-to-buffer
   "x B" #'fff-project-switch-to-buffer
