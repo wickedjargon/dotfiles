@@ -21,10 +21,10 @@
                  (cons 'powershell
                        '("cmd.exe" "/C" "start" "powershell.exe" "-NoExit" "-Command" "cd $PWD")))))
 
-(use-package exec-path-from-shell :straight t
-  :if (memq system-type '(darwin gnu/linux))
-  :config
-  (exec-path-from-shell-initialize))
+;; No exec-path-from-shell: Emacs inherits the full PATH from the X
+;; session, which startx launches from a login shell that has read
+;; .bashrc.  A daemon started outside that session (emacs.service)
+;; would need its PATH set some other way.
 
 ;; allow copy/paste when in terminal
 (use-package xclip :straight t :defer t

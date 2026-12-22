@@ -45,7 +45,7 @@ this file; the numbers of the rest are unchanged, so there are gaps.
 | 15 | Done: the kill ring is no longer saved to disk |
 | 16 | Kept on purpose: `agent-shell` starts Claude Code in `bypassPermissions` mode |
 | 17 | No longer applies: the setting went with the Org configuration |
-| 18 | **Partly done**: four packages deferred, see the note on 18 |
+| 18 | **Partly done**: four packages deferred, `exec-path-from-shell` removed; see the note on 18 |
 | 19 | Done: `corfu-auto-delay` back to its default (0.2s) |
 | 20 | Done: `early-init.el` keeps the file handlers added during init |
 | 21-24 | Not answered yet |
@@ -60,15 +60,13 @@ this file; the numbers of the rest are unchanged, so there are gaps.
 18. **Loaded at startup though not needed yet.** Partly done:
     `consult`, `consult-erc` (which pulled in `erc`), `yasnippet` and
     `denote` now load on first use. Startup in a terminal Emacs went
-    from about 0.62s to about 0.50s. Still loaded at startup, with the
-    time each takes there:
+    from about 0.62s to about 0.50s. The rest, with the time each
+    takes at startup:
 
-    - `exec-path-from-shell`, 0.17s: starts a shell to read your PATH.
-      It cannot simply be deferred, because your PATH is set in
-      `.bashrc` and programs started early would miss it. **Open:**
-      it could read the PATH in the background while the rest of
-      init runs, with a few lines of our own code in place of the
-      package. Not decided.
+    - `exec-path-from-shell`: **removed.** It was not needed: Emacs
+      already inherits the full PATH from the X session, and asking
+      the shell again only added duplicates. It would be needed again
+      if the daemon were started by `emacs.service`.
     - `browse-url` 0.07s, `newsticker` 0.05s, `evil-matchit` 0.04s:
       not looked at yet.
     - `treesit-auto` 0.01s: left alone. It has to be on before the
