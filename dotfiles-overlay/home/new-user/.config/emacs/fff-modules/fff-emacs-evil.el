@@ -54,14 +54,21 @@
   (progn
     (evil-mode +1)
 
-    ;; Custom evil state tags for modeline
-    (setq evil-normal-state-tag   " <NORMAL> ")
-    (setq evil-insert-state-tag   " <INSERT> ")
-    (setq evil-visual-state-tag   " <VISUAL> ")
-    (setq evil-motion-state-tag   " <MOTION> ")
-    (setq evil-emacs-state-tag    " <EMACS> ")
-    (setq evil-operator-state-tag " <OPERATOR> ")
-    (setq evil-replace-state-tag  " <REPLACE> ")
+    ;; Evil state tags for the modeline, named like Vim statusline
+    ;; plugins (airline, lightline) name them.
+    (setq evil-normal-state-tag   " NORMAL ")
+    (setq evil-insert-state-tag   " INSERT ")
+    (setq evil-motion-state-tag   " MOTION ")
+    (setq evil-emacs-state-tag    " EMACS ")
+    (setq evil-operator-state-tag " OPERATOR ")
+    (setq evil-replace-state-tag  " REPLACE ")
+    ;; Visual state's tag is a function that picks one of these by the
+    ;; kind of selection.
+    (setq evil-visual-state-tag #'evil-visual-tag)
+    (setq evil-visual-char-tag        " VISUAL ")
+    (setq evil-visual-line-tag        " V-LINE ")
+    (setq evil-visual-screen-line-tag " V-LINE ")
+    (setq evil-visual-block-tag       " V-BLOCK ")
 
     ;; Use block cursor in all states (consistent with TTY)
     (setq evil-normal-state-cursor 'box)
