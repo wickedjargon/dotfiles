@@ -46,6 +46,9 @@
   ;; evil-want-* options are set in fff-emacs-settings.el, which loads
   ;; before this module.
   (setq evil-regexp-search nil)
+  ;; Evil does not add its state tag to the mode line: ours shows the
+  ;; state itself (`fff-mode-line--evil').
+  (setq evil-mode-line-format nil)
   ;; No "-- INSERT --", "-- VISUAL --"... in the echo area: the mode line
   ;; shows the state.
   (setq evil-insert-state-message nil)

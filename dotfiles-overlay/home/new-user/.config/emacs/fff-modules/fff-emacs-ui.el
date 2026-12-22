@@ -22,6 +22,13 @@
 ;; the header line and in its font (`fff-mode-line-match-header', which
 ;; `fff-header-line-style' ends with).
 (setq-default mode-line-format fff-mode-line-format)
+;; Buffers that exist already (*Messages*) got a buffer-local copy of
+;; the stock mode line when evil started in them: drop it, so they show
+;; this one too.
+(dolist (buffer (buffer-list))
+  (with-current-buffer buffer
+    (when (local-variable-p 'mode-line-format)
+      (kill-local-variable 'mode-line-format))))
 
 ;; TODO: see the volatile-highlights note above.
 (use-package pulsar :straight t :defer t
