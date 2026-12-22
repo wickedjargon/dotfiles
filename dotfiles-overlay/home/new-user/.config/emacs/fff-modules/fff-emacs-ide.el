@@ -17,6 +17,15 @@
                        (unless (derived-mode-p 'emacs-lisp-mode)
                          (flymake-mode +1)))))
 
+;; rust-ts-mode adds its own Flymake backend (clippy-driver).  Eglot
+;; replaces it with rust-analyzer's diagnostics as soon as it connects;
+;; a clippy run still in flight then reports to a Flymake that has
+;; forgotten it: "Can't find state for rust-ts-flymake".  So it never
+;; starts here.
+(add-hook 'rust-ts-mode-hook
+          (lambda ()
+            (remove-hook 'flymake-diagnostic-functions #'rust-ts-flymake t)))
+
 (use-package eglot
   :ensure nil
   :hook ((rust-ts-mode
