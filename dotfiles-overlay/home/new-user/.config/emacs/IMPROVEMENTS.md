@@ -3,21 +3,18 @@
 Written 2026-12-22. Every item has one number, used once in the whole
 file, so you can answer with "do 9, 19 and 40".
 
-- **Part A** (18-24, with gaps): problems in this config.
-- **Part B** (25-74): things Prot does that this config does not.
+- **Part A** (1-24): problems in this config. All fixed.
+- **Part B** (28-74, with gaps): things Prot does that this config does
+  not.
 - **Part C** (75-90): my own suggestions, not from Prot.
 - **Part D**: things of Prot's I looked at and would not copy.
+- **Part E**: ideas for later.
+- **Part F**: changes made but not yet confirmed in a real Emacs.
 
 Prot's config is the copy in `/tmp/dotfiles` (`emacs/.emacs.d`): his
 `early-init.el`, `init.el` and the essentials, completion, window,
 search, dired, git, langs and web modules. I skipped his email, Org
 agenda and theme modules.
-
-How sure each Part A item is:
-
-- **verified**: I reproduced it by loading this config in batch Emacs
-  (or `emacs -Q` where noted).
-- **from the code**: I read it in the config and did not run it.
 
 ---
 
@@ -48,81 +45,30 @@ this file; the numbers of the rest are unchanged, so there are gaps.
 | 18 | Done: startup loads only what the first frame needs; the rest waits for the first key press, the first file, or first use |
 | 19 | Done: `corfu-auto-delay` back to its default (0.2s) |
 | 20 | Done: `early-init.el` keeps the file handlers added during init |
-| 21 | **Mostly done**: removed `shell-maker`, `acp`, `agent-shell`, `gptel`, `yeetube`, `tmr`, `read-aloud`, `gif-screencast`, `hacker-typer`, `fireplace`, `casual`, `switch-window`, `yasnippet`, `realgud`, `svelte-mode`, `pyvenv`, `deadgrep`, `wgrep`, `sublime-themes`, `zenburn-theme`, `doric-themes`, `standard-themes`, `keycast`, `posframe`, `diminish`, `markdown-toc`, `mw-thesaurus`, and earlier `key-chord`. `xclip` kept. See the note on 21. |
-| 22-24 | Not answered yet |
+| 21 | Done: removed `shell-maker`, `acp`, `agent-shell`, `gptel`, `yeetube`, `tmr`, `read-aloud`, `gif-screencast`, `hacker-typer`, `fireplace`, `casual`, `switch-window`, `yasnippet`, `realgud`, `svelte-mode`, `pyvenv`, `deadgrep`, `wgrep`, `sublime-themes`, `zenburn-theme`, `doric-themes`, `standard-themes`, `keycast`, `posframe`, `diminish`, `markdown-toc`, `mw-thesaurus`, and earlier `key-chord`. Later the same day: `clhs`, `volatile-highlights`, `exato`, `evil-textobj-anyblock` and the separate `hyperspec` (sly's own copy is used), and `evil-iedit-state` replaced by plain `iedit`. `xclip` kept. |
+| 22 | Done: dead `dumb-jump-selector` setting removed; the project-root advice is an honest `:override` |
+| 23 | Done: `when-let` and `if-let` replaced by `when-let*` and `if-let*` (7 places) |
+| 24 | Done: the cut-off comment is completed; "dommand" was already gone |
 | 35, 46 | No longer apply as written: `wgrep` was removed |
-| 25-90 | Not answered yet |
+| 86 | Done: startup was measured (per-file load times and `use-package` statistics) while doing item 18 |
+| 25 | Done: `save-interprogram-paste-before-kill` is on |
+| 26 | Done: `kill-do-not-save-duplicates` is on |
+| 27 | Not needed: the full-screen rule already makes Help links reuse the window |
+| 30 | Done: a nested minibuffer shows its depth before the prompt, in the stock `[2]` style |
+| 28-90 | Not answered yet (except 30, 35, 46 and 86) |
 
 ---
 
 ## Part A: problems in this config
 
-### Startup and performance
-
-18. **Loaded at startup though not needed yet.** Done. In a terminal
-    Emacs, init went from about 0.62s to about 0.24s, and the time
-    until Emacs is ready from about 0.74s to about 0.26s.
-
-    - Startup now loads only what the first frame needs. `init.el`
-      has two one-shot hooks for the rest:
-      `fff-first-input-hook` (before the first command, or after half
-      a second idle) and `fff-first-file-hook` (before the first file
-      is visited).
-    - First input: `vertico`, `vertico-prescient`, `marginalia`,
-      `savehist`, `evil-anzu`, `evil-surround`, `evil-visualstar`,
-      `evil-matchit`, `pulsar`, `volatile-highlights`, the `repeat`
-      maps, `xclip`, and the small editing modes
-      (`delete-selection`, `electric-pair`, `goto-address`,
-      `pixel-scroll-precision`).
-    - First file: `save-place`, `editorconfig`, `so-long`,
-      `auto-revert`, `git-gutter`, `treesit-auto`, `recentf`.
-    - On first use: `consult`, `consult-erc`, `yasnippet` (since
-      removed), `denote`, `browse-url`, `webjump`, `dumb-jump`,
-      `ibuffer`, `imenu`, `cape`, `fff-devdocs`.
-    - The garbage-collection limit is lowered once Emacs is idle, not
-      during startup.
-    - Removed: `exec-path-from-shell` (Emacs already inherits the full
-      PATH from the X session; it would be needed again if the daemon
-      were started by `emacs.service`) and `newsticker`.
-    - What is left at startup: `evil` and `evil-collection`, the
-      theme, straight.el itself, and your own files.
-
-### Clean-up
-
-21. **Packages that nothing uses.** Mostly done: 28 packages were
-    removed on 2026-12-22 (see the table). Still installed and unused:
-    `clhs`, the second `hyperspec`, `volatile-highlights` (overlaps
-    pulsar). `doom-modeline` is no longer loaded but is still on disk.
-
-22. **Dead dumb-jump settings.** `dumb-jump-selector 'vertico` is not a
-    valid value, and has no effect anyway through the xref backend. The
-    `:around` advice on `dumb-jump-get-project-root` never calls the
-    original, so it is really an `:override`.
-
-23. **`when-let` and `if-let`** (in the Marginalia annotator and the
-    dumb-jump advice) are obsolete in Emacs 31; `when-let*` and
-    `if-let*` are the replacements.
-
-24. **Small text slips.** A comment in `fff-emacs-settings.el` is cut
-    off mid-sentence ("This replaces the old"), and
-    `fff-emacs-themes.el` says "dommand t" for "demand t".
+All fixed (items 1-24): see the table above.
 
 ---
 
 ## Part B: what Prot does that this config does not
 
-### Kill ring and clipboard
-
-25. `save-interprogram-paste-before-kill t`: text copied in another
-    program is put in the kill ring before an Emacs kill replaces the
-    clipboard, so it is not lost.
-26. `kill-do-not-save-duplicates t`: no repeated entries in the kill
-    ring.
-
 ### Help
 
-27. `help-window-keep-selected t`: following a link in a Help buffer
-    reuses that window.
 28. Help keys: `C-h K` `describe-keymap`, `C-h u` `apropos-user-option`,
     `C-h F` / `C-h V` `apropos-function` / `apropos-variable`.
 29. `which-key` (built into Emacs 30): shows the keys available after a
@@ -131,8 +77,6 @@ this file; the numbers of the rest are unchanged, so there are gaps.
 
 ### Minibuffer
 
-30. `minibuffer-depth-indicate-mode`: shows `[2]` in the prompt when
-    minibuffers are nested. You already allow recursive minibuffers.
 31. `file-name-shadow-mode`: dims the part of a path that typing `/` or
     `~` has overridden.
 32. `minibuffer-electric-default-mode`: hides the `(default ...)` hint
@@ -300,8 +244,6 @@ These are whole packages, not settings:
 84. `global-auto-revert-non-file-buffers t`: Dired and other non-file
     buffers refresh too; replaces the `auto-revert-mode` hook on Dired.
 85. `vundo`: a visual undo tree for the built-in undo you already use.
-86. Measure startup before deferring (item 18):
-    `use-package-compute-statistics t` then `M-x use-package-report`.
 87. A unit test that every command bound in `fff-leader-map`,
     `fff-c-map` and the evil state maps exists. It would have caught
     two of the bugs fixed on 2026-12-22 (`SPC f f`, and `M-w` in insert
@@ -336,3 +278,66 @@ These are whole packages, not settings:
   prose.
 - **His global key overrides** (`C-a` duplicate line, `C-d` delete
   line...): written for Emacs keys, not evil.
+
+## Part E: ideas for later
+
+### Run code from Rust books in devdocs
+
+Goal: while reading a Rust book in `devdocs-peruse`, select a code block
+and either run it, or open it in a Rust buffer, change it, and run it,
+with no prompts.
+
+Decided 2026-12-22: config only, no forks. Not started; nothing below
+has been built or run, the names are from reading the package sources.
+
+- **quickrun** (<https://github.com/emacsorphanage/quickrun>, not
+  installed yet): runs a buffer or region by copying it to a temporary
+  file, so a buffer with no file works. Set the buffer-local
+  `quickrun-option-cmdkey` to `"rust"` to skip detection and the
+  language prompt. Its mode table has `rust-mode` but not
+  `rust-ts-mode`; map it in config (same for the other tree-sitter
+  modes).
+- **edit-indirect** (already installed): set
+  `edit-indirect-guess-mode-function` to a function that returns
+  `rust-ts-mode` when the parent buffer is a devdocs page of a Rust
+  document; the default calls `normal-mode`, which gives Fundamental
+  mode in a buffer with no file name.
+- **Glue**: a hook on devdocs buffers sets both, for Rust documents
+  only. The indirect buffer gets the quickrun variable too.
+- **Limit**: only self-contained examples with a `fn main` run (plain
+  `rustc`); fragments and examples needing crates will not compile.
+- **Check first**: how devdocs records the document and the language of
+  each code block.
+
+---
+
+## Part F: changed, not yet confirmed in a real Emacs
+
+Made on 2026-12-22 and committed. Each was checked in a batch or a
+scripted terminal Emacs where noted, but not yet tried by hand. Delete
+a line once it is confirmed.
+
+- **Rust Flymake error** ("Can't find state for rust-ts-flymake"):
+  rust-ts-mode's own clippy backend no longer starts, since Eglot
+  replaces it. The error depends on timing and was never reproduced,
+  before or after the fix. To confirm: open Rust files for a while and
+  watch `*Messages*` for the error.
+- **`*Messages*` mode line**: should show the custom mode line, not the
+  stock one (`U:%*-`). Checked in a terminal session.
+- **Debian site files skipped** (`site-run-file` is nil): no
+  `Loading /etc/emacs/site-start.d/...` lines in `*Messages*`, and a
+  lower start time. Measured on a virtual display: 0.54-0.60s to
+  0.44-0.48s.
+- **`C-;` with plain `iedit`** (was `evil-iedit-state`, which never
+  loaded): should behave as before. Not run as a real session.
+- **`vib` / `dib` are parentheses only** now that
+  `evil-textobj-anyblock` is gone; use `vi[`, `vi{`, `vi"` for the
+  rest.
+- **Kill ring**: text copied in another program should appear in
+  `consult-yank-from-kill-ring` after a yank in Emacs (item 25). The
+  duplicate setting (item 26) was checked in batch.
+- **dumb-jump** project root (item 22): unchanged behavior, checked in
+  batch only.
+- **Package list links** (`fff-find-packages-with-categories`): RET
+  anywhere on a line opens that package's `use-package` form in the
+  same window. Checked in batch only.
