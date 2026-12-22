@@ -10,6 +10,12 @@
 ;; means I can read a package's documentation offline, with
 ;; `fff-open-straight-package-readme', or search all of them with
 ;; `fff-search-straight-package-readmes'.
+;;
+;; No find(1) over every package repo at each start (the default, about
+;; half of the startup time).  `emsync update' rebuilds what it pulls; a
+;; package file saved from Emacs is rebuilt at the next start; after
+;; editing a repo any other way, run M-x straight-check-all.
+(setq straight-check-for-modifications '(check-on-save find-when-checking))
 (let ((bootstrap-file
        (expand-file-name
         "straight/repos/straight.el/bootstrap.el"
