@@ -57,7 +57,7 @@ TTY frames (standalone non-daemon only) get tty-dark."
 
     ;; File watcher: react to `theme --toggle` writing ~/.config/theme-mode.
     ;; Switches between ef-tritanopia-dark and ef-tritanopia-light on GUI frames.
-    ;; TTY frames (standalone) are unaffected by this watcher.
+    ;; A standalone terminal Emacs keeps tty-dark: the watcher does nothing there.
     (require 'filenotify)
     (when (file-exists-p (expand-file-name "~/.config/theme-mode"))
       (file-notify-add-watch
@@ -68,9 +68,10 @@ TTY frames (standalone non-daemon only) get tty-dark."
            ;; Update default-frame-alist so new emacsclient frames
            ;; are born with the correct bg color (no flash)
            (fff-update-default-frame-colors)
-           (if (eq sys-theme 'light)
-               (modus-themes-load-theme 'ef-tritanopia-light)
-             (modus-themes-load-theme 'ef-tritanopia-dark)))))))
+           (when (or (daemonp) (display-graphic-p))
+             (if (eq sys-theme 'light)
+                 (modus-themes-load-theme 'ef-tritanopia-light)
+               (modus-themes-load-theme 'ef-tritanopia-dark))))))))
 
    ;; On Windows
    ((eq system-type 'windows-nt)

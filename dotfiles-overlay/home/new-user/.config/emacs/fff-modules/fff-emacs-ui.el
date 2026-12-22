@@ -98,7 +98,8 @@
 
 (use-package hl-todo :straight t :defer t
   :custom-face
-  (hl-todo ((t (:inherit hl-todo :italic t))))
+  ;; The package's own face (bold, "#cc9393") plus italic.
+  (hl-todo ((t (:weight bold :slant italic :foreground "#cc9393"))))
   :hook ((prog-mode . hl-todo-mode)))
 
 ;; The mode line shows no minor modes, so diminish hides nothing today.

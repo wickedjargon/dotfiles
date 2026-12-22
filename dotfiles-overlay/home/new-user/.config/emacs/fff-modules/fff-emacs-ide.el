@@ -22,10 +22,10 @@
   :hook ((rust-ts-mode
           svelte-mode
           c-ts-mode c++-ts-mode
-          c-mode
+          c-mode c++-mode
           csharp-mode
           typescript-ts-mode tsx-ts-mode
-          js-ts-mode javascript-mode
+          js-ts-mode js-mode
           python-mode python-ts-mode
           d-mode
           go-ts-mode

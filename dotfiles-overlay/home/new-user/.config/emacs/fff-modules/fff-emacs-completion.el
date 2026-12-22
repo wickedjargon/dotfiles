@@ -183,7 +183,6 @@ Emacs Lisp, \" *eglot doc*\" for eglot, ...), not to one buffer name.  Not
 
   ;; Existing actions
   (define-key embark-file-map (kbd "o") #'fff-open-with)
-  (define-key embark-file-map (kbd "y") #'yt-dlp-play-current-entry)
 
   ;; Open in Firefox (URL or file)
   (defun fff-open-in-firefox (target)
@@ -237,7 +236,6 @@ Supports arguments and GUI programs. Expands path to avoid doubling."
 (use-package yasnippet :straight t
   :init
   (add-hook 'prog-mode-hook #'yas-minor-mode)
-  (add-hook 'org-mode-hook #'yas-minor-mode)
   :config
   (add-to-list 'yas-snippet-dirs (expand-file-name "snippets/" user-emacs-directory))
   (yas-reload-all))

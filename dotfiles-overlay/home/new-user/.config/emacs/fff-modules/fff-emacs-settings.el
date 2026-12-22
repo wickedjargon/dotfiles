@@ -126,7 +126,7 @@
 
   (setq frame-resize-pixelwise t)                         ;; cover the whole screen when maximized
   (setq use-dialog-box nil)
-  (setq fill-column 100)
+  (setq-default fill-column 100)
   (setq suggest-key-bindings nil)                         ;; don't display key bindings suggestions when I run M-x commands
   (setq safe-local-variable-values
         '((checkdoc-package-keywords-flag)

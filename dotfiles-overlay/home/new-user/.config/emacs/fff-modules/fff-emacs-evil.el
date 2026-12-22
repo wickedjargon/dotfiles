@@ -105,7 +105,7 @@
     (define-key evil-insert-state-map (kbd "C-a") #'beginning-of-line)
     (define-key evil-insert-state-map (kbd "C-e") #'move-end-of-line)
     (define-key evil-insert-state-map (kbd "C-w") #'kill-region)
-    (define-key evil-insert-state-map (kbd "M-w") #'easy-kill)
+    (define-key evil-insert-state-map (kbd "M-w") #'kill-ring-save)
     (define-key evil-insert-state-map (kbd "C-y") #'yank)
     (define-key evil-insert-state-map (kbd "M-y") #'yank-pop)
     (define-key evil-insert-state-map (kbd "C-'") #'hippie-expand)
@@ -257,7 +257,6 @@
   "m m" #'magit
 
   ;; f: shortcut to file or dired buffer
-  "f f" #'fff-transient-find
   "f b" #'fff-access-bookmarks
   "f n" #'fff-access-notes
   "f B" #'fff-access-books
@@ -363,14 +362,6 @@ C-@ opens it too, for terminals: see `fff-tty-keys'.")
 
 (use-package evil-numbers :straight t :defer t)
 
-(use-package evil-org :straight t
-  :after org
-  :hook (org-mode . evil-org-mode)
-  :config
-  (evil-org-set-key-theme '(navigation insert textobjects additional calendar))
-  (require 'evil-org-agenda)
-  (evil-org-agenda-set-keys))
-
 ;; use * / # to go to the next word under cursor
 (use-package evil-visualstar :straight t :defer nil
   :config
@@ -435,12 +426,10 @@ C-@ opens it too, for terminals: see `fff-tty-keys'.")
     "[" #'evil-backward-paragraph
     "]" #'evil-forward-paragraph)
 
-  (repeat-mode +1))
+  ;; No repeat after SPC o: Emacs's own `other-window-repeat-map' would
+  ;; make a following o (or O) switch windows again.
+  (put 'other-window 'repeat-map nil)
 
-(use-package key-chord
-  :straight t
-  :config
-  (key-chord-mode 1)
-  (key-chord-define-global ";;" ":"))
+  (repeat-mode +1))
 
 (provide 'fff-emacs-evil)

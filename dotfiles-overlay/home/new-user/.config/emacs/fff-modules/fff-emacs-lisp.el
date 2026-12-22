@@ -25,13 +25,15 @@
   :commands (hyperspec-lookup)
   :init
   (setq common-lisp-hyperspec-root
-        (concat "file://" (expand-file-name "~/.local/share/HyperSpec/")))
-  :config
-  (defun fff-hyperspec-lookup ()
-    "Open the HyperSpec entry in EWW instead of the default browser."
-    (interactive)
-    (let ((browse-url-browser-function 'eww-browse-url))
-      (hyperspec-lookup (thing-at-point 'symbol)))))
+        (concat "file://" (expand-file-name "~/.local/share/HyperSpec/"))))
+
+;; Outside the `use-package' form, so the command exists before the
+;; deferred package loads; `hyperspec-lookup' is autoloaded.
+(defun fff-hyperspec-lookup ()
+  "Open the HyperSpec entry in EWW instead of the default browser."
+  (interactive)
+  (let ((browse-url-browser-function 'eww-browse-url))
+    (hyperspec-lookup (thing-at-point 'symbol))))
 
 (use-package sly
   :straight t
@@ -73,14 +75,15 @@
   (define-key lisp-mode-map (kbd "C-<return>") #'sly-eval-print-last-expression)
   (evil-set-initial-state 'sly-mrepl-mode 'normal)
 
-  ;; Allow ElDoc to grow up to 10 lines in the echo area for multi-line docstrings
-  (setq eldoc-echo-area-use-multiline-p t
-        max-mini-window-height 10)
-
   ;; Combine SLY's arglist output with the custom docstring backend
   (add-hook 'sly-mode-hook
             (lambda ()
               (setq-local eldoc-documentation-strategy #'eldoc-documentation-compose-eagerly)
+              ;; Up to 10 lines of ElDoc in the echo area for multi-line
+              ;; docstrings, in SLY buffers only.  The echo area itself
+              ;; still stops at `max-mini-window-height' (a quarter of
+              ;; the frame).
+              (setq-local eldoc-echo-area-use-multiline-p 10)
               (add-hook 'eldoc-documentation-functions #'my/sly-eldoc-docstring nil t))))
 
 ;; actually used in elisp

@@ -21,6 +21,32 @@ How sure each Part A item is:
 
 ---
 
+## Progress
+
+Updated 2026-12-22. Changes are in the working tree, not yet committed:
+waiting for you to confirm Emacs starts and behaves.
+
+| Item | Status |
+|------|--------|
+| 1 | Done: `SPC f f` binding removed. Open: see the note on 1. |
+| 2 | Done |
+| 3 | Done. Also: no repeat after `SPC o`. |
+| 4 | Done: `M-w` is `kill-ring-save` |
+| 5 | Done: action removed |
+| 6 | Done |
+| 7 | Done: `key-chord` removed |
+| 8 | **Later**: to discuss |
+| 9 | **Later**: to discuss |
+| 10 | Done |
+| 11 | **Open**: question for you, see the note on 11 |
+| 12 | Done |
+| 13 | Done: all Org configuration and Org packages removed |
+| 14 | Done |
+| 15-24 | Not answered yet (17 no longer applies) |
+| 25-90 | Not answered yet |
+
+---
+
 ## Part A: problems in this config
 
 ### Bugs
@@ -32,28 +58,40 @@ How sure each Part A item is:
    does not exist. Fix: `(require 'transient)` at the top of that file,
    or an autoload.
 
+   **Done differently:** you do not use it, so the `SPC f f` binding is
+   removed. **Open:** `fff-lisp/fff-transient-find.el` is still there
+   and still loaded, and nothing calls it now. Delete the file?
+
 2. **`fill-column` is 100 only in the buffer that was current during
    startup.** *verified: the default is still 70.*
    `fff-emacs-settings.el` uses `setq`; the variable is buffer-local, so
-   it needs `setq-default`.
+   it needs `setq-default`. **Done.**
 
 3. **Eglot does not start by itself in `js-mode` buffers.** *verified
    with `emacs -Q`.* The eglot hook list names `javascript-mode`, which
    is only an alias: `javascript-mode-hook` never runs, `js-mode-hook`
    does. It works today only when the file opens in `js-ts-mode`. The
-   list also has `c-mode` but not `c++-mode`.
+   list also has `c-mode` but not `c++-mode`. **Done:** the list now
+   has `js-mode` and `c++-mode`.
+
+   Added on your request: `SPC o` no longer starts a repeat. Emacs's own
+   `other-window-repeat-map` made a following `o` or `O` switch windows
+   again; it is now turned off for `other-window`.
 
 4. **`M-w` in insert state is bound to `easy-kill`, which is not
    installed.** *verified: the command is undefined.* Pressing it
    signals an error. Install `easy-kill`, or bind `kill-ring-save`.
+   **Done:** bound to `kill-ring-save`.
 
 5. **Embark's file action `y` calls `yt-dlp-play-current-entry`, which
    does not exist.** *verified.* (`fff-emacs-completion.el`.)
+   **Done:** the action is removed.
 
 6. **`M-x fff-hyperspec-lookup` does not exist until the `hyperspec`
    package is loaded some other way.** *verified.* It is defined inside
    that package's `:config`, and the package is deferred. Move the
-   `defun` to `:init` or to `fff-lisp`.
+   `defun` to `:init` or to `fff-lisp`. **Done:** the `defun` is now
+   at top level in `fff-emacs-lisp.el`.
 
 ### Probably not what you intend
 
@@ -62,7 +100,8 @@ How sure each Part A item is:
    means two quick semicolons while typing (a Lisp comment, a C
    `for (;;)`) insert a colon. Defining the chord only in
    `evil-normal-state-map` and `evil-visual-state-map` keeps the
-   shortcut without the side effect.
+   shortcut without the side effect. **Done differently:** you do not
+   use key chords, so the `key-chord` package is removed.
 
 8. **Sub-directories become their own projects.** *verified: this
    Emacs config directory, inside the dotfiles repo, is detected as a
@@ -70,17 +109,19 @@ How sure each Part A item is:
    files (`README.md`, `.gitignore`, `Makefile`, `.env`, `Dockerfile`,
    `package.json`...), so any folder containing one is a project root.
    That changes what `SPC p p`, the project Ibuffer and the header-line
-   path cover. Prot's list is just `(".project")`.
+   path cover. Prot's list is just `(".project")`. **Later: to
+   discuss.**
 
 9. **`truncate-lines` is on by default, but `visual-line-mode` is
    turned on in every `prog-mode` buffer.** *from the code.* The comment
    says "don't wrap my text"; visual-line-mode wraps it. One of the two
-   is not wanted.
+   is not wanted. **Later: to discuss.**
 
 10. **The theme watcher also re-themes a standalone terminal Emacs.**
     *from the code.* The comment in `fff-emacs-themes.el` says TTY
     frames are unaffected, but the watcher calls
     `modus-themes-load-theme` unconditionally, replacing `tty-dark`.
+    **Done:** the watcher does nothing in a standalone terminal Emacs.
 
 11. **Marginalia annotates only commands and variables.** *from the
     code.* The comment says "keep others default", but
@@ -88,19 +129,37 @@ How sure each Part A item is:
     bookmarks and the rest get no annotations (no file sizes, dates,
     buffer modes).
 
+    **Open.** What the code does today is what you say you prefer:
+    `M-x` shows only the key binding. The one extra is variables
+    (`C-h v`), which show their value and documentation. Everything
+    else (files, buffers, bookmarks) shows nothing, which contradicts
+    only the comment. Question: leave those without annotations (I
+    would then just correct the comment), or give them Marginalia's
+    defaults (file size and date, buffer mode and path)?
+
 12. **`max-mini-window-height` changes to 10 lines the first time SLY
     loads.** *from the code.* It is a global setting inside SLY's
     `:config`, so the echo area behaves differently before and after
-    the first Lisp session.
+    the first Lisp session. **Done:** the global setting is gone.
+    SLY buffers set `eldoc-echo-area-use-multiline-p` to 10 locally.
+    The echo area itself now always stops at a quarter of the frame
+    height, so on a frame under 40 lines a docstring gets fewer than 10
+    lines.
 
 13. **The first Dired buffer of a session loads Org.** *from the code.*
     `org-download-enable` is on `dired-mode-hook`; org-download requires
-    Org, which is slow to load.
+    Org, which is slow to load. **Done differently:** you do not use
+    Org, so all Org configuration is removed: the `org` block (Babel
+    settings), `ob-racket`, `org-download`, `evil-org`, the yasnippet
+    hook on `org-mode`, and `denote-date-prompt-use-org-read-date`.
+    Org itself is part of Emacs and stays available, unconfigured.
+    `consult-gh` still pulls in `ox-gfm` as a dependency.
 
 14. **`hl-todo`'s face inherits from itself**
     (`(hl-todo ((t (:inherit hl-todo :italic t))))`). *from the code.*
     Emacs ignores the loop, so the face ends up as "italic" and nothing
-    else.
+    else. **Done:** the face now spells out the package's default
+    (bold, `#cc9393`) plus italic. Keywords are bold again.
 
 ### Risk
 
@@ -115,7 +174,8 @@ How sure each Part A item is:
 
 17. **Org runs code blocks without asking**
     (`org-confirm-babel-evaluate nil`). Fine for your own notes; a risk
-    with an Org file from somewhere else.
+    with an Org file from somewhere else. **No longer applies:** the
+    setting went with the Org configuration (item 13).
 
 ### Startup and performance
 
