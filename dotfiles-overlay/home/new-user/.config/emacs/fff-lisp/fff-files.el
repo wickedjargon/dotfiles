@@ -386,6 +386,7 @@ With a prefix ARG always prompt for command to use."
 (defun fff-denote-daily ()
   "Create today's daily note in `denote-directory' with no prompts."
   (interactive)
+  (require 'denote)                     ; `denote-create-note' has no autoload
   (let ((title (downcase (format-time-string "%a-%b-%d-%Y")))
         (denote-prompts nil))
     (denote-create-note title nil)))

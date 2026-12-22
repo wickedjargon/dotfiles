@@ -38,6 +38,9 @@
   (add-hook 'prog-mode-hook #'hs-minor-mode)              ;; let me toggle shrink and expansion of code blocks
   (add-hook 'minibuffer-setup-hook #'cursor-intangible-mode)
 
+  ;; Code wraps long lines at word boundaries (so does Markdown, in
+  ;; fff-emacs-writing.el).  Everything else truncates: see
+  ;; `truncate-lines' below.
   (add-hook 'prog-mode-hook #'visual-line-mode)
 
   ;; make elpa and straight files read-only
@@ -110,7 +113,7 @@
   (setq inhibit-startup-message t)                        ;; no splash screen
   (setq use-short-answers t)                              ;; just type `y`, not `yes`
   (blink-cursor-mode -1)                                  ;; don't blink my cursor
-  (set-default 'truncate-lines t)                         ;; don't wrap my text
+  (set-default 'truncate-lines t)                         ;; long lines run off the edge (Dired, lists, logs...); code and Markdown wrap instead
   (setq custom-file (locate-user-emacs-file "custom.el")) ;; separate custom.el file
   (when (file-exists-p custom-file) (load custom-file))   ;; when it exists, load it
   (setq initial-scratch-message "")                       ;; no message on scratch buffer

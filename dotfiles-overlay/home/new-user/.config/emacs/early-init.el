@@ -9,7 +9,10 @@
           (lambda ()
             (setq gc-cons-threshold (* 1000 1000 8)
                   gc-cons-percentage 0.1
-                  file-name-handler-alist fff-emacs--file-name-handler-alist
+                  ;; Keep the handlers packages added during init.
+                  file-name-handler-alist (delete-dups
+                                           (append file-name-handler-alist
+                                                   fff-emacs--file-name-handler-alist))
                   vc-handled-backends fff-emacs--vc-handled-backends)))
 
 (setq package-enable-at-startup nil)

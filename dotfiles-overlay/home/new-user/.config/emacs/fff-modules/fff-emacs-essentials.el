@@ -45,7 +45,8 @@
   :init
   (setq history-length 100)
   (setq history-delete-duplicates t)
-  (setq savehist-additional-variables '(kill-ring))       ;; persist the kill-ring across sessions
+  ;; The kill ring is not saved: copied passwords and keys would sit
+  ;; in plain text in the history file.
   :config
   (savehist-mode))
 

@@ -83,13 +83,27 @@ A block is text between blank lines; list items do not split it."
 
 (use-package mw-thesaurus :straight t :defer t)
 
+;; Loaded by the first denote command, or by the first visit to a note:
+;; `denote-rename-buffer-mode' has to be on to rename that buffer.
 (use-package denote
   :straight t
+  :defer t
   :init
   (setq denote-directory (expand-file-name "~/d/notes/life/daily/"))
   (setq denote-file-type 'markdown-yaml)
   (setq denote-save-buffers nil)
+  (defun fff--denote-load-for-note ()
+    "Load denote when the visited file has a Denote identifier."
+    (when (and buffer-file-name
+               (string-match-p "[0-9]\\{8\\}T[0-9]\\{6\\}"
+                               (file-name-nondirectory buffer-file-name)))
+      (remove-hook 'find-file-hook #'fff--denote-load-for-note)
+      (require 'denote)
+      ;; The mode's own `find-file-hook' entry is too late for this buffer.
+      (denote-rename-buffer-rename-function-or-fallback)))
+  (add-hook 'find-file-hook #'fff--denote-load-for-note)
   :config
+  (remove-hook 'find-file-hook #'fff--denote-load-for-note)
   (denote-rename-buffer-mode 1))
 
 (provide 'fff-emacs-writing)

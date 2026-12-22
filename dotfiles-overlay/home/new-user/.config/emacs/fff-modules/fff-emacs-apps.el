@@ -132,7 +132,7 @@
 (use-package consult-erc
   :ensure nil
   :load-path "local-packages/consult-erc"
-  :after (consult marginalia))
+  :commands (consult-erc))
 
 ;;; Reading
 

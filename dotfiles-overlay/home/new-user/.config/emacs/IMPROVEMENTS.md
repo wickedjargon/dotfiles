@@ -1,9 +1,9 @@
 # Emacs config: problem areas and candidate improvements
 
-Written 2026-12-22. Every item has one number, continuous through the
-whole file, so you can answer with "do 3, 17 and 40".
+Written 2026-12-22. Every item has one number, used once in the whole
+file, so you can answer with "do 9, 19 and 40".
 
-- **Part A** (1-24): problems in this config.
+- **Part A** (18-24, with gaps): problems in this config.
 - **Part B** (25-74): things Prot does that this config does not.
 - **Part C** (75-90): my own suggestions, not from Prot.
 - **Part D**: things of Prot's I looked at and would not copy.
@@ -23,177 +23,56 @@ How sure each Part A item is:
 
 ## Progress
 
-Updated 2026-12-22. Changes are in the working tree, not yet committed:
-waiting for you to confirm Emacs starts and behaves.
+Updated 2026-12-22. The descriptions of finished items are deleted from
+this file; the numbers of the rest are unchanged, so there are gaps.
 
 | Item | Status |
 |------|--------|
-| 1 | Done: `SPC f f` binding removed. Open: see the note on 1. |
-| 2 | Done |
-| 3 | Done. Also: no repeat after `SPC o`. |
+| 1 | Done: `SPC f f` binding and `fff-transient-find.el` removed |
+| 2 | Done: `fill-column` is 100 everywhere |
+| 3 | Done: Eglot starts in `js-mode` and `c++-mode`. Also: no repeat after `SPC o`. |
 | 4 | Done: `M-w` is `kill-ring-save` |
-| 5 | Done: action removed |
-| 6 | Done |
+| 5 | Done: Embark `y` action removed |
+| 6 | Done: `fff-hyperspec-lookup` exists from startup |
 | 7 | Done: `key-chord` removed |
-| 8 | **Later**: to discuss |
-| 9 | **Later**: to discuss |
-| 10 | Done |
-| 11 | **Open**: question for you, see the note on 11 |
-| 12 | Done |
+| 8 | Done: a project is a Git repository, or a directory with a `.project` file |
+| 9 | Done: behavior kept as it is (code and Markdown wrap, the rest truncates); comments corrected |
+| 10 | Done: the theme watcher leaves a terminal Emacs alone |
+| 11 | Done: behavior kept as it is (`M-x` shows only the key binding); comment corrected |
+| 12 | Done: echo-area height no longer changes when SLY loads |
 | 13 | Done: all Org configuration and Org packages removed |
-| 14 | Done |
-| 15-24 | Not answered yet (17 no longer applies) |
+| 14 | Done: `hl-todo` face is the default plus italic |
+| 15 | Done: the kill ring is no longer saved to disk |
+| 16 | Kept on purpose: `agent-shell` starts Claude Code in `bypassPermissions` mode |
+| 17 | No longer applies: the setting went with the Org configuration |
+| 18 | **Partly done**: four packages deferred, see the note on 18 |
+| 19 | Done: `corfu-auto-delay` back to its default (0.2s) |
+| 20 | Done: `early-init.el` keeps the file handlers added during init |
+| 21-24 | Not answered yet |
 | 25-90 | Not answered yet |
 
 ---
 
 ## Part A: problems in this config
 
-### Bugs
-
-1. **`SPC f f` does not work until Magit (or anything else using
-   transient) has been loaded.** *verified.* `fff-transient-find` is
-   defined inside `(with-eval-after-load 'transient ...)` in
-   `fff-lisp/fff-transient-find.el`, so after a fresh start the command
-   does not exist. Fix: `(require 'transient)` at the top of that file,
-   or an autoload.
-
-   **Done differently:** you do not use it, so the `SPC f f` binding is
-   removed. **Open:** `fff-lisp/fff-transient-find.el` is still there
-   and still loaded, and nothing calls it now. Delete the file?
-
-2. **`fill-column` is 100 only in the buffer that was current during
-   startup.** *verified: the default is still 70.*
-   `fff-emacs-settings.el` uses `setq`; the variable is buffer-local, so
-   it needs `setq-default`. **Done.**
-
-3. **Eglot does not start by itself in `js-mode` buffers.** *verified
-   with `emacs -Q`.* The eglot hook list names `javascript-mode`, which
-   is only an alias: `javascript-mode-hook` never runs, `js-mode-hook`
-   does. It works today only when the file opens in `js-ts-mode`. The
-   list also has `c-mode` but not `c++-mode`. **Done:** the list now
-   has `js-mode` and `c++-mode`.
-
-   Added on your request: `SPC o` no longer starts a repeat. Emacs's own
-   `other-window-repeat-map` made a following `o` or `O` switch windows
-   again; it is now turned off for `other-window`.
-
-4. **`M-w` in insert state is bound to `easy-kill`, which is not
-   installed.** *verified: the command is undefined.* Pressing it
-   signals an error. Install `easy-kill`, or bind `kill-ring-save`.
-   **Done:** bound to `kill-ring-save`.
-
-5. **Embark's file action `y` calls `yt-dlp-play-current-entry`, which
-   does not exist.** *verified.* (`fff-emacs-completion.el`.)
-   **Done:** the action is removed.
-
-6. **`M-x fff-hyperspec-lookup` does not exist until the `hyperspec`
-   package is loaded some other way.** *verified.* It is defined inside
-   that package's `:config`, and the package is deferred. Move the
-   `defun` to `:init` or to `fff-lisp`. **Done:** the `defun` is now
-   at top level in `fff-emacs-lisp.el`.
-
-### Probably not what you intend
-
-7. **The `;;` key chord turns into `:` in every state, insert state
-   included.** *from the code.* `(key-chord-define-global ";;" ":")`
-   means two quick semicolons while typing (a Lisp comment, a C
-   `for (;;)`) insert a colon. Defining the chord only in
-   `evil-normal-state-map` and `evil-visual-state-map` keeps the
-   shortcut without the side effect. **Done differently:** you do not
-   use key chords, so the `key-chord` package is removed.
-
-8. **Sub-directories become their own projects.** *verified: this
-   Emacs config directory, inside the dotfiles repo, is detected as a
-   separate project.* `project-vc-extra-root-markers` lists very common
-   files (`README.md`, `.gitignore`, `Makefile`, `.env`, `Dockerfile`,
-   `package.json`...), so any folder containing one is a project root.
-   That changes what `SPC p p`, the project Ibuffer and the header-line
-   path cover. Prot's list is just `(".project")`. **Later: to
-   discuss.**
-
-9. **`truncate-lines` is on by default, but `visual-line-mode` is
-   turned on in every `prog-mode` buffer.** *from the code.* The comment
-   says "don't wrap my text"; visual-line-mode wraps it. One of the two
-   is not wanted. **Later: to discuss.**
-
-10. **The theme watcher also re-themes a standalone terminal Emacs.**
-    *from the code.* The comment in `fff-emacs-themes.el` says TTY
-    frames are unaffected, but the watcher calls
-    `modus-themes-load-theme` unconditionally, replacing `tty-dark`.
-    **Done:** the watcher does nothing in a standalone terminal Emacs.
-
-11. **Marginalia annotates only commands and variables.** *from the
-    code.* The comment says "keep others default", but
-    `marginalia-annotators` is replaced wholesale, so files, buffers,
-    bookmarks and the rest get no annotations (no file sizes, dates,
-    buffer modes).
-
-    **Open.** What the code does today is what you say you prefer:
-    `M-x` shows only the key binding. The one extra is variables
-    (`C-h v`), which show their value and documentation. Everything
-    else (files, buffers, bookmarks) shows nothing, which contradicts
-    only the comment. Question: leave those without annotations (I
-    would then just correct the comment), or give them Marginalia's
-    defaults (file size and date, buffer mode and path)?
-
-12. **`max-mini-window-height` changes to 10 lines the first time SLY
-    loads.** *from the code.* It is a global setting inside SLY's
-    `:config`, so the echo area behaves differently before and after
-    the first Lisp session. **Done:** the global setting is gone.
-    SLY buffers set `eldoc-echo-area-use-multiline-p` to 10 locally.
-    The echo area itself now always stops at a quarter of the frame
-    height, so on a frame under 40 lines a docstring gets fewer than 10
-    lines.
-
-13. **The first Dired buffer of a session loads Org.** *from the code.*
-    `org-download-enable` is on `dired-mode-hook`; org-download requires
-    Org, which is slow to load. **Done differently:** you do not use
-    Org, so all Org configuration is removed: the `org` block (Babel
-    settings), `ob-racket`, `org-download`, `evil-org`, the yasnippet
-    hook on `org-mode`, and `denote-date-prompt-use-org-read-date`.
-    Org itself is part of Emacs and stays available, unconfigured.
-    `consult-gh` still pulls in `ox-gfm` as a dependency.
-
-14. **`hl-todo`'s face inherits from itself**
-    (`(hl-todo ((t (:inherit hl-todo :italic t))))`). *from the code.*
-    Emacs ignores the loop, so the face ends up as "italic" and nothing
-    else. **Done:** the face now spells out the package's default
-    (bold, `#cc9393`) plus italic. Keywords are bold again.
-
-### Risk
-
-15. **The kill ring is saved to disk** (`savehist-additional-variables
-    '(kill-ring)`). Anything you copy, passwords and keys included, is
-    written in plain text to the savehist file and survives restarts.
-    It can also make that file large. Prot does not persist it.
-
-16. **Claude Code in `agent-shell` starts in `bypassPermissions`
-    mode** by default (`fff-emacs-ai.el`), so it never asks before
-    running commands or editing files.
-
-17. **Org runs code blocks without asking**
-    (`org-confirm-babel-evaluate nil`). Fine for your own notes; a risk
-    with an Org file from somewhere else. **No longer applies:** the
-    setting went with the Org configuration (item 13).
-
 ### Startup and performance
 
-18. **Loaded at startup though not needed yet.** *verified loaded:*
-    `yasnippet` (and `yas-reload-all`), `denote`, `consult`,
-    `treesit-auto`, `exec-path-from-shell` (starts a shell to read your
-    PATH). About 490 features are loaded after init. Deferring these is
-    the usual first step if startup feels slow; see 86 for measuring.
+18. **Loaded at startup though not needed yet.** Partly done:
+    `consult`, `consult-erc` (which pulled in `erc`), `yasnippet` and
+    `denote` now load on first use. Startup in a terminal Emacs went
+    from about 0.62s to about 0.50s. Still loaded at startup, with the
+    time each takes there:
 
-19. **`corfu-auto-delay 0`.** Corfu's own documentation advises against
-    zero: with Eglot every keystroke can trigger a server request. 0.1
-    to 0.2 is the usual value.
-
-20. **`early-init.el` restores `file-name-handler-alist` by
-    overwriting it.** Handlers that a package registered during init
-    are dropped. Merging the saved list with the current one avoids
-    that. (Prot's file has the same flaw; this part was copied from
-    him.)
+    - `exec-path-from-shell`, 0.17s: starts a shell to read your PATH.
+      It cannot simply be deferred, because your PATH is set in
+      `.bashrc` and programs started early would miss it. **Open:**
+      it could read the PATH in the background while the rest of
+      init runs, with a few lines of our own code in place of the
+      package. Not decided.
+    - `browse-url` 0.07s, `newsticker` 0.05s, `evil-matchit` 0.04s:
+      not looked at yet.
+    - `treesit-auto` 0.01s: left alone. It has to be on before the
+      first file opens, and there is almost nothing to gain.
 
 ### Clean-up
 
@@ -390,7 +269,8 @@ These are whole packages, not settings:
     minibuffer with live preview. Replaces 43.
 77. Turn Flymake on for Emacs Lisp in this config (with 68). The config
     is about 6,000 lines of Lisp with no linting; the byte-compiler
-    check would have flagged items 4, 5 and 6.
+    check would have flagged three of the bugs fixed on 2026-12-22
+    (commands that were bound or called but did not exist).
 78. `consult-buffer` for `SPC x b`: buffers, recent files and bookmarks
     in one list, with preview.
 79. `midnight-mode` (built in): closes buffers not shown for some days.
@@ -412,10 +292,12 @@ These are whole packages, not settings:
     `use-package-compute-statistics t` then `M-x use-package-report`.
 87. A unit test that every command bound in `fff-leader-map`,
     `fff-c-map` and the evil state maps exists. It would have caught
-    items 1 and 4.
+    two of the bugs fixed on 2026-12-22 (`SPC f f`, and `M-w` in insert
+    state).
 88. A unit test that byte-compiles `fff-lisp` and `fff-modules` and
     fails on "function is not known to be defined" warnings. It would
-    have caught item 5.
+    have caught the Embark action that called a missing command
+    (fixed on 2026-12-22).
 89. `confirm-kill-emacs #'yes-or-no-p` in place of the hand-written
     `kill-emacs-query-functions` lambda; same behavior, one line.
 90. Remove the `stt` command-line script, its completion, tldr page and

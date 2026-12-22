@@ -79,7 +79,9 @@
              (format " (%s)" (key-description keys))
              'face 'font-lock-comment-face))))))
 
-  ;; Use our custom annotator for commands, keep others default
+  ;; M-x shows only a command's key binding, no documentation.
+  ;; Variables (C-h v) keep Marginalia's value and documentation.
+  ;; Nothing else (files, buffers, bookmarks...) is annotated.
   (setq marginalia-annotators
         '((command fff-marginalia-annotate-command-keybinding)
           (variable marginalia-annotate-variable)
@@ -87,7 +89,8 @@
   :config
   (marginalia-mode +1))
 
-(use-package consult :straight t :defer nil
+;; Loaded by the first consult command.
+(use-package consult :straight t :defer t
   :init
   (setq consult-preview-key "C-<return>"))
 
@@ -97,7 +100,6 @@
          (corfu-mode . corfu-popupinfo-mode))
   :init
   (setq corfu-auto t
-        corfu-auto-delay 0
         corfu-auto-prefix 3
         corfu-quit-no-match t
         corfu-preview-current nil
@@ -233,9 +235,10 @@ Supports arguments and GUI programs. Expands path to avoid doubling."
           try-expand-dabbrev-from-kill
           try-complete-lisp-symbol-partially try-complete-lisp-symbol)))
 
-(use-package yasnippet :straight t
-  :init
-  (add-hook 'prog-mode-hook #'yas-minor-mode)
+;; Loaded by the first `prog-mode' buffer or snippet command.
+(use-package yasnippet :straight t :defer t
+  :commands (yas-insert-snippet)
+  :hook (prog-mode . yas-minor-mode)
   :config
   (add-to-list 'yas-snippet-dirs (expand-file-name "snippets/" user-emacs-directory))
   (yas-reload-all))
