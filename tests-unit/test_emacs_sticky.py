@@ -1,22 +1,29 @@
-"""Tests for the window-stool sticky-context functions in fff-lisp/fff-ui.el.
+"""Tests for the sticky-context functions of our window-stool fork.
+
+They run against the installed package (~/.config/emacs/straight/build).
 
 Like VS Code's sticky scroll, the context shows the scope the window's top
 line is inside, and nothing when it is not inside one.
 """
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-FFF_UI = (Path(__file__).resolve().parent.parent / "dotfiles-overlay" / "home"
-          / "new-user" / ".config" / "emacs" / "fff-lisp" / "fff-ui.el")
+# WINDOW_STOOL_DIR=~/d/projects/window-stool tests the fork's working copy
+# before it is pushed and installed.
+WINDOW_STOOL_BUILD = Path(os.environ.get(
+    "WINDOW_STOOL_DIR",
+    Path.home() / ".config" / "emacs" / "straight" / "build" / "window-stool"))
 MARKDOWN_BUILD = (Path.home() / ".config" / "emacs" / "straight" / "build"
                   / "markdown-mode")
 
-pytestmark = pytest.mark.skipif(shutil.which("emacs") is None,
-                                reason="emacs not installed")
+pytestmark = pytest.mark.skipif(
+    shutil.which("emacs") is None or not WINDOW_STOOL_BUILD.exists(),
+    reason="emacs or the window-stool package not installed")
 
 PYTHON = """\
 import os
@@ -62,13 +69,14 @@ end
 STOOL_ELISP = """;;; -*- lexical-binding: t; -*-
 (progn
   (add-to-list 'load-path "{markdown}")
-  (load "{fff_ui}" nil t)
+  (add-to-list 'load-path "{stool}")
+  (require 'window-stool)
   (require 'markdown-mode nil t)
   (with-current-buffer (find-file-noselect "{sample}")
     (markdown-mode)
     (dotimes (i (count-lines (point-min) (point-max)))
       (let ((ctx (save-excursion
-                   (fff-window-stool-outline-context
+                   (window-stool-get-outline-context
                     (save-excursion (goto-char (point-min)) (forward-line i)
                                     (point))))))
         (message "CTX %d %s" (1+ i)
@@ -83,7 +91,8 @@ def test_window_stool_outline_context(tmp_path):
     sample = tmp_path / "sample.md"
     sample.write_text(MARKDOWN)
     probe = tmp_path / "probe.el"
-    probe.write_text(STOOL_ELISP.format(markdown=MARKDOWN_BUILD, fff_ui=FFF_UI,
+    probe.write_text(STOOL_ELISP.format(markdown=MARKDOWN_BUILD,
+                                        stool=WINDOW_STOOL_BUILD,
                                         sample=sample))
     result = subprocess.run(["emacs", "--batch", "-Q", "-l", str(probe)],
                             capture_output=True, text=True, timeout=60)
@@ -97,33 +106,27 @@ def test_window_stool_outline_context(tmp_path):
                    11: "# Second|", 12: "# Second|", 13: "# Second|"}
 
 
-WINDOW_STOOL_BUILD = (Path.home() / ".config" / "emacs" / "straight" / "build"
-                      / "window-stool")
-
 NUMBERED_ELISP = """;;; -*- lexical-binding: t; -*-
 (progn
   (add-to-list 'load-path "{stool}")
   (require 'window-stool)
-  (load "{fff_ui}" nil t)
   (with-current-buffer (find-file-noselect "{sample}")
     (python-mode)
     (setq-local window-stool-valid-indentation-ctx-regex
                 ".*[[:alnum:]][[:alnum:]].*")
     (dolist (line '({lines}))
-      (let ((ctx (fff-window-stool--line-numbered
+      (let ((ctx (window-stool--line-numbered
                   #'window-stool-get-indentation-context-from
                   (save-excursion (goto-char (point-min))
                                   (forward-line (1- line)) (point)))))
         (message "CTX %d %s" line
                  (mapconcat (lambda (s)
-                              (format "%d:%s" (get-text-property 0 'fff-line s)
+                              (format "%d:%s" (get-text-property 0 'window-stool-line s)
                                       (string-trim (substring-no-properties s))))
                             ctx "|"))))))
 """
 
 
-@pytest.mark.skipif(not WINDOW_STOOL_BUILD.exists(),
-                    reason="window-stool not installed")
 def test_window_stool_context_carries_line_numbers(tmp_path):
     """Each context line is tagged with its own line number, outermost
     first, and the list ends with the line asked about."""
@@ -131,7 +134,7 @@ def test_window_stool_context_carries_line_numbers(tmp_path):
     sample.write_text(PYTHON)
     probe = tmp_path / "probe.el"
     probe.write_text(NUMBERED_ELISP.format(stool=WINDOW_STOOL_BUILD,
-                                           fff_ui=FFF_UI, sample=sample,
+                                           sample=sample,
                                            lines="7 8 15 17 19"))
     result = subprocess.run(["emacs", "--batch", "-Q", "-l", str(probe)],
                             capture_output=True, text=True, timeout=60)
@@ -162,8 +165,6 @@ func f() {
 """
 
 
-@pytest.mark.skipif(not WINDOW_STOOL_BUILD.exists(),
-                    reason="window-stool not installed")
 def test_window_stool_top_level_has_no_context(tmp_path):
     """A comment at the top of the file is not context for the top-level
     lines below it (window-stool shows it when the top line is blank)."""
@@ -171,7 +172,7 @@ def test_window_stool_top_level_has_no_context(tmp_path):
     sample.write_text(TOP_COMMENT)
     probe = tmp_path / "probe.el"
     probe.write_text(NUMBERED_ELISP.format(stool=WINDOW_STOOL_BUILD,
-                                           fff_ui=FFF_UI, sample=sample,
+                                           sample=sample,
                                            lines="3 5 8")
                      .replace("(python-mode)", "(prog-mode)"))
     result = subprocess.run(["emacs", "--batch", "-Q", "-l", str(probe)],

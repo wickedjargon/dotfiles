@@ -137,26 +137,18 @@ charging, which doom-modeline otherwise tells by color alone."
                         'evil-paste-pop 'evil-move)
   (vhl/install-extension 'evil))
 
-;; Sticky context at the window top, like VS Code's sticky scroll.
+;; Sticky context at the window top, like VS Code's sticky scroll.  The
+;; line numbers, highlighting and separator are part of our fork.
 (use-package window-stool
-  :straight (window-stool :type git :host github :repo "jaszhe/window-stool")
+  ;; Our fork of jaszhe/window-stool; working copy in ~/d/projects.
+  :straight (window-stool :type git :host github :repo "wickedjargon/window-stool")
   :hook ((prog-mode markdown-mode) . window-stool-mode)
   :custom
   ;; 4 context lines, one less than VS Code's default 5: the outermost
   ;; plus the 3 innermost.  The innermost count includes the window's top
   ;; line itself, which the overlay redraws under the context, hence 4.
   (window-stool-n-from-top 1)
-  (window-stool-n-from-bottom 4)
-  :config
-  ;; Line numbers, highlighting and a separator for the context rows; see
-  ;; fff-window-stool--restyle in fff-lisp/fff-ui.el.
-  (add-hook 'window-stool-mode-hook #'fff-window-stool--wrap-fn)
-  (advice-add 'window-stool-single-overlay :after #'fff-window-stool--restyle)
-  (advice-add 'pixel-scroll-precision :around #'fff-window-stool--pixel-scroll)
-  (setf (alist-get 'markdown-mode window-stool-major-mode-functions-alist)
-        #'fff-window-stool-outline-context
-        (alist-get 'gfm-mode window-stool-major-mode-functions-alist)
-        #'fff-window-stool-outline-context))
+  (window-stool-n-from-bottom 4))
 
 ;; Show each file's project-relative path in the header line, so the modeline
 ;; can stay minimal (just the basename).  Built in-house from the same project

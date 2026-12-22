@@ -139,5 +139,5 @@ def test_header_line_shows_project_path_in_any_mode(startup_output):
 def test_window_stool_uses_outline_context_in_markdown(startup_output):
     fns = dict(line.split()[1:3] for line in startup_output.stderr.splitlines()
                if line.startswith("WINDOW-STOOL-FN "))
-    assert fns == {"markdown-mode": "fff-window-stool-outline-context",
-                   "gfm-mode": "fff-window-stool-outline-context"}
+    assert fns == {"markdown-mode": "window-stool-get-outline-context",
+                   "gfm-mode": "window-stool-get-outline-context"}
