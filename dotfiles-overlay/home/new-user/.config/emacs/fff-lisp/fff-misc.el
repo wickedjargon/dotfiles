@@ -167,20 +167,6 @@ The DWIM behaviour of this command is as follows:
    (t
     (keyboard-quit))))
 
-(defun fff-newsticker-treeview-quit ()
-  "Quit newsticker treeview."
-  (interactive)
-  (setq newsticker--sentinel-callback nil)
-  (kill-buffer "*Newsticker Tree*")
-  (kill-buffer "*Newsticker List*")
-  (kill-buffer "*Newsticker Item*")
-  (set-window-configuration newsticker--saved-window-config)
-  (when newsticker--frame
-    (if (frame-live-p newsticker--frame)
-        (delete-frame newsticker--frame))
-    (setq newsticker--frame nil))
-  (newsticker-treeview-save))
-
 (defun fff-set-tmr-timer-for-time (time-string)
   "Set a TMR timer for the specified TIME-STRING.
 TIME-STRING should be in the format \"hh:mm am/pm\"."

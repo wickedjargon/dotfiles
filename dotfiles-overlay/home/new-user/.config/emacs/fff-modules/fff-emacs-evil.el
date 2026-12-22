@@ -368,7 +368,8 @@ C-@ opens it too, for terminals: see `fff-tty-keys'.")
   (global-evil-visualstar-mode))
 
 ;; jump between html / xml tags like <div> and its match </div> using % key
-(use-package evil-matchit :straight t :defer nil
+;; Loaded once Emacs has been idle for a second after startup.
+(use-package evil-matchit :straight t :defer 1
   :config
   (global-evil-matchit-mode +1))
 

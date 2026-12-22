@@ -9,8 +9,10 @@
 
 ;;; Web Browser
 
+;; Loaded by the first `browse-url' call.
 (use-package browse-url
   :ensure nil
+  :defer t
   :init
   (cond
    ;; --- Windows ---
@@ -25,7 +27,8 @@
 
   (defun browse-url-new-window (url &optional _new-window)
     "Open URL in a new Edge or Chrome window depending on OS."
-    (interactive (browse-url-interactive-arg "URL: "))
+    (interactive (progn (require 'browse-url)
+                        (browse-url-interactive-arg "URL: ")))
     (start-process
      "browser" nil
      browse-url-program "--new-window" url))
@@ -36,8 +39,10 @@
   :init
   (setq eww-search-prefix "https://wiby.me/?q="))
 
+;; Loaded by M-x webjump (it pulls in browse-url).
 (use-package webjump
   :ensure nil
+  :defer t
   :custom
   (webjump-use-internal-browser t))
 
@@ -71,21 +76,6 @@
   (setf yeetube-mpv-disable-video t)
   ;; Set RET in normal state when in yeetube-mode
   (evil-define-key 'normal yeetube-mode-map (kbd "RET") #'yeetube-play))
-
-;; rss feed reader
-(use-package newsticker
-  :ensure nil
-  :after evil-collection
-  :init
-  (setq newsticker-url-list-defaults nil)
-  (let ((rss-secret-file (expand-file-name ".secrets/rss-feeds.el" user-emacs-directory)))
-    (when (file-exists-p rss-secret-file)
-      (load-file rss-secret-file)))
-  :config
-  (evil-collection-define-key
-    'normal
-    'newsticker-treeview-mode-map
-    "q" #'fff-newsticker-treeview-quit))
 
 ;;; Chat
 
