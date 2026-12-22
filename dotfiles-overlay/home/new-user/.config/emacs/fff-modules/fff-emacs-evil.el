@@ -152,11 +152,7 @@
     (define-key evil-normal-state-map (kbd "0") #'evil-beginning-of-visual-line)
     (define-key evil-normal-state-map (kbd "$") #'evil-end-of-visual-line)
     (define-key evil-visual-state-map (kbd "0") #'evil-beginning-of-visual-line)
-    (define-key evil-visual-state-map (kbd "$") #'evil-end-of-visual-line)
-
-    ;; instead of `vi(' or `di[' use  `vib' or `dib' instead
-    (define-key evil-inner-text-objects-map "b" #'evil-textobj-anyblock-inner-block)
-    (define-key evil-outer-text-objects-map "b" #'evil-textobj-anyblock-a-block)))
+    (define-key evil-visual-state-map (kbd "$") #'evil-end-of-visual-line)))
 
 ;;; C-c and SPC c
 
@@ -378,7 +374,7 @@ C-@ opens it too, for terminals: see `fff-tty-keys'.")
   (global-evil-matchit-mode +1))
 
 ;; edit all matches for region in document
-(use-package evil-iedit-state :straight t :defer t
+(use-package iedit :straight t :defer t
   :init
   (global-set-key (kbd "C-;") #'iedit-mode))
 
@@ -391,12 +387,6 @@ C-@ opens it too, for terminals: see `fff-tty-keys'.")
   (setq anzu-cons-mode-line-p nil)
   (fff-load-on-first-input 'evil-anzu)
   :config (global-anzu-mode))
-
-;; x object for editing html/xml tab attributes
-(use-package exato :straight t :defer t)
-
-;; visual select inside generic brackets using `b', `vib'
-(use-package evil-textobj-anyblock :straight t :defer t)
 
 ;;; Other Key Binding Packages
 

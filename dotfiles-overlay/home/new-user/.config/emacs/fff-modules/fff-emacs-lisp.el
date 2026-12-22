@@ -14,24 +14,17 @@
          ("\\.lsp\\'" . lisp-mode)
          ("\\.cl\\'" . lisp-mode)))
 
-;; common lisp hyperspec
-;; Note: nothing calls clhs; `fff-hyperspec-lookup' below uses hyperspec.
-(use-package clhs :straight t :defer t)
 
-;; common lisp documentation
-;; Note: sly ships its own hyperspec.el (straight/build/sly/hyperspec.el),
-;; so this package could go once sly's copy is confirmed to work here.
-(use-package hyperspec :straight t :defer t
-  :commands (hyperspec-lookup)
-  :init
-  (setq common-lisp-hyperspec-root
-        (concat "file://" (expand-file-name "~/.local/share/HyperSpec/"))))
+;; Common Lisp HyperSpec lookup, from the local copy.  hyperspec.el
+;; comes with sly (in its lib/ directory, which sly's own `require'
+;; reaches the same way), so there is no separate package.
+(setq common-lisp-hyperspec-root
+      (concat "file://" (expand-file-name "~/.local/share/HyperSpec/")))
 
-;; Outside the `use-package' form, so the command exists before the
-;; deferred package loads; `hyperspec-lookup' is autoloaded.
 (defun fff-hyperspec-lookup ()
   "Open the HyperSpec entry in EWW instead of the default browser."
   (interactive)
+  (require 'hyperspec "lib/hyperspec")
   (let ((browse-url-browser-function 'eww-browse-url))
     (hyperspec-lookup (thing-at-point 'symbol))))
 

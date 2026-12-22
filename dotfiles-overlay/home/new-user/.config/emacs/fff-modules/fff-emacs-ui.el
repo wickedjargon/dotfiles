@@ -30,7 +30,6 @@
     (when (local-variable-p 'mode-line-format)
       (kill-local-variable 'mode-line-format))))
 
-;; TODO: see the volatile-highlights note above.
 (use-package pulsar :straight t :defer t
   :hook (fff-first-input . pulsar-global-mode)
   :config
@@ -51,17 +50,6 @@
   (add-to-list 'pulsar-pulse-functions 'evil-jump-item)
   (add-to-list 'pulsar-pulse-functions 'fff-delete-till-beginning-of-line)
   (add-to-list 'pulsar-pulse-functions 'fff-evil-yank-to-eol))
-
-;; TODO: volatile-highlights and pulsar overlap (both briefly highlight
-;; what changed).  Investigate whether one of them is enough.
-(use-package volatile-highlights :straight t :defer t
-  :init
-  (fff-load-on-first-input 'volatile-highlights)
-  :config
-  (volatile-highlights-mode t)
-  (vhl/define-extension 'evil 'evil-paste-after 'evil-paste-before
-                        'evil-paste-pop 'evil-move)
-  (vhl/install-extension 'evil))
 
 ;; Sticky context at the window top, like VS Code's sticky scroll.  The
 ;; line numbers, highlighting and separator are part of our fork.
