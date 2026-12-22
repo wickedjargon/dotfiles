@@ -64,12 +64,29 @@ non-nil when the form has no non-nil `:straight'."
                 (error (goto-char (1+ start))))))))))
     (nreverse items)))
 
+(defun fff-package-list-open ()
+  "Open the `use-package' form of the package on the current line."
+  (interactive)
+  (let ((button (save-excursion
+                  (beginning-of-line)
+                  (next-button (point) (line-end-position)))))
+    (if (and button (< (button-start button) (line-end-position)))
+        (push-button (button-start button))
+      (user-error "No package on this line"))))
+
+(defvar-keymap fff-package-list-line-map
+  :doc "Keymap on every package line of `fff-find-packages-with-categories'.
+A text property, so RET works anywhere on the line, in any evil state."
+  :parent button-map
+  "RET" #'fff-package-list-open)
+
 (defun fff-find-packages-with-categories (&optional all)
   "List the packages the config installs, under their `;;;' headers.
 Scans init.el and fff-modules/*.el, one file after another, and
 lists every `use-package' form with `:straight'.  With prefix argument
 ALL, list built-in packages too, marked \"(built-in)\".
-RET or a click on a package opens its `use-package' form."
+RET anywhere on a package's line, or a click on its name, opens its
+`use-package' form."
   (interactive "P")
   (let* ((modules (expand-file-name "fff-modules" user-emacs-directory))
          (files (cons (expand-file-name "init.el" user-emacs-directory)
@@ -93,13 +110,20 @@ RET or a click on a package opens its `use-package' form."
                   (when pending-category
                     (insert (format "  ;;; %s\n" pending-category))
                     (setq pending-category nil))
-                  (insert "    ")
-                  (insert-text-button
-                   name 'action (lambda (_)
-                                  (find-file-other-window file)
-                                  (goto-char (point-min))
-                                  (forward-line (1- line))))
-                  (insert (if built-in " (built-in)\n" "\n"))
+                  (let ((line-start (point)))
+                    (insert "    ")
+                    (insert-text-button
+                     name
+                     'follow-link t     ; a left click opens it too
+                     'action (lambda (_)
+                               ;; Same window, like the other full-screen
+                               ;; buffers (`display-buffer-base-action').
+                               (find-file file)
+                               (goto-char (point-min))
+                               (forward-line (1- line))))
+                    (insert (if built-in " (built-in)\n" "\n"))
+                    (put-text-property line-start (point) 'keymap
+                                       fff-package-list-line-map))
                   (setq count (1+ count)))))
             (unless pending-file (insert "\n"))))
         (goto-char (point-min))
