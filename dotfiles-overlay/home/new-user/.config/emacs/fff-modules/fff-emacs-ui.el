@@ -25,7 +25,7 @@
 
 ;; TODO: see the volatile-highlights note above.
 (use-package pulsar :straight t :defer t
-  :hook (after-init . pulsar-global-mode)
+  :hook (fff-first-input . pulsar-global-mode)
   :config
   (setq pulsar-pulse t)
   (setq pulsar-delay 0.025)
@@ -49,8 +49,9 @@
 ;; what changed).  Investigate whether one of them is enough.
 (use-package volatile-highlights :straight t :defer t
   :init
-  (volatile-highlights-mode t)
+  (fff-load-on-first-input 'volatile-highlights)
   :config
+  (volatile-highlights-mode t)
   (vhl/define-extension 'evil 'evil-paste-after 'evil-paste-before
                         'evil-paste-pop 'evil-move)
   (vhl/install-extension 'evil))
@@ -88,7 +89,7 @@
   :ensure nil
   :init
   (setq pixel-scroll-precision-use-momentum nil)
-  :hook (after-init . pixel-scroll-precision-mode))
+  :hook (fff-first-input . pixel-scroll-precision-mode))
 
 (use-package hl-todo :straight t :defer t
   :custom-face

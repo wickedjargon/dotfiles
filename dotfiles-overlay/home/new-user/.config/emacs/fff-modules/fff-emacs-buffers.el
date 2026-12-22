@@ -95,7 +95,9 @@ since the header line shows one path only."
 
 ;; TODO: use dired-rainbow. attempt to color binary files, or use for something else
 
+;; Loaded by the first Ibuffer command.
 (use-package ibuffer  :ensure nil
+  :defer t
   :config
   ;; No header bar when a filter is active (as in the project Ibuffer); the
   ;; active filters are listed in the modeline instead.

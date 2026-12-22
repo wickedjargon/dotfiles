@@ -29,7 +29,7 @@
 ;; allow copy/paste when in terminal
 (use-package xclip :straight t :defer t
   :hook
-  (after-init . xclip-mode))
+  (fff-first-input . xclip-mode))
 
 (use-package eshell
   :ensure nil

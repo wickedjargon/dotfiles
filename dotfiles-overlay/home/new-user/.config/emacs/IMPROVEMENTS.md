@@ -45,7 +45,7 @@ this file; the numbers of the rest are unchanged, so there are gaps.
 | 15 | Done: the kill ring is no longer saved to disk |
 | 16 | No longer applies: `agent-shell` was removed |
 | 17 | No longer applies: the setting went with the Org configuration |
-| 18 | Done: six packages load on first use, `evil-matchit` when idle, `exec-path-from-shell` and `newsticker` removed |
+| 18 | Done: startup loads only what the first frame needs; the rest waits for the first key press, the first file, or first use |
 | 19 | Done: `corfu-auto-delay` back to its default (0.2s) |
 | 20 | Done: `early-init.el` keeps the file handlers added during init |
 | 21 | **Mostly done**: removed `shell-maker`, `acp`, `agent-shell`, `gptel`, `yeetube`, `tmr`, `read-aloud`, `gif-screencast`, `hacker-typer`, `fireplace`, `casual`, `switch-window`, `yasnippet`, `realgud`, `svelte-mode`, `pyvenv`, `deadgrep`, `wgrep`, `sublime-themes`, `zenburn-theme`, `doric-themes`, `standard-themes`, `keycast`, `posframe`, `diminish`, `markdown-toc`, `mw-thesaurus`, and earlier `key-chord`. `xclip` kept. See the note on 21. |
@@ -59,21 +59,33 @@ this file; the numbers of the rest are unchanged, so there are gaps.
 
 ### Startup and performance
 
-18. **Loaded at startup though not needed yet.** Done, except for
-    what is listed last. Startup in a terminal Emacs went from about
-    0.62s to about 0.38s (`emacs-init-time`).
+18. **Loaded at startup though not needed yet.** Done. In a terminal
+    Emacs, init went from about 0.62s to about 0.24s, and the time
+    until Emacs is ready from about 0.74s to about 0.26s.
 
-    - Load on first use now: `consult`, `consult-erc` (which pulled in
-      `erc`), `yasnippet`, `denote`, `browse-url` and `webjump` (which
-      pulled in `browse-url`).
-    - `evil-matchit` loads once Emacs has been idle for a second.
-    - `exec-path-from-shell`: removed. Emacs already inherits the full
-      PATH from the X session, and asking the shell again only added
-      duplicates. It would be needed again if the daemon were started
-      by `emacs.service`.
-    - `newsticker`: removed, not used.
-    - Left alone: `treesit-auto` (0.01s). It has to be on before the
-      first file opens.
+    - Startup now loads only what the first frame needs. `init.el`
+      has two one-shot hooks for the rest:
+      `fff-first-input-hook` (before the first command, or after half
+      a second idle) and `fff-first-file-hook` (before the first file
+      is visited).
+    - First input: `vertico`, `vertico-prescient`, `marginalia`,
+      `savehist`, `evil-anzu`, `evil-surround`, `evil-visualstar`,
+      `evil-matchit`, `pulsar`, `volatile-highlights`, the `repeat`
+      maps, `xclip`, and the small editing modes
+      (`delete-selection`, `electric-pair`, `goto-address`,
+      `pixel-scroll-precision`).
+    - First file: `save-place`, `editorconfig`, `so-long`,
+      `auto-revert`, `git-gutter`, `treesit-auto`, `recentf`.
+    - On first use: `consult`, `consult-erc`, `yasnippet` (since
+      removed), `denote`, `browse-url`, `webjump`, `dumb-jump`,
+      `ibuffer`, `imenu`, `cape`, `fff-devdocs`.
+    - The garbage-collection limit is lowered once Emacs is idle, not
+      during startup.
+    - Removed: `exec-path-from-shell` (Emacs already inherits the full
+      PATH from the X session; it would be needed again if the daemon
+      were started by `emacs.service`) and `newsticker`.
+    - What is left at startup: `evil` and `evil-collection`, the
+      theme, straight.el itself, and your own files.
 
 ### Clean-up
 

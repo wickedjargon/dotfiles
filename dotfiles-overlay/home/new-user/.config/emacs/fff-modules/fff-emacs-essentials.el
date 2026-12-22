@@ -11,21 +11,21 @@
 
 (use-package delsel
   :ensure nil
-  :hook (after-init . delete-selection-mode))
+  :hook (fff-first-input . delete-selection-mode))
 
 (use-package autorevert
   :ensure nil
   :init
   (setq auto-revert-verbose nil)
-  :hook (after-init . global-auto-revert-mode))
+  :hook (fff-first-file . global-auto-revert-mode))
 
 (use-package goto-addr
   :ensure nil
-  :hook (after-init . global-goto-address-mode))
+  :hook (fff-first-input . global-goto-address-mode))
 
 (use-package elec-pair
   :ensure nil
-  :hook (after-init . electric-pair-mode)
+  :hook (fff-first-input . electric-pair-mode)
   :init
   (setq electric-pair-delete-adjacent-pairs nil))
 
@@ -36,8 +36,8 @@
   :hook (prog-mode . show-paren-local-mode))
 
 (use-package so-long :ensure nil
-  :config
-  (global-so-long-mode +1))
+  :defer t
+  :hook (fff-first-file . global-so-long-mode))
 
 ;;; Session Persistence
 
@@ -47,16 +47,17 @@
   (setq history-delete-duplicates t)
   ;; The kill ring is not saved: copied passwords and keys would sit
   ;; in plain text in the history file.
-  :config
-  (savehist-mode))
+  :hook (fff-first-input . savehist-mode))
 
-(use-package saveplace :ensure nil :init (save-place-mode))
+(use-package saveplace :ensure nil :defer t
+  :hook (fff-first-file . save-place-mode))
 
 (use-package recentf
   :ensure nil
   :init
   (setq recentf-max-menu-items 25)
   (setq recentf-max-saved-items 25)
-  :hook (after-init . recentf-mode))
+  ;; On before the first file, and for the first `SPC x r'.
+  :hook ((fff-first-file fff-first-input) . recentf-mode))
 
 (provide 'fff-emacs-essentials)

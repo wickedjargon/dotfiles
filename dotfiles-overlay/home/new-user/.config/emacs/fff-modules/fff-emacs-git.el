@@ -19,6 +19,9 @@
 (use-package git-timemachine :straight t :defer t)
 
 (use-package git-gutter :straight t
+  :defer t
+  :init
+  (fff-load-on-first-file 'git-gutter)
   :config
   (global-git-gutter-mode +1)
   ;; A non-zero interval live-diffs the current buffer on idle — including
@@ -39,6 +42,7 @@
                 (git-gutter-mode -1)))))
 
 (use-package git-gutter-fringe :straight t
+  :after git-gutter
   :config
   (define-fringe-bitmap 'git-gutter-fr:added [224] nil nil '(center repeated))
   (define-fringe-bitmap 'git-gutter-fr:modified [224] nil nil '(center repeated))

@@ -7,9 +7,13 @@
       vc-handled-backends nil)
 (add-hook 'emacs-startup-hook
           (lambda ()
-            (setq gc-cons-threshold (* 1000 1000 8)
-                  gc-cons-percentage 0.1
-                  ;; Keep the handlers packages added during init.
+            ;; Lowering the limit triggers a collection: do it once
+            ;; Emacs is idle, not while it is starting.
+            (run-with-idle-timer
+             1 nil (lambda ()
+                     (setq gc-cons-threshold (* 1000 1000 8)
+                           gc-cons-percentage 0.1)))
+            (setq ;; Keep the handlers packages added during init.
                   file-name-handler-alist (delete-dups
                                            (append file-name-handler-alist
                                                    fff-emacs--file-name-handler-alist))

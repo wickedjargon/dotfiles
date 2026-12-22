@@ -352,19 +352,25 @@ C-@ opens it too, for terminals: see `fff-tty-keys'.")
   (fff-leader-mode +1))
 
 (use-package evil-surround :straight t
+  :defer t
+  :init
+  (fff-load-on-first-input 'evil-surround)
   :config
   (global-evil-surround-mode +1))
 
 (use-package evil-numbers :straight t :defer t)
 
 ;; use * / # to go to the next word under cursor
-(use-package evil-visualstar :straight t :defer nil
+(use-package evil-visualstar :straight t :defer t
+  :init
+  (fff-load-on-first-input 'evil-visualstar)
   :config
   (global-evil-visualstar-mode))
 
 ;; jump between html / xml tags like <div> and its match </div> using % key
-;; Loaded once Emacs has been idle for a second after startup.
-(use-package evil-matchit :straight t :defer 1
+(use-package evil-matchit :straight t :defer t
+  :init
+  (fff-load-on-first-input 'evil-matchit)
   :config
   (global-evil-matchit-mode +1))
 
@@ -377,7 +383,10 @@ C-@ opens it too, for terminals: see `fff-tty-keys'.")
 ;; The mode line shows the count itself (`fff-mode-line--matches'), so anzu
 ;; must not add its own to `mode-line-format'.
 (use-package evil-anzu :straight t
-  :init (setq anzu-cons-mode-line-p nil)
+  :defer t
+  :init
+  (setq anzu-cons-mode-line-p nil)
+  (fff-load-on-first-input 'evil-anzu)
   :config (global-anzu-mode))
 
 ;; x object for editing html/xml tab attributes
@@ -393,8 +402,10 @@ C-@ opens it too, for terminals: see `fff-tty-keys'.")
 ;; active.  Any other key (or ESC) exits the repeat state.
 (use-package repeat
   :ensure nil
+  :defer t
   :init
   (setq repeat-exit-key "<escape>")
+  (fff-load-on-first-input 'repeat)
   :config
   (defvar-keymap fff-windsize-repeat-map
     :repeat t

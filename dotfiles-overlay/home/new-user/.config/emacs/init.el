@@ -98,6 +98,69 @@ value stops straight.el before it clones, builds or activates."
     (error (display-warning 'fff (format "Failed to load %s: %S" feature err)
                             :error))))
 
+;;; Deferred Setup
+
+;; Startup loads only what the first frame needs.  The rest waits for
+;; one of two moments:
+;;
+;; - `fff-first-input-hook': just before the first command, or after
+;;   half a second idle, whichever comes first.  For what matters only
+;;   once a key is pressed: the minibuffer UI, highlights, key helpers.
+;; - `fff-first-file-hook': just before the first file is visited.  For
+;;   modes that act on file buffers.  They must be on before the file's
+;;   major mode is set up, which is too early for `find-file-hook'.
+
+(defvar fff-first-input-hook nil
+  "Run once, before the first command or when Emacs is first idle.")
+
+(defvar fff-first-file-hook nil
+  "Run once, before the first file is visited.")
+
+(defun fff--run-once (hook)
+  "Run the functions on HOOK and empty it; an error in one is a warning.
+Their messages (\"Repeat mode is enabled...\", \"Loading recentf...\")
+go to *Messages* only: during init nobody sees them, here they would
+flash in the echo area."
+  (let ((functions (symbol-value hook)))
+    (set hook nil)
+    (dolist (function functions)
+      (condition-case-unless-debug err
+          (let ((inhibit-message t))
+            (funcall function))
+        (error (display-warning
+                'fff (format "%s: `%S' failed: %S" hook function err)
+                :error))))))
+
+(defvar fff--first-input-timer nil)
+
+(defun fff--first-input (&rest _)
+  "Run `fff-first-input-hook', once."
+  (remove-hook 'pre-command-hook #'fff--first-input)
+  (when (timerp fff--first-input-timer)
+    (cancel-timer fff--first-input-timer))
+  (fff--run-once 'fff-first-input-hook))
+
+(defun fff--first-file (&rest _)
+  "Run `fff-first-file-hook', once."
+  (advice-remove 'find-file-noselect #'fff--first-file)
+  (fff--run-once 'fff-first-file-hook))
+
+(add-hook 'pre-command-hook #'fff--first-input)
+(advice-add 'find-file-noselect :before #'fff--first-file)
+(add-hook 'emacs-startup-hook
+          (lambda ()
+            (setq fff--first-input-timer
+                  (run-with-idle-timer 0.5 nil #'fff--first-input))))
+
+;; Backquoted lambdas: this file is not lexically bound.
+(defun fff-load-on-first-input (feature)
+  "Load FEATURE when `fff-first-input-hook' runs."
+  (add-hook 'fff-first-input-hook `(lambda () (require ',feature)) t))
+
+(defun fff-load-on-first-file (feature)
+  "Load FEATURE when `fff-first-file-hook' runs."
+  (add-hook 'fff-first-file-hook `(lambda () (require ',feature)) t))
+
 ;;; Load Path
 
 (add-to-list 'load-path (expand-file-name "fff-lisp" user-emacs-directory))
@@ -113,7 +176,6 @@ value stops straight.el before it clones, builds or activates."
 
 (dolist (feature '(fff-files
                    fff-buffers
-                   fff-devdocs
                    fff-text
                    fff-evil
                    fff-shell
@@ -122,6 +184,10 @@ value stops straight.el before it clones, builds or activates."
                    hide-comnt
                    htop-style-monitor))
   (fff-require feature))
+
+;; Loaded by its one command.
+(autoload 'fff-devdocs-grep "fff-devdocs"
+  "Search the text of an installed devdocs document." t)
 
 ;;; Package Modules (fff-modules)
 

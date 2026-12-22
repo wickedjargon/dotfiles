@@ -44,33 +44,39 @@ tree-sitter grammar: `emsync install` reads this list
 and installs the missing ones.")
 
 (use-package treesit-auto :straight t
-  :after emacs
+  :defer t
+  :init
+  (fff-load-on-first-file 'treesit-auto)
   :config
   (treesit-auto-add-to-auto-mode-alist fff-treesit-langs)
-  (global-treesit-auto-mode t)
-  (add-hook 'emacs-startup-hook
-            (lambda ()
-              (when-let* ((missing (seq-remove #'treesit-language-available-p
-                                               fff-treesit-langs)))
-                (display-warning
-                 'fff
-                 (format "tree-sitter grammar(s) not installed: %s\nInstall them with:\n  emsync install"
-                         (mapconcat #'symbol-name missing " ")))))))
+  (global-treesit-auto-mode t))
+
+(add-hook 'emacs-startup-hook
+          (lambda ()
+            (when-let* ((missing (seq-remove #'treesit-language-available-p
+                                             fff-treesit-langs)))
+              (display-warning
+               'fff
+               (format "tree-sitter grammar(s) not installed: %s\nInstall them with:\n  emsync install"
+                       (mapconcat #'symbol-name missing " "))))))
 
 (use-package editorconfig
   :ensure nil
-  :config
-  (editorconfig-mode 1))
+  :defer t
+  :hook (fff-first-file . editorconfig-mode))
 
 ;;; Code Navigation
 
 (use-package imenu
   :ensure nil
+  :defer t
   :init
   (setq imenu-auto-rescan t))
 
 ;; jump to definition without ctags in many supported languages
+;; Loaded by the first jump: `dumb-jump-xref-activate' is autoloaded.
 (use-package dumb-jump :straight t
+  :defer t
   :init
   (setq dumb-jump-force-searcher 'rg)
   (setq dumb-jump-prefer-searcher 'rg)

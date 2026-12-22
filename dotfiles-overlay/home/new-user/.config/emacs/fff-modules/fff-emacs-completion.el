@@ -12,11 +12,12 @@
 (defvar fff-completion-source-properties nil
   "Completion properties saved by `corfu-move-to-minibuffer'.")
 
-(use-package vertico :straight t :defer nil
+(use-package vertico :straight t :defer t
   :init
   (setq enable-recursive-minibuffers t)
-  (vertico-mode +1)
+  (fff-load-on-first-input 'vertico)
   :config
+  (vertico-mode +1)
   (defun fff-vertico-describe-candidate ()
     "Show docs for the current candidate, keeping the minibuffer open."
     (interactive)
@@ -57,6 +58,7 @@
   (define-key minibuffer-local-map (kbd "C-c C-o") 'embark-collect))
 
 (use-package vertico-prescient :straight t
+  :after vertico
   :config
   (setq prescient-filter-method  '(literal regexp initialism))
   (vertico-prescient-mode +1)
@@ -68,6 +70,7 @@
 
 (use-package marginalia
   :straight t
+  :defer t
   :init
   (defun fff-marginalia-annotate-command-keybinding (cand)
     "Return only the keybinding for command CAND, styled with a custom face."
@@ -86,6 +89,7 @@
         '((command fff-marginalia-annotate-command-keybinding)
           (variable marginalia-annotate-variable)
           (t nil)))
+  (fff-load-on-first-input 'marginalia)
   :config
   (marginalia-mode +1))
 
@@ -161,6 +165,7 @@ Emacs Lisp, \" *eglot doc*\" for eglot, ...), not to one buffer name.  Not
 
 (use-package cape
   :straight t
+  :defer t                              ; its capfs are autoloaded
   :init
   (add-hook 'completion-at-point-functions #'cape-dabbrev)
   (add-hook 'completion-at-point-functions #'cape-file))
