@@ -124,19 +124,6 @@
   (setq yank-excluded-properties t)                       ;; don't copy text with syntax highlighting
   (setq server-client-instructions "")
 
-  ;; display battery information if battery exists on system
-  (let ((has-battery-p
-         (lambda ()
-           "Check if the system has a battery by inspecting /sys/class/power_supply/."
-           (let ((directory "/sys/class/power_supply/"))
-             (when (file-directory-p directory)
-               (cl-some (lambda (entry)
-                          (string-prefix-p "BAT" entry))
-                        (directory-files directory)))))))
-    ;; Conditionally enable display-battery-mode using the lambda
-    (when (funcall has-battery-p)
-      (display-battery-mode +1)))                           ;; conditionally check if file exists before displaying battery mode
-
   (setq frame-resize-pixelwise t)                         ;; cover the whole screen when maximized
   (setq use-dialog-box nil)
   (setq fill-column 100)

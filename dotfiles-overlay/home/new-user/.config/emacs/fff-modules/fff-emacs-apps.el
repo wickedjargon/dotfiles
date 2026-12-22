@@ -94,7 +94,6 @@
   :custom
   (erc-join-buffer 'window)
   (erc-hide-list '("JOIN" "PART" "QUIT" "MODE" "NICK" "TOPIC" "AWAY" "INVITE" "KICK" "324" "329"))
-  (doom-modeline-irc nil)
   (erc-nick "wickedjargon")
   (erc-autojoin-channels-alist
    '((".*\\.libera\\.chat"

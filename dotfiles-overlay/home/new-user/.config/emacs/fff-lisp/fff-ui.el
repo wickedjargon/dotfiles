@@ -47,6 +47,9 @@ overlap; the others are listed after it."
   (interactive)
   (let ((height (+ (face-attribute 'default :height) 10)))
     (set-face-attribute 'default nil :height height)
+    ;; The bars' padding and height are in pixels, worked out from the
+    ;; font size.
+    (fff-header-line-style)
     (message "Font height %d" height)))
 
 (defun fff-decrease-font-size ()
@@ -54,6 +57,9 @@ overlap; the others are listed after it."
   (interactive)
   (let ((height (- (face-attribute 'default :height) 10)))
     (set-face-attribute 'default nil :height height)
+    ;; The bars' padding and height are in pixels, worked out from the
+    ;; font size.
+    (fff-header-line-style)
     (message "Font height %d" height)))
 
 (defun fff-reset-font-size ()
@@ -63,6 +69,9 @@ overlap; the others are listed after it."
                     fff-default-font-height
                   195)))
     (set-face-attribute 'default nil :height height)
+    ;; The bars' padding and height are in pixels, worked out from the
+    ;; font size.
+    (fff-header-line-style)
     (message "Font height %d" height)))
 
 (defun fff-toggle-flymake-highlight ()
@@ -495,7 +504,6 @@ buffer by `fff-global-header-line-mode'."
   (if (not fff-header-line-mode)
       (progn (kill-local-variable 'header-line-format)
              (kill-local-variable 'fff-header-line--path)
-             (kill-local-variable 'doom-modeline-buffer-name)
              ;; Show Dired's own top header again (see
              ;; `fff-dired-header-line-refresh').
              (remove-from-invisibility-spec 'fff-dired-top-header))
@@ -507,7 +515,6 @@ buffer by `fff-global-header-line-mode'."
     (setq-local fff-header-line--remap
                 (face-remap-add-relative 'header-line 'fff-header-line))
     ;; The header line names the buffer, so the modeline need not.
-    (setq-local doom-modeline-buffer-name nil)
     (setq-local header-line-format '((:eval (fff-header-line--render))))))
 
 (defun fff-header-line--turn-on ()
@@ -563,6 +570,11 @@ that is not selected gets its own colors."
                               t line)
       line)))
 
+(defun fff-header-line--pad ()
+  "Return the padding above and below the header-line text, in pixels."
+  (round (* (or (fff-header-line--trait :pad) 1)
+            (max 1 (/ (frame-char-height) 12)))))
+
 (defun fff-header-line--style-bar (bar-face file-face traits)
   "Give BAR-FACE and FILE-FACE the colors that TRAITS ask for.
 TRAITS is a plist of the color traits in `fff-header-line-variants'."
@@ -571,7 +583,6 @@ TRAITS is a plist of the color traits in `fff-header-line-variants'."
             (let ((face (or (plist-get traits trait) fallback)))
               ;; `hl-line' is not defined until its library is loaded.
               (when (eq face 'hl-line) (require 'hl-line))
-              ;; Nor are doom-modeline's faces until it is.
               (face-attribute (if (facep face) face fallback)
                               attribute nil t))))
          ;; A terminal or batch frame may have no real color to give
@@ -590,9 +601,7 @@ TRAITS is a plist of the color traits in `fff-header-line-variants'."
                        t))
      ;; Vertical padding: a box in the bar's own color.
      :box (and (funcall color-p bg)
-               (list :line-width
-                     (cons 1 (round (* (or (fff-header-line--trait :pad) 1)
-                                       (max 1 (/ (frame-char-height) 12)))))
+               (list :line-width (cons 1 (fff-header-line--pad))
                      :color bg)))
     (set-face-attribute
      file-face nil
@@ -636,7 +645,327 @@ Colors are looked up in the current theme by face (`default', `shadow',
      :weight 'normal :slant 'normal :overline nil :underline nil
      :background (face-attribute 'fff-header-line-active :background)
      :foreground (face-attribute 'fff-header-line-active :foreground)
-     :box (face-attribute 'fff-header-line-active :box))))
+     :box (face-attribute 'fff-header-line-active :box)))
+  (fff-mode-line-match-header))
+
+;;; Mode line
+
+;; A short mode line, as tall as the path header line and in its font:
+;;
+;;   ▌ NORMAL  RECORDING @q  3/12  MODIFIED NARROWED  *name*  @host  3 lines
+;;                                         2 errors 1 warning  Page 3/9  ELisp
+;;
+;; The bar on the left shows where the window is in the buffer.  Everything
+;; but the bar, the evil state and the major mode is left out when there is
+;; nothing to say.  No minor modes, version control, language server,
+;; battery or clock.
+
+(defface fff-mode-line-normal '((t :inherit success))
+  "Face of the NORMAL evil state in the mode line.")
+(defface fff-mode-line-insert '((t :inherit font-lock-keyword-face))
+  "Face of the INSERT evil state in the mode line.")
+(defface fff-mode-line-visual '((t :inherit warning))
+  "Face of the visual evil states in the mode line.")
+(defface fff-mode-line-replace '((t :inherit error))
+  "Face of the REPLACE evil state in the mode line.")
+(defface fff-mode-line-motion '((t :inherit font-lock-doc-face :slant normal))
+  "Face of the MOTION evil state in the mode line.")
+(defface fff-mode-line-emacs '((t :inherit font-lock-builtin-face))
+  "Face of the EMACS evil state in the mode line.")
+(defface fff-mode-line-state '((t :inherit warning))
+  "Face of MODIFIED, READ-ONLY, NARROWED and RECORDING in the mode line.")
+(defface fff-mode-line-name '((t :inherit (mode-line-buffer-id bold)))
+  "Face of the buffer name in the mode line.")
+(defface fff-mode-line-mode nil
+  "Face of the major mode in the mode line.")
+(defface fff-mode-line-bar '((t :inherit mode-line-emphasis))
+  "Face whose text color the position bar of the selected window takes.")
+
+(defvar fff-mode-line--height nil
+  "Pixel height of the mode line's position bar, or nil for no bar.
+Set by `fff-mode-line-match-header'.  The bar is what makes the mode
+line as tall as the header line.")
+
+(defvar evil-state)
+(defvar evil-this-macro)
+(defvar evil-visual-beginning)
+(defvar evil-visual-end)
+(defvar anzu--state)
+(defvar anzu--current-position)
+(defvar anzu--total-matched)
+(defvar flymake-mode)
+(declare-function evil-state-property "evil-common")
+(declare-function evil-visual-type "evil-states")
+(declare-function flymake-diagnostics "flymake")
+(declare-function flymake-diagnostic-type "flymake")
+(declare-function flymake--lookup-type-property "flymake")
+(declare-function pdf-view-current-page "pdf-view")
+(declare-function pdf-cache-number-of-pages "pdf-cache")
+
+(defun fff-mode-line--box-height ()
+  "Return the pixels that the `mode-line-active' box adds to its height.
+A box drawn outside the text makes the mode line taller by its width,
+above and below; one with a negative width is drawn inside it."
+  (let* ((box (face-attribute 'mode-line-active :box nil t))
+         (width (cond ((memq box '(nil unspecified)) 0)
+                      ((consp box) (or (plist-get box :line-width) 1))
+                      (t 1)))
+         (width (if (consp width) (cdr width) width)))
+    (* 2 (max 0 width))))
+
+(defun fff-mode-line-match-header ()
+  "Make the mode line as tall as the path header line, in the same font.
+The text gets the font and the size of `fff-header-line-variant', and
+the position bar the header line's pixel height (text plus padding),
+less the mode line's own box."
+  (let* ((traits (alist-get fff-header-line-variant fff-header-line-variants))
+         (font (list :family (face-attribute 'fff-header-line :family)
+                     :height (or (plist-get traits :height) 1.0))))
+    (apply #'set-face-attribute 'mode-line nil font)
+    ;; These two normally inherit `mode-line'; a relative height set on
+    ;; them as well would then count twice.  Set it only where a theme has
+    ;; cut the inheritance.
+    (dolist (face '(mode-line-active mode-line-inactive))
+      (apply #'set-face-attribute face nil
+             (if (memq 'mode-line (ensure-list (face-attribute face :inherit)))
+                 '(:family unspecified :height unspecified)
+               font)))
+    ;; A theme may box only the active mode line, which makes it taller
+    ;; than the inactive ones.  Give those a box as wide, in their own
+    ;; background color.
+    (let ((extra (fff-mode-line--box-height))
+          (bg (face-attribute 'mode-line-inactive :background nil t)))
+      (when (and (> extra 0) (stringp bg)
+                 (not (string-prefix-p "unspecified" bg)))
+        (set-face-attribute 'mode-line-inactive nil
+                            :box (list :line-width (/ extra 2) :color bg))))
+    (setq fff-mode-line--height
+          (when (display-graphic-p)
+            (max 1 (- (+ (window-font-height nil 'fff-header-line)
+                         (* 2 (fff-header-line--pad)))
+                      (fff-mode-line--box-height)))))))
+
+(defun fff-mode-line--gap (&optional count)
+  "Return a space COUNT (default 1) code-font characters wide.
+A space of the mode line's own proportional font is too narrow to keep
+the parts apart."
+  (propertize " " 'display
+              `(space :width (,(round (* (or count 1) (frame-char-width)
+                                         (or (fff-header-line--trait :height)
+                                             1.0)))))))
+
+(defun fff-mode-line--text (string &optional face)
+  "Return STRING for the mode line, in FACE if the window is selected.
+Text in windows that are not selected keeps the colors of
+`mode-line-inactive'.  A % in STRING is shown as it is."
+  (let ((string (replace-regexp-in-string "%" "%%" string t t)))
+    (if (and face (mode-line-window-selected-p))
+        (propertize string 'face face)
+      string)))
+
+(defun fff-mode-line--color (face attribute)
+  "Return the color of FACE's ATTRIBUTE, or nil if it has no real one."
+  (let ((color (face-attribute face attribute nil t)))
+    (and (stringp color) (not (string-prefix-p "unspecified" color)) color)))
+
+(defun fff-mode-line--bar ()
+  "Return the position bar: an image as tall as the mode line.
+The colored part is where the window is in the buffer, like the thumb of
+a scroll bar.  Nil where there are no images, as in a terminal."
+  (when (and fff-mode-line--height (display-graphic-p)
+             (image-type-available-p 'pbm))
+    (let* ((height fff-mode-line--height)
+           (width (max 2 (round (* 0.8 (frame-char-width)))))
+           (size (max 1 (buffer-size)))
+           (top (/ (* height (1- (window-start))) size))
+           (bottom (max 0 (/ (* height (- size (window-end) 1)) size)))
+           (min-thumb (min height 4))
+           (fg (or (if (mode-line-window-selected-p)
+                       (fff-mode-line--color 'fff-mode-line-bar :foreground)
+                     (fff-mode-line--color 'mode-line-inactive :foreground))
+                   (fff-mode-line--color 'mode-line :foreground)
+                   "None"))
+           (bg (or (fff-mode-line--color 'default :background) "None")))
+      ;; Keep the thumb visible at both ends of a long buffer.
+      (when (< (- height top bottom) min-thumb)
+        (let ((margin (- height min-thumb)))
+          (setq top (if (zerop (+ top bottom))
+                        0
+                      (/ (* margin top) (+ top bottom)))
+                bottom (- margin top))))
+      (let ((key (list height width top bottom fg bg))
+            (cache (window-parameter nil 'fff-mode-line-bar)))
+        (unless (equal (car cache) key)
+          (setq cache
+                (cons key
+                      (propertize
+                       " " 'display
+                       (create-image
+                        (concat (format "P1\n%d %d\n" width height)
+                                (make-string (* top width) ?0)
+                                (make-string (* (- height top bottom) width)
+                                             ?1)
+                                (make-string (* bottom width) ?0)
+                                "\n")
+                        ;; :scale 1, or Emacs scales it up with the font.
+                        'pbm t :scale 1 :ascent 'center
+                        :foreground fg :background bg))))
+          (set-window-parameter nil 'fff-mode-line-bar cache))
+        (cdr cache)))))
+
+(defun fff-mode-line--evil ()
+  "Return the evil state (NORMAL, INSERT, V-LINE...), or nil without evil."
+  (when (and (bound-and-true-p evil-local-mode) (boundp 'evil-state))
+    (let* ((tag (evil-state-property evil-state :tag t))
+           (tag (if (functionp tag) (funcall tag) tag)))
+      (when (stringp tag)
+        (fff-mode-line--text
+         (string-trim tag)
+         (pcase evil-state
+           ('normal 'fff-mode-line-normal)
+           ('insert 'fff-mode-line-insert)
+           ('visual 'fff-mode-line-visual)
+           ('replace 'fff-mode-line-replace)
+           ('motion 'fff-mode-line-motion)
+           ('emacs 'fff-mode-line-emacs)))))))
+
+(defun fff-mode-line--macro ()
+  "Return RECORDING, with the evil register, while a macro is recorded."
+  (when (and defining-kbd-macro (mode-line-window-selected-p))
+    (fff-mode-line--text
+     (if (and (bound-and-true-p evil-this-macro)
+              (characterp evil-this-macro))
+         (format "RECORDING @%c" evil-this-macro)
+       "RECORDING")
+     'fff-mode-line-state)))
+
+(defun fff-mode-line--matches ()
+  "Return anzu's search match count as \"3/12\", while it has one."
+  (when (and (bound-and-true-p anzu--state) (mode-line-window-selected-p))
+    (fff-mode-line--text
+     (format "%s/%s" anzu--current-position anzu--total-matched)
+     (if (eql anzu--total-matched 0) 'error 'fff-mode-line-name))))
+
+(defun fff-mode-line--state ()
+  "Return the buffer's state in words: MODIFIED, READ-ONLY, NARROWED.
+The first two only in file buffers: elsewhere (Dired, Help, shells...)
+they are the normal state.  Info buffers are always narrowed."
+  (let ((words (delq nil
+                     (list (and buffer-file-name
+                                (cond (buffer-read-only "READ-ONLY")
+                                      ((buffer-modified-p) "MODIFIED")))
+                           (and (buffer-narrowed-p)
+                                (not (derived-mode-p 'Info-mode))
+                                "NARROWED")))))
+    (when words
+      (fff-mode-line--text (string-join words " ") 'fff-mode-line-state))))
+
+(defun fff-mode-line--name ()
+  "Return the buffer name, unless the header line shows the path."
+  (unless fff-header-line--path
+    (fff-mode-line--text (buffer-name) 'fff-mode-line-name)))
+
+(defun fff-mode-line--host ()
+  "Return \"@host\" in the buffers of a remote machine."
+  (when-let* ((host (file-remote-p default-directory 'host)))
+    (fff-mode-line--text (concat "@" host))))
+
+(defun fff-mode-line--selection ()
+  "Return the size of the selection: \"3 lines\", \"12 chars\", \"3x4\"."
+  (when (and (mode-line-window-selected-p)
+             (or mark-active (eq (bound-and-true-p evil-state) 'visual)))
+    (let* ((visual (eq (bound-and-true-p evil-state) 'visual))
+           (beg (if visual evil-visual-beginning (region-beginning)))
+           (end (if visual evil-visual-end (region-end)))
+           (lines (count-lines beg end))
+           (plural (lambda (count word)
+                     (format "%d %s%s" count word (if (= count 1) "" "s")))))
+      (fff-mode-line--text
+       (cond ((or (bound-and-true-p rectangle-mark-mode)
+                  (and visual (eq (evil-visual-type) 'block)))
+              (format "%dx%d" lines
+                      (abs (- (save-excursion (goto-char end)
+                                              (current-column))
+                              (save-excursion (goto-char beg)
+                                              (current-column))))))
+             ((or (> lines 1) (and visual (eq (evil-visual-type) 'line)))
+              (funcall plural lines "line"))
+             (t (funcall plural (- end beg) "char")))
+       'fff-mode-line-visual))))
+
+(defun fff-mode-line--flymake ()
+  "Return Flymake's counts in words: \"2 errors 1 warning 3 notes\".
+A count of zero is left out; nil with nothing to report."
+  (when (bound-and-true-p flymake-mode)
+    (let ((errors 0) (warnings 0) (notes 0)
+          (error-level (warning-numeric-level :error))
+          (warning-level (warning-numeric-level :warning))
+          (note-level (warning-numeric-level :debug)))
+      (dolist (diagnostic (flymake-diagnostics))
+        (let ((severity (flymake--lookup-type-property
+                         (flymake-diagnostic-type diagnostic)
+                         'severity error-level)))
+          (cond ((> severity warning-level) (cl-incf errors))
+                ((> severity note-level) (cl-incf warnings))
+                (t (cl-incf notes)))))
+      (let ((parts
+             (delq nil
+                   (mapcar
+                    (pcase-lambda (`(,count ,word ,face))
+                      (unless (zerop count)
+                        (fff-mode-line--text
+                         (format "%d %s%s" count word (if (= count 1) "" "s"))
+                         face)))
+                    `((,errors "error" error)
+                      (,warnings "warning" warning)
+                      (,notes "note" success))))))
+        (when parts
+          (mapconcat #'identity parts (fff-mode-line--gap)))))))
+
+(defun fff-mode-line--page ()
+  "Return \"Page 3/9\" in PDF buffers."
+  (when (and (derived-mode-p 'pdf-view-mode)
+             (fboundp 'pdf-view-current-page)
+             (fboundp 'pdf-cache-number-of-pages))
+    (ignore-errors
+      (fff-mode-line--text (format "Page %d/%d" (pdf-view-current-page)
+                                   (pdf-cache-number-of-pages))))))
+
+(defun fff-mode-line--major-mode ()
+  "Return the name of the major mode."
+  (fff-mode-line--text (format-mode-line mode-name) 'fff-mode-line-mode))
+
+(defun fff-mode-line--join (parts)
+  "Join the non-nil PARTS of a mode line side, two spaces apart."
+  (mapconcat #'identity (delq nil parts) (fff-mode-line--gap 2)))
+
+(defun fff-mode-line-left ()
+  "Return the left side of the mode line."
+  (concat (fff-mode-line--bar)
+          (fff-mode-line--gap)
+          (fff-mode-line--join
+           (list (fff-mode-line--evil)
+                 (fff-mode-line--macro)
+                 (fff-mode-line--matches)
+                 (fff-mode-line--state)
+                 (fff-mode-line--name)
+                 (fff-mode-line--host)
+                 (fff-mode-line--selection)))))
+
+(defun fff-mode-line-right ()
+  "Return the right side of the mode line."
+  (concat (fff-mode-line--join
+           (list (fff-mode-line--flymake)
+                 (fff-mode-line--page)
+                 (fff-mode-line--major-mode)))
+          (fff-mode-line--gap)))
+
+(defvar fff-mode-line-format
+  '("%e"
+    (:eval (fff-mode-line-left))
+    mode-line-format-right-align
+    (:eval (fff-mode-line-right)))
+  "The mode line of every buffer; see the commentary above.")
 
 (defun fff-header-line--set-variant (name)
   "Switch the path header line to the look NAME, a symbol, right away."

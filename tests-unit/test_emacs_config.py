@@ -43,6 +43,13 @@ CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
                (and (equal header-line-format
                            '((:eval (fff-header-line--render))))
                     (fff-header-line--render)))))
+  ;; The mode line takes the header line's font and text size.
+  (message "MODE-LINE-FONT %s"
+           (and (equal (face-attribute 'mode-line :height)
+                       (face-attribute 'fff-header-line :height))
+                (equal (face-attribute 'mode-line :family)
+                       (face-attribute 'fff-header-line :family))
+                (floatp (face-attribute 'mode-line :height))))
   ;; Every tty alternative is bound, whether the frame is graphic or not.
   (dolist (entry fff-tty-keys)
     (when-let* ((feature (plist-get entry :after)))
@@ -134,6 +141,11 @@ def test_header_line_shows_project_path_in_any_mode(startup_output):
              if line.startswith("HEADER-LINE ")]
     assert len(lines) == 1, startup_output.stderr[-4000:]
     assert re.fullmatch(r"HEADER-LINE \s*fff-proj\w* › \.gitignore\s*", lines[0])
+
+
+def test_mode_line_takes_header_line_font(startup_output):
+    assert "MODE-LINE-FONT t" in startup_output.stderr.splitlines(), (
+        startup_output.stderr[-4000:])
 
 
 def test_window_stool_uses_outline_context_in_markdown(startup_output):

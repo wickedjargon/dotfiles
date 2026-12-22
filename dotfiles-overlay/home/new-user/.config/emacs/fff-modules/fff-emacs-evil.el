@@ -379,7 +379,11 @@ C-@ opens it too, for terminals: see `fff-tty-keys'.")
   (global-set-key (kbd "C-;") #'iedit-mode))
 
 ;; search incremental count in minibuffer
-(use-package evil-anzu :straight t :config (global-anzu-mode))
+;; The mode line shows the count itself (`fff-mode-line--matches'), so anzu
+;; must not add its own to `mode-line-format'.
+(use-package evil-anzu :straight t
+  :init (setq anzu-cons-mode-line-p nil)
+  :config (global-anzu-mode))
 
 ;; x object for editing html/xml tab attributes
 (use-package exato :straight t :defer t)
