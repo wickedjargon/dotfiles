@@ -91,6 +91,9 @@ mouse-1: Previous buffer\nmouse-3: Next buffer"
 
 (use-package ibuffer  :ensure nil
   :config
+  ;; No header bar when a filter is active (as in the project Ibuffer); the
+  ;; active filters are listed in the modeline instead.
+  (setq ibuffer-use-header-line nil)
   (setq ibuffer-formats
         '((mark modified read-only " "
                 (name 35 35 :left :elide)

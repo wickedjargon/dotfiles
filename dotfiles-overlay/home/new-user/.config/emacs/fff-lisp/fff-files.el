@@ -252,14 +252,26 @@ Prompt for PACKAGE-NAME with completion."
         (call-interactively 'find-file))
     (message "Not in a project")))
 
+;; Ibuffer filter behind the project Ibuffer commands.  A named filter
+;; rather than a `predicate' one: it is described as "[project: ROOT]"
+;; instead of a sexp listing every buffer, and it is re-evaluated on
+;; refresh, so buffers opened later show up.
+(defun fff-ibuffer--in-project-p (buf root)
+  "Non-nil if BUF's `default-directory' is inside the project at ROOT."
+  (string-prefix-p (file-name-as-directory (expand-file-name root))
+                   (expand-file-name
+                    (buffer-local-value 'default-directory buf))))
+
+(with-eval-after-load 'ibuf-ext
+  (setf (alist-get 'fff-project ibuffer-filtering-alist)
+        (list "project" #'fff-ibuffer--in-project-p)))
+
 (defun fff-project-ibuffer-for-current-project ()
   "Open an IBuffer window showing all buffers in the current project."
   (interactive)
   (if-let ((proj (project-current)))
-      (let ((project-root (project-root proj))
-            (project-buffers (project-buffers proj)))
-        (ibuffer nil "*project-ibuffer*"
-                 `((predicate . (member (current-buffer) ',project-buffers)))))
+      (ibuffer nil "*project-ibuffer*"
+               `((fff-project . ,(abbreviate-file-name (project-root proj)))))
     (message "Not in a project.")))
 
 (defun fff-consult-open-projects ()
@@ -337,10 +349,8 @@ Prompt for PACKAGE-NAME with completion."
   "Open an IBuffer window showing all buffers in the current project."
   (interactive)
   (if-let ((proj (project-current)))
-      (let ((project-root (project-root proj))
-            (project-buffers (project-buffers proj)))
-        (ibuffer nil "*project-ibuffer*"
-                 `((predicate . (member (current-buffer) ',project-buffers)))))
+      (ibuffer nil "*project-ibuffer*"
+               `((fff-project . ,(abbreviate-file-name (project-root proj)))))
     (message "Not in a project")))
 
 
