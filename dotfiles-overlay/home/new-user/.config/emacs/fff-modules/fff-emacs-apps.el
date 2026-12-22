@@ -174,10 +174,6 @@
              :host gitlab
              :repo "ambrevar/emacs-gif-screencast"))
 
-(use-package fff-stt
-  :ensure nil
-  :commands (fff-stt-toggle fff-stt-cancel))
-
 ;;; Entertainment
 
 (use-package hacker-typer :straight t :defer t)

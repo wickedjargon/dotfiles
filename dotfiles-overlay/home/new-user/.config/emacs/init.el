@@ -113,7 +113,6 @@ value stops straight.el before it clones, builds or activates."
                    fff-shell
                    fff-ui
                    fff-misc
-                   fff-stt
                    fff-transient-find
                    hide-comnt
                    htop-style-monitor))
