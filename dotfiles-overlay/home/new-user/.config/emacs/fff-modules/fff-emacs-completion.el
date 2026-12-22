@@ -74,7 +74,7 @@
   :init
   (defun fff-marginalia-annotate-command-keybinding (cand)
     "Return only the keybinding for command CAND, styled with a custom face."
-    (when-let ((cmd (intern-soft cand)))
+    (when-let* ((cmd (intern-soft cand)))
       (when (commandp cmd)
         (let ((keys (where-is-internal cmd nil t)))
           (when keys

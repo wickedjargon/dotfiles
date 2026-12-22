@@ -175,9 +175,8 @@
 
 (fff-configure
   ;; Focus new windows: when one of these buffers is displayed, move the
-  ;; cursor to its window.  This replaces the old
-
-  ;; appears rather than on which command ran.
+  ;; cursor to its window.  The rule keys on which buffer appears, not
+  ;; on which command ran.
   (add-to-list 'display-buffer-alist
                '((or (derived-mode . occur-mode)
                      (derived-mode . grep-mode)

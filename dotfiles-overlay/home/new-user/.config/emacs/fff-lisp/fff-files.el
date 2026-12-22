@@ -240,14 +240,14 @@ Prompt for PACKAGE-NAME with completion."
 (defun fff-display-project-root ()
   "Display the current project root."
   (interactive)
-  (if-let ((proj (project-current)))
+  (if-let* ((proj (project-current)))
       (message "Project root: %s" (project-root proj))
     (message "Not in a project")))
 
 (defun fff-find-file-in-project-root ()
   "Find a file within the current project root."
   (interactive)
-  (if-let ((proj (project-current)))
+  (if-let* ((proj (project-current)))
       (let ((default-directory (project-root proj)))
         (call-interactively 'find-file))
     (message "Not in a project")))
@@ -269,7 +269,7 @@ Prompt for PACKAGE-NAME with completion."
 (defun fff-project-ibuffer-for-current-project ()
   "Open an IBuffer window showing all buffers in the current project."
   (interactive)
-  (if-let ((proj (project-current)))
+  (if-let* ((proj (project-current)))
       (ibuffer nil "*project-ibuffer*"
                `((fff-project . ,(abbreviate-file-name (project-root proj)))))
     (message "Not in a project.")))
@@ -286,7 +286,7 @@ Prompt for PACKAGE-NAME with completion."
                                   (delete-dups
                                    (delq nil
                                          (mapcar (lambda (buf)
-                                                   (when-let ((proj (with-current-buffer buf
+                                                   (when-let* ((proj (with-current-buffer buf
                                                                       (project-current nil))))
                                                      (project-root proj)))
                                                  (buffer-list)))))
@@ -348,7 +348,7 @@ Prompt for PACKAGE-NAME with completion."
 (defun fff-project-ibuffer ()
   "Open an IBuffer window showing all buffers in the current project."
   (interactive)
-  (if-let ((proj (project-current)))
+  (if-let* ((proj (project-current)))
       (ibuffer nil "*project-ibuffer*"
                `((fff-project . ,(abbreviate-file-name (project-root proj)))))
     (message "Not in a project")))

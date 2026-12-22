@@ -93,20 +93,17 @@ and installs the missing ones.")
   ;; Disable aggressive mode to prevent overly broad searches
   (setq dumb-jump-aggressive nil)
   :config
-  (setq dumb-jump-selector 'vertico)
-
-  ;; Custom function to limit search scope when not in a project
-  (defun fff-dumb-jump-get-project-root (orig-fun &rest args)
-    "Wrapper around dumb-jump project detection.
-If not in a project, return the directory containing the current file
-to limit the search scope to just that directory."
-    (or (when-let ((proj (project-current nil)))
+  ;; Limit the search scope when not in a project.
+  (defun fff-dumb-jump-get-project-root (&rest _)
+    "Replacement for dumb-jump's project detection.
+Return the root of the project.el project, or outside a project the
+directory of the current file, so the search stays in that directory."
+    (or (when-let* ((proj (project-current nil)))
           (project-root proj))
-        ;; If no project found, use the file's directory
         (file-name-directory (or buffer-file-name default-directory))))
 
-  ;; Apply advice to dumb-jump's project detection
-  (advice-add 'dumb-jump-get-project-root :around #'fff-dumb-jump-get-project-root))
+  ;; Replaces dumb-jump's own detection entirely.
+  (advice-add 'dumb-jump-get-project-root :override #'fff-dumb-jump-get-project-root))
 
 ;;; Editing Aids
 
