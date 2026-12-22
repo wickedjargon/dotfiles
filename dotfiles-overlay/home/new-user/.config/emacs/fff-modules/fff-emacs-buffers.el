@@ -34,19 +34,24 @@
   ;; Project helpers `fff-project-root' / `fff-project-short-path' live in
   ;; fff-lisp/fff-ui.el; the header line for file buffers uses the same pair.
   (defun fff-dired-apply-short-headers (&rest _)
-    "Rewrite Dired directory headers to project-relative labels.
-Only the display changes: the buffer text keeps the absolute path that
-Dired's subdir functions read."
+    "Rewrite Dired directory headers to short labels.
+Project-relative inside a project, else relative to home with ~/, else
+the absolute path as it is: the same three forms as the header line of
+file buffers.  Only the display changes: the buffer text keeps the
+absolute path that Dired's subdir functions read."
     (when (derived-mode-p 'dired-mode)
-      (when-let* ((root (fff-project-root default-directory)))
+      (let ((root (fff-project-root default-directory)))
         (save-excursion
           (goto-char (point-min))
           (let ((inhibit-read-only t))
             ;; Same header pattern Dired uses, so names with colons work.
             (while (re-search-forward "^  \\(/.*\\):$" nil t)
-              (when-let* ((label (fff-project-short-path (match-string 1) root)))
-                (put-text-property (match-beginning 1) (match-end 0)
-                                   'display (concat label ":")))))))))
+              (let* ((dir (match-string-no-properties 1))
+                     (label (or (and root (fff-project-short-path dir root))
+                                (abbreviate-file-name dir))))
+                (unless (string= label dir)
+                  (put-text-property (match-beginning 1) (match-end 0)
+                                     'display (concat label ":"))))))))))
 
   ;; Runs on first read, on revert and after inserting a subdir (i).
   (add-hook 'dired-after-readin-hook #'fff-dired-apply-short-headers)
