@@ -200,8 +200,12 @@
                  nil
                  (body-function . select-window)))
 
-  ;; (setq display-buffer-base-action
-  ;;       '((display-buffer-reuse-window display-buffer-same-window)))
+  ;; Full screen: a buffer whose command does not choose its own placement
+  ;; (help, grep, compilation, occur...) is shown in the current window
+  ;; instead of a split, which is too cramped at a large font.  From the
+  ;; minibuffer it still splits, since the minibuffer cannot show it.
+  (setq display-buffer-base-action
+        '((display-buffer-reuse-window display-buffer-same-window)))
 
   ;; `split-window-below'/`split-window-right' never go through
   ;; `display-buffer', so remap their keys to focusing wrappers
