@@ -353,64 +353,109 @@
   (interactive)
   (shell-command "pactl set-sink-volume @DEFAULT_SINK@ +5%"))
 
-;;;; Sticky Header (topsy)
+;;;; Project-relative paths
 
-;; Header functions for `topsy-mode-functions' that behave like VS Code's
-;; sticky scroll: show the scope the window's top line is inside, and
-;; nothing when it is not inside one.  Stock topsy shows whatever
-;; `beginning-of-defun' lands on, which is often the previous defun or the
-;; top line itself.
+(defun fff-project-root (dir)
+  "Return the Git root for DIR if present, else its `project.el' root.
+Nil when DIR is in no project."
+  (let ((start (expand-file-name dir)))
+    (or (when-let* ((git-dir (locate-dominating-file start ".git")))
+          (expand-file-name git-dir))
+        (when-let* ((proj (project-current nil start)))
+          (expand-file-name (project-root proj))))))
 
-(defvar-local fff-topsy--cache nil
-  "(KEY . HEADER) from the last `fff-topsy-enclosing-defun' call.")
+(defun fff-project-short-path (path root)
+  "Return PATH relative to ROOT, prefixed with ROOT's own name.
+ROOT /x/notes and PATH /x/notes -> \"notes\"; PATH /x/notes/sub/a.el ->
+\"notes/sub/a.el\".  Works for files and directories.  Nil if PATH is
+not under ROOT."
+  (let* ((p (directory-file-name (expand-file-name path)))
+         (r (directory-file-name (expand-file-name root)))
+         (base (file-name-nondirectory r)))
+    (cond ((string= p r) base)
+          ((string-prefix-p (file-name-as-directory r) p)
+           (concat base "/" (substring p (1+ (length r)))))
+          (t nil))))
 
-(defun fff-topsy-enclosing-defun ()
-  "Return the first line of the defun enclosing the window's top line, or nil."
-  (let ((key (list (window-start) (buffer-chars-modified-tick))))
-    (if (equal key (car fff-topsy--cache))
-        (cdr fff-topsy--cache)
-      (cdr (setq fff-topsy--cache
-                 (cons key (fff-topsy--enclosing-defun (window-start))))))))
+;;;; Header line (project-relative file path)
 
-(defun fff-topsy--enclosing-defun (top)
-  "Return the first line of the innermost defun enclosing TOP, or nil.
-A defun whose first line is TOP is visible, so it does not count."
-  (when (> top (point-min))
-    (save-excursion
-      (goto-char top)
-      (let (found)
-        ;; Walk back through defun starts until one encloses TOP.  Stop at
-        ;; the first one at column 0 that does not: top-level defuns do not
-        ;; nest, so nothing further back can enclose TOP.
-        (while (and (not found)
-                    (let ((pos (point)))
-                      (and (beginning-of-defun) (< (point) pos))))
-          (let ((start (point))
-                (end (save-excursion (end-of-defun) (point))))
-            (cond ((and (< start top) (> end top)) (setq found start))
-                  ((zerop (current-indentation)) (goto-char (point-min))))))
-        (when found
-          (goto-char found)
-          (font-lock-ensure (point) (pos-eol))
-          (buffer-substring (point) (pos-eol)))))))
+(defvar-local fff-header-line--path nil
+  "Cached project-relative path shown in the header line.
+A file's path never changes, so it is computed once by
+`fff-header-line-mode' rather than on every redisplay.")
 
-(defun fff-topsy-outline-heading ()
-  "Return the outline headings enclosing the window's top line, or nil.
-For markdown and other `outline-regexp' modes; nested headings are
-joined with \" › \"."
-  (let ((top (window-start)))
-    (save-excursion
-      (goto-char top)
-      (when (ignore-errors (outline-back-to-heading t) t)
-        ;; A heading on the top line itself is already visible.
-        (when (= (point) top)
-          (ignore-errors (outline-up-heading 1 t)))
-        (when (< (point) top)
-          (font-lock-ensure (point) top)
-          (let ((headings (list (buffer-substring (point) (pos-eol)))))
-            (while (ignore-errors (outline-up-heading 1 t) t)
-              (push (buffer-substring (point) (pos-eol)) headings))
-            (string-join headings " › ")))))))
+(defface fff-header-line nil
+  "Look of the header line in buffers that show the project path.
+Applied through a buffer-local remap of `header-line' by
+`fff-header-line-mode', so header lines elsewhere (Ibuffer, Info,
+Magit...) keep the theme's own look.  Attributes are filled in by
+`fff-header-line-style'.")
+
+(defvar-local fff-header-line--remap nil
+  "Cookie of this buffer's `header-line' -> `fff-header-line' remap.")
+
+(define-minor-mode fff-header-line-mode
+  "Show the current file's project-relative path in the header line.
+Turned on in every file-visiting buffer by
+`fff-global-header-line-mode'."
+  :lighter nil
+  (when fff-header-line--remap
+    (face-remap-remove-relative fff-header-line--remap)
+    (setq fff-header-line--remap nil))
+  (if (not fff-header-line-mode)
+      (progn (kill-local-variable 'header-line-format)
+             (kill-local-variable 'fff-header-line--path))
+    (setq-local fff-header-line--path
+                (when buffer-file-name
+                  (let ((root (fff-project-root default-directory)))
+                    (if root
+                        (fff-project-short-path buffer-file-name root)
+                      (abbreviate-file-name buffer-file-name)))))
+    (setq-local fff-header-line--remap
+                (face-remap-add-relative 'header-line 'fff-header-line))
+    (setq-local header-line-format '((:eval (fff-header-line--render))))))
+
+(defun fff-header-line--turn-on ()
+  "Enable `fff-header-line-mode' if the buffer visits a file.
+Also on `after-set-visited-file-name-hook', so a buffer that gains or
+changes its file (\[write-file], a rename) gets the right path."
+  (when buffer-file-name
+    (fff-header-line-mode 1)))
+
+;; A globalized minor mode is the stock way to say "in every buffer,
+;; whatever its major mode": it runs the turn-on function after any major
+;; mode is set up, including `fundamental-mode'.
+(define-globalized-minor-mode fff-global-header-line-mode
+  fff-header-line-mode fff-header-line--turn-on
+  :group 'convenience
+  (if fff-global-header-line-mode
+      (add-hook 'after-set-visited-file-name-hook #'fff-header-line--turn-on)
+    (remove-hook 'after-set-visited-file-name-hook #'fff-header-line--turn-on)))
+
+(defun fff-header-line--render ()
+  "Render `fff-header-line--path' with a trailing colon, like a Dired header.
+Flush with the window's left edge."
+  (when fff-header-line--path
+    (concat fff-header-line--path ":")))
+
+(defun fff-header-line-style (&rest _)
+  "Make `fff-header-line' blend into the buffer, like VS Code's breadcrumb.
+Buffer background, italic text colored like a comment, in the
+proportional (`variable-pitch') font, and no border.  The colors are
+copied from the current theme, so this is also added to
+`enable-theme-functions' to re-apply after a theme change.  The global
+`header-line' face is left alone."
+  (set-face-attribute 'fff-header-line nil
+                      :background (face-attribute 'default :background nil t)
+                      :foreground (face-attribute 'font-lock-comment-face
+                                                  :foreground nil t)
+                      :slant 'italic
+                      :family (face-attribute 'variable-pitch :family nil t)
+                      :box nil
+                      :underline nil
+                      :overline nil))
+
+;;;; Sticky Header (window-stool)
 
 (defun fff-window-stool-outline-context (pos)
   "Return the outline headings enclosing POS, outermost first.
@@ -430,18 +475,19 @@ For `window-stool-major-mode-functions-alist' in markdown and other
 ;; - every row shows its own line number (the overlay counts as one buffer
 ;;   line, so native line numbers would label every context row with the
 ;;   top line's number, or leave them blank);
-;; - the context rows are syntax highlighted, have their own background and
-;;   a thin line under the last one, so they stand apart from the code.
+;; - the context rows are syntax highlighted and blend into the buffer
+;;   background, set apart from the code only by a thin line under the last.
 
 (defface fff-window-stool-context
   '((((type tty)) :foreground "cyan")
     (t nil))
   "Face of window-stool context rows.
 In graphical frames it is added under the syntax highlighting, and with
-no background of its own the rows take the header line's, looked up each
-time the overlay is built so that it follows theme changes.  On text
-terminals it replaces the highlighting: the Linux console has no dim
-background to spare, so the rows stand out by colour instead.")
+no background of its own the rows take the default (theme) background,
+looked up each time the overlay is built so that it follows theme
+changes.  On text terminals it replaces the highlighting: the Linux
+console has no dim background to spare, so the rows stand out by colour
+instead.")
 
 (defface fff-window-stool-separator
   '((((type tty)) :foreground "cyan")
@@ -578,7 +624,7 @@ the overlay's `display' from `window-stool--prev-ctx'."
                                          (window-frame window))))))
                (gui (display-graphic-p (window-frame window)))
                (bg (or (face-background 'fff-window-stool-context)
-                       (face-background 'header-line nil t)))
+                       (face-background 'default nil t)))
                (sep (face-foreground 'fff-window-stool-separator nil t))
                (rows
                 (mapcar

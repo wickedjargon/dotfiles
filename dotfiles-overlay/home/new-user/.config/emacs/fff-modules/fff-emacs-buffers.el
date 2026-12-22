@@ -31,41 +31,47 @@
           (".*" "xdg-open")))
   :config
   (add-hook 'dired-mode-hook #'dired-hide-details-mode)
-  (defun fff--dired-project-root (dir)
-    "Return Git root for DIR if present, else `project.el` root."
-    (let ((start (expand-file-name dir)))
-      (or (when-let* ((git-dir (locate-dominating-file start ".git")))
-            (expand-file-name git-dir))
-          (when-let* ((proj (project-current nil start)))
-            (expand-file-name (project-root proj))))))
-
-  (defun fff--dired-short-header (dir root)
-    "Return `notes` for ROOT or `notes/sub` for a subdir under ROOT."
-    (let* ((d (file-name-as-directory (expand-file-name dir)))
-           (r (file-name-as-directory (expand-file-name root)))
-           (base (file-name-nondirectory (directory-file-name r))))
-      (when (string-prefix-p r d)
-        (if (string= d r)
-            base
-          (concat base "/" (directory-file-name (file-relative-name d r)))))))
-
+  ;; Project helpers `fff-project-root' / `fff-project-short-path' live in
+  ;; fff-lisp/fff-ui.el; the header line for file buffers uses the same pair.
   (defun fff-dired-apply-short-headers (&rest _)
     "Rewrite Dired directory headers to project-relative labels.
 Only the display changes: the buffer text keeps the absolute path that
 Dired's subdir functions read."
     (when (derived-mode-p 'dired-mode)
-      (when-let* ((root (fff--dired-project-root default-directory)))
+      (when-let* ((root (fff-project-root default-directory)))
         (save-excursion
           (goto-char (point-min))
           (let ((inhibit-read-only t))
             ;; Same header pattern Dired uses, so names with colons work.
             (while (re-search-forward "^  \\(/.*\\):$" nil t)
-              (when-let* ((label (fff--dired-short-header (match-string 1) root)))
+              (when-let* ((label (fff-project-short-path (match-string 1) root)))
                 (put-text-property (match-beginning 1) (match-end 0)
                                    'display (concat label ":")))))))))
 
   ;; Runs on first read, on revert and after inserting a subdir (i).
-  (add-hook 'dired-after-readin-hook #'fff-dired-apply-short-headers))
+  (add-hook 'dired-after-readin-hook #'fff-dired-apply-short-headers)
+
+  (defun fff-dired--modeline-label (&rest _)
+    "Show only the Dired directory's own name in the modeline.
+Dired buffers visit no file, so doom-modeline would otherwise show the
+plain buffer name.  The full project-relative path is already shown in
+the Dired directory header, so the modeline stays minimal and long paths
+no longer crowd its other segments."
+    (when (derived-mode-p 'dired-mode)
+      (let ((name (file-name-nondirectory
+                   (directory-file-name (expand-file-name default-directory)))))
+        (setq doom-modeline--buffer-file-name
+              (propertize (if (string-empty-p name) "/" name)
+                          'face 'doom-modeline-buffer-file
+                          'mouse-face 'doom-modeline-highlight
+                          'help-echo "Buffer directory
+mouse-1: Previous buffer\nmouse-3: Next buffer"
+                          'local-map mode-line-buffer-identification-keymap)))))
+  (with-eval-after-load 'doom-modeline
+    (advice-add 'doom-modeline-update-buffer-file-name
+                :after #'fff-dired--modeline-label))
+  ;; Recompute on readin so navigating/reverting a reused buffer updates.
+  (add-hook 'dired-after-readin-hook #'doom-modeline-update-buffer-file-name))
 
 (use-package dired-subtree
   :straight t

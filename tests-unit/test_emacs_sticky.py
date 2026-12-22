@@ -1,8 +1,7 @@
-"""Tests for the sticky-header functions in fff-lisp/fff-ui.el.
+"""Tests for the window-stool sticky-context functions in fff-lisp/fff-ui.el.
 
-Like VS Code's sticky scroll, the header shows the scope the window's top
-line is inside, and nothing when it is not inside one.  Each test scrolls
-a sample buffer one line at a time in batch emacs and records the header.
+Like VS Code's sticky scroll, the context shows the scope the window's top
+line is inside, and nothing when it is not inside one.
 """
 
 import shutil
@@ -18,43 +17,6 @@ MARKDOWN_BUILD = (Path.home() / ".config" / "emacs" / "straight" / "build"
 
 pytestmark = pytest.mark.skipif(shutil.which("emacs") is None,
                                 reason="emacs not installed")
-
-# Prints "HEADER <line> <header or nil>" for every line of the buffer.
-PROBE_ELISP = """;;; -*- lexical-binding: t; -*-
-(progn
-  (add-to-list 'load-path "{markdown}")
-  (load "{fff_ui}" nil t)
-  (require (quote markdown-mode) nil t)
-  (with-current-buffer (find-file-noselect "{sample}")
-    (funcall (intern "{mode}"))
-    (set-window-buffer nil (current-buffer))
-    (dotimes (i (count-lines (point-min) (point-max)))
-      (set-window-start nil (save-excursion (goto-char (point-min))
-                                            (forward-line i) (point)))
-      (let ((header (funcall (intern "{fn}"))))
-        (message "HEADER %d %s" (1+ i)
-                 (if header (substring-no-properties header) "nil"))))))
-"""
-
-
-def headers(tmp_path, text, suffix, mode, fn):
-    """Return {line number: header} for TEXT shown in MODE."""
-    sample = tmp_path / f"sample{suffix}"
-    sample.write_text(text)
-    probe = tmp_path / "probe.el"
-    probe.write_text(PROBE_ELISP.format(
-        markdown=MARKDOWN_BUILD, fff_ui=FFF_UI, sample=sample, mode=mode,
-        fn=fn))
-    result = subprocess.run(["emacs", "--batch", "-Q", "-l", str(probe)],
-                            capture_output=True, text=True, timeout=60)
-    assert result.returncode == 0, result.stderr[-4000:]
-    out = {}
-    for line in result.stderr.splitlines():
-        if line.startswith("HEADER "):
-            _, num, header = line.split(" ", 2)
-            out[int(num)] = None if header == "nil" else header
-    return out
-
 
 PYTHON = """\
 import os
@@ -80,44 +42,6 @@ w = 4
 """
 
 
-def test_python_shows_enclosing_scope_only(tmp_path):
-    got = headers(tmp_path, PYTHON, ".py", "python-mode",
-                  "fff-topsy-enclosing-defun")
-    assert got == {
-        1: None, 2: None, 3: None, 4: None,
-        5: None,                       # def line itself is visible
-        6: "def foo(a):", 7: "def foo(a):", 8: "def foo(a):",
-        9: None, 10: None,             # gap between top-level defs
-        11: None,
-        12: "class Bar:", 13: "class Bar:",
-        14: "class Bar:",              # method's def line is visible
-        15: "    def m(self):",
-        16: "class Bar:", 17: "class Bar:",
-        18: None, 19: None, 20: None,
-    }
-
-
-ELISP = """\
-;;; sample
-(defvar a 1)
-
-;; comment
-(defun f ()
-  (let ((x 1))
-    x))
-
-(setq b 2)
-"""
-
-
-def test_elisp_shows_enclosing_form_only(tmp_path):
-    got = headers(tmp_path, ELISP, ".el", "emacs-lisp-mode",
-                  "fff-topsy-enclosing-defun")
-    assert got == {1: None, 2: None, 3: None, 4: None, 5: None,
-                   6: "(defun f ()", 7: "(defun f ()",
-                   8: None, 9: None}
-
-
 MARKDOWN = """\
 intro text
 
@@ -133,19 +57,6 @@ text
 
 end
 """
-
-
-@pytest.mark.skipif(not MARKDOWN_BUILD.exists(),
-                    reason="markdown-mode not installed")
-def test_markdown_shows_heading_path(tmp_path):
-    got = headers(tmp_path, MARKDOWN, ".md", "markdown-mode",
-                  "fff-topsy-outline-heading")
-    assert got == {1: None, 2: None, 3: None,
-                   4: "# Top", 5: "# Top", 6: "# Top",
-                   7: "# Top",         # "## Sub" itself is visible
-                   8: "# Top › ## Sub", 9: "# Top › ## Sub",
-                   10: "# Top › ## Sub",
-                   11: None, 12: "# Second", 13: "# Second"}
 
 
 STOOL_ELISP = """;;; -*- lexical-binding: t; -*-

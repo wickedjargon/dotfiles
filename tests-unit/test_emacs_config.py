@@ -27,17 +27,22 @@ CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
   (dolist (f features)
     (when (string-prefix-p "fff-emacs-" (symbol-name f))
       (message "LOADED-MODULE %s" f)))
-  ;; topsy loads on its mode hooks; load it to run its use-package :config.
-  (require 'topsy nil t)
   (require 'window-stool nil t)
   (dolist (mode '(markdown-mode gfm-mode))
     (message "WINDOW-STOOL-FN %s %s" mode
              (and (boundp 'window-stool-major-mode-functions-alist)
                   (alist-get mode window-stool-major-mode-functions-alist))))
-  (dolist (mode '(nil emacs-lisp-mode markdown-mode gfm-mode))
-    (message "TOPSY-FN %s %s" mode
-             (and (boundp 'topsy-mode-functions)
-                  (alist-get mode topsy-mode-functions))))
+  ;; The header line shows the project-relative path in every file buffer,
+  ;; whatever its major mode (.gitignore is not a prog- or text-mode file).
+  (let* ((root (make-temp-file "fff-proj" t))
+         (file (expand-file-name ".gitignore" root)))
+    (make-directory (expand-file-name ".git" root))
+    (with-temp-file file (insert "x\n"))
+    (with-current-buffer (find-file-noselect file)
+      (message "HEADER-LINE %s"
+               (and (equal header-line-format
+                           '((:eval (fff-header-line--render))))
+                    (fff-header-line--render)))))
   ;; Every tty alternative is bound, whether the frame is graphic or not.
   (dolist (entry fff-tty-keys)
     (when-let* ((feature (plist-get entry :after)))
@@ -124,13 +129,11 @@ def test_every_module_loads(startup_output):
     assert expected - loaded == set(), startup_output.stderr[-4000:]
 
 
-def test_topsy_uses_sticky_scroll_functions(startup_output):
-    fns = dict(line.split()[1:3] for line in startup_output.stderr.splitlines()
-               if line.startswith("TOPSY-FN "))
-    assert fns == {"nil": "fff-topsy-enclosing-defun",
-                   "emacs-lisp-mode": "fff-topsy-enclosing-defun",
-                   "markdown-mode": "fff-topsy-outline-heading",
-                   "gfm-mode": "fff-topsy-outline-heading"}
+def test_header_line_shows_project_path_in_any_mode(startup_output):
+    lines = [line for line in startup_output.stderr.splitlines()
+             if line.startswith("HEADER-LINE ")]
+    assert len(lines) == 1, startup_output.stderr[-4000:]
+    assert re.fullmatch(r"HEADER-LINE fff-proj\w*/\.gitignore:", lines[0])
 
 
 def test_window_stool_uses_outline_context_in_markdown(startup_output):

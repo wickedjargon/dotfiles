@@ -21,7 +21,9 @@
   (setq doom-modeline-modal t)              ;; Show evil state in modeline (NORMAL, INSERT, etc.)
   (setq doom-modeline-modal-icon nil)       ;; Use text labels instead of icons (better for terminal)
   (setq doom-modeline-env-enable-rust nil)
-  (setq doom-modeline-buffer-file-name-style 'relative-from-project)
+  ;; Just the basename in the modeline; the project-relative path lives in
+  ;; the header line (see `fff-header-line-mode').
+  (setq doom-modeline-buffer-file-name-style 'file-name)
   (setq doom-modeline-time-analogue-clock nil)
   (setq doom-modeline-icon nil)
   :config
@@ -42,6 +44,14 @@
                                     0))
                          (new-bottom (max 0 (- new-total new-top))))
                     (list face1 face2 width target-height new-top new-bottom))))))
+
+;; The header line (project path) blends into the buffer, like VS Code's
+;; breadcrumb.  Only in buffers showing the path: the look lives in the
+;; `fff-header-line' face, remapped buffer-locally, so Ibuffer, Info etc.
+;; keep the theme's header line.  Re-apply on theme loads to pick up the
+;; new theme's colors.
+(add-hook 'enable-theme-functions #'fff-header-line-style)
+(fff-header-line-style)
 
 (use-package time
   :ensure nil
@@ -83,9 +93,7 @@
                         'evil-paste-pop 'evil-move)
   (vhl/install-extension 'evil))
 
-;; Sticky context at the window top, like VS Code's sticky scroll.  On
-;; trial; to go back to topsy, move the prog-mode and markdown hooks to the
-;; topsy block below.
+;; Sticky context at the window top, like VS Code's sticky scroll.
 (use-package window-stool
   :straight (window-stool :type git :host github :repo "jaszhe/window-stool")
   :hook ((prog-mode markdown-mode) . window-stool-mode)
@@ -106,19 +114,15 @@
         (alist-get 'gfm-mode window-stool-major-mode-functions-alist)
         #'fff-window-stool-outline-context))
 
-;; sticky section header in magit buffers (header functions in
-;; fff-lisp/fff-ui.el)
-(use-package topsy
-  :straight (topsy :type git :host github :repo "alphapapa/topsy.el")
-  :hook (magit-section-mode . topsy-mode)
-  :config
-  (setf (alist-get nil topsy-mode-functions) #'fff-topsy-enclosing-defun
-        (alist-get 'emacs-lisp-mode topsy-mode-functions)
-        #'fff-topsy-enclosing-defun
-        (alist-get 'markdown-mode topsy-mode-functions)
-        #'fff-topsy-outline-heading
-        (alist-get 'gfm-mode topsy-mode-functions)
-        #'fff-topsy-outline-heading))
+;; Show each file's project-relative path in the header line, so the modeline
+;; can stay minimal (just the basename).  Built in-house from the same project
+;; helpers the Dired header uses -- no package needed.  On in every
+;; file-visiting buffer, whatever its major mode; see fff-lisp/fff-ui.el.
+(fff-global-header-line-mode 1)
+;; Let `text-scale-increase'/`-decrease' resize the header line too.  Require
+;; face-remap first so its defcustom does not clobber this on first load.
+(require 'face-remap)
+(setq-default text-scale-remap-header-line t)
 
 (use-package keycast :straight t :defer t)
 
