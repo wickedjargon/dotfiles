@@ -15,6 +15,9 @@
          (dired-mode . dired-omit-mode))
   :init
   (setq dired-listing-switches "-ahl --group-directories-first")
+  ;; The mode line says just "Dired", not "Dired by name": show the
+  ;; first 0 characters of the ls switches in place of the sort order.
+  (setq dired-switches-in-mode-line 0)
   (setq dired-omit-files "^\\.$")
   (setq dired-omit-verbose nil)
   (setq dired-omit-extensions nil)
