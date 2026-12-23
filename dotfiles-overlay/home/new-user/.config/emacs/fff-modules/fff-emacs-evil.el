@@ -300,7 +300,7 @@
   "x F" #'fff-find-file-in-project-root
 
   ;; back to previous buffer commands
-  "j j" #'evil-switch-to-windows-last-buffer
+  "j j" #'mode-line-other-buffer
 
   ;; back to previous tab
   "l l" #'tab-bar-switch-to-recent-tab)
