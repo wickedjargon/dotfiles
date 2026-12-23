@@ -44,7 +44,13 @@
     (evil-define-key 'normal devdocs-mode-map
       (kbd "C-j") #'devdocs-next-page
       (kbd "C-k") #'devdocs-previous-page
-      (kbd "gt") #'devdocs-first-page))
+      (kbd "gt") #'devdocs-first-page
+      ;; evil-collection has devdocs's <tab> (next link) here too.
+      (kbd "<tab>") #'fff-devdocs-contents))
+  ;; <tab> lists the document's contents, as it shows the outline of a
+  ;; PDF (here and in zathura).  It replaces devdocs's <tab>, which goes
+  ;; to the next link.
+  (define-key devdocs-mode-map (kbd "<tab>") #'fff-devdocs-contents)
   ;; The keys Org has for a source block: run it, and edit it in a
   ;; buffer of its own.  The commands are defined below.
   (define-key devdocs-mode-map (kbd "C-c C-c") #'fff-devdocs-run-block)
@@ -53,6 +59,41 @@
   (fff-set-run-key 'devdocs-mode devdocs-mode-map #'fff-devdocs-run-block)
   ;; SPC c ' for C-c '.
   (fff-leader-set-key-for-mode 'devdocs-mode "c '" #'fff-devdocs-edit-block))
+
+;; The contents of the document being read: its index entries, which for
+;; a `rustbooks' book are its chapters and sections in reading order.
+(defvar devdocs--stack)
+(declare-function devdocs--index "devdocs")
+(declare-function devdocs--render "devdocs")
+
+(defun fff-devdocs-contents ()
+  "Pick an entry from the contents of this devdocs document and go to it.
+The entries are listed in the document's own order, with the page being
+read as the default."
+  (interactive)
+  (let* ((current (or (car devdocs--stack)
+                      (user-error "Not reading a devdocs document")))
+         (entries (append (devdocs--index (alist-get 'doc current) 'entries)
+                          nil))
+         (names (mapcar (lambda (entry) (alist-get 'name entry)) entries))
+         (page (car (split-string (or (alist-get 'path current) "") "#")))
+         (default (alist-get 'name
+                             (seq-find (lambda (entry)
+                                         (equal (alist-get 'path entry) page))
+                                       entries)))
+         (name (completing-read
+                (format-prompt "Contents" default)
+                ;; Keep the document's order: no sorting by the
+                ;; completion UI.
+                (lambda (string predicate action)
+                  (if (eq action 'metadata)
+                      '(metadata (display-sort-function . identity)
+                                 (cycle-sort-function . identity))
+                    (complete-with-action action names string predicate)))
+                nil t nil nil default)))
+    (devdocs--render (seq-find (lambda (entry)
+                                 (equal (alist-get 'name entry) name))
+                               entries))))
 
 ;; Run the code examples of a Rust book from its devdocs page.  With
 ;; the cursor anywhere in an example, either
