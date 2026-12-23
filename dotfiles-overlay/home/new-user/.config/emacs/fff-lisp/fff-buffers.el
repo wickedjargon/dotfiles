@@ -14,6 +14,19 @@
   (list-buffers)
   (select-window (get-buffer-window "*Buffer List*" 0)))
 
+(defun fff-switch-to-last-buffer ()
+  "Switch to the buffer this window showed before the current one.
+Again switches back.  A window that has shown no other buffer goes to
+the next buffer of the buffer list instead; again switches back from
+that one too, since the window has then shown two."
+  (interactive)
+  (let ((previous (seq-find (lambda (entry)
+                              (not (eq (car entry) (window-buffer))))
+                            (window-prev-buffers))))
+    (if previous
+        (switch-to-buffer (car previous))
+      (mode-line-other-buffer))))
+
 (defun fff-kill-this-buffer ()
   "Kill the current buffer without asking."
   (interactive)
@@ -56,10 +69,6 @@
   (interactive)
   (dolist (cur (buffer-list))
     (kill-buffer cur)))
-
-(defun fff-switch-to-last-buffer ()
-  (interactive)
-  (switch-to-buffer nil))
 
 (defun fff-copy-buffer-name ()
   "Copy the name of the current buffer to the kill ring."

@@ -299,8 +299,9 @@
   "x /" #'fff-open-file-in-root-dir
   "x F" #'fff-find-file-in-project-root
 
-  ;; back to previous buffer commands
-  "j j" #'mode-line-other-buffer
+  ;; back to the window's previous buffer; from a new window, to the
+  ;; next buffer of the buffer list
+  "j j" #'fff-switch-to-last-buffer
 
   ;; back to previous tab
   "l l" #'tab-bar-switch-to-recent-tab)
