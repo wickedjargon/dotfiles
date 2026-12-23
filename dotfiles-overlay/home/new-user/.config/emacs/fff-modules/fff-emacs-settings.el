@@ -152,9 +152,10 @@
   ;; prevent active process when closing a shell like eshell:
   (setq kill-buffer-query-functions (delq 'process-kill-buffer-query-function kill-buffer-query-functions))
 
-  ;; show startup time on launch
+  ;; Nothing in the echo area at startup.  The startup time is in the
+  ;; home page (fff-lisp/fff-home.el).
   (defun display-startup-echo-area-message ()
-    (message "Emacs launched in %.2f seconds" (string-to-number (emacs-init-time))))
+    nil)
 
   ;; Do not allow the cursor in the minibuffer prompt
   (setq minibuffer-prompt-properties

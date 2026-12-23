@@ -138,4 +138,29 @@ since the header line shows one path only."
 (use-package winner :ensure nil :defer t
   :init (winner-mode +1))
 
+;;; Home page
+
+;; The first buffer of `emacs' and `emacsclient -c' is the home page, a
+;; list of what I am working on (fff-lisp/fff-home.el).  The cursor only
+;; moves from item to item: n and p, C-n and C-p, and j and k in evil's
+;; normal state, where n, p, C-n and C-p would be evil's own commands.
+;; RET opens the item under the cursor.
+(setq initial-buffer-choice #'fff-home-initial-buffer)
+
+(with-eval-after-load 'fff-home
+  (define-key fff-home-mode-map (kbd "n") #'fff-home-next)
+  (define-key fff-home-mode-map (kbd "p") #'fff-home-previous)
+  (define-key fff-home-mode-map (kbd "C-n") #'fff-home-next)
+  (define-key fff-home-mode-map (kbd "C-p") #'fff-home-previous)
+  (define-key fff-home-mode-map (kbd "RET") #'fff-home-open)
+  (with-eval-after-load 'evil
+    (evil-define-key 'normal fff-home-mode-map
+      (kbd "j") #'fff-home-next
+      (kbd "k") #'fff-home-previous
+      (kbd "n") #'fff-home-next
+      (kbd "p") #'fff-home-previous
+      (kbd "C-n") #'fff-home-next
+      (kbd "C-p") #'fff-home-previous
+      (kbd "RET") #'fff-home-open)))
+
 (provide 'fff-emacs-buffers)

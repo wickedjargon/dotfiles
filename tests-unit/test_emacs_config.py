@@ -50,6 +50,14 @@ CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
                 (equal (face-attribute 'mode-line :family)
                        (face-attribute 'fff-header-line :family))
                 (floatp (face-attribute 'mode-line :height))))
+  ;; The home page is the first buffer, and its item keys are bound.
+  (message "HOME-PAGE %s %s"
+           initial-buffer-choice
+           (mapcar (lambda (key)
+                     (lookup-key (evil-get-auxiliary-keymap fff-home-mode-map
+                                                            'normal)
+                                 (kbd key)))
+                   '("j" "k" "n" "p" "C-n" "C-p" "RET")))
   ;; Every tty alternative is bound, whether the frame is graphic or not.
   (dolist (entry fff-tty-keys)
     (when-let* ((feature (plist-get entry :after)))
@@ -153,3 +161,9 @@ def test_window_stool_uses_outline_context_in_markdown(startup_output):
                if line.startswith("WINDOW-STOOL-FN "))
     assert fns == {"markdown-mode": "window-stool-get-outline-context",
                    "gfm-mode": "window-stool-get-outline-context"}
+
+
+def test_home_page_is_the_first_buffer(startup_output):
+    assert ("HOME-PAGE fff-home-initial-buffer (fff-home-next fff-home-previous"
+            " fff-home-next fff-home-previous fff-home-next fff-home-previous"
+            " fff-home-open)") in startup_output.stderr

@@ -181,6 +181,7 @@ flash in the echo area."
                    fff-shell
                    fff-ui
                    fff-misc
+                   fff-home
                    hide-comnt
                    htop-style-monitor))
   (fff-require feature))
