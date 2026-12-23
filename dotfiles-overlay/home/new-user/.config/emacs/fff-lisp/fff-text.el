@@ -606,29 +606,33 @@ line.  A blank line ends the run."
         (setq end (line-end-position))
         (cons start end)))))
 
-(defun fff-speak ()
+(defun fff-speak (&optional arg)
   "Speak the selection aloud, or the paragraph at point without one.
 On a comment-only line, in a programming buffer or in a code block
 of rendered documentation, speak the comment lines around point and
-none of the code.  While something is being spoken, stop it instead.
-Uses the `speak' script, like Super+s outside Emacs.  The text that
-it starts to speak is flashed, unless it is a selection, to show
-what was picked."
-  (interactive)
-  (let* ((visual (eq (bound-and-true-p evil-state) 'visual))
+none of the code.  With a numeric prefix ARG, speak that many whole
+paragraphs, starting with the one at point: the count is the total,
+as in Vim.  While something is being spoken, stop it instead.  Uses
+the `speak' script, like Super+s outside Emacs.  The text that it
+starts to speak is flashed, unless it is a selection, to show what
+was picked."
+  (interactive "P")
+  (let* ((count (and arg (max 1 (prefix-numeric-value arg))))
+         (visual (eq (bound-and-true-p evil-state) 'visual))
          (selection (or visual (use-region-p)))
          (bounds (cond (visual (cons evil-visual-beginning evil-visual-end))
                        (selection (cons (region-beginning) (region-end)))
                        ;; The comment at point, without the code near it.
-                       ((fff--comment-lines-bounds))
-                       ;; The paragraph, without the blank lines around it.
+                       ((and (not count) (fff--comment-lines-bounds)))
+                       ;; The paragraphs, without the blank lines around them.
                        (t (save-excursion
                             (forward-paragraph)
-                            (skip-chars-backward " \t\n")
-                            (let ((end (point)))
-                              (backward-paragraph)
-                              (skip-chars-forward " \t\n")
-                              (cons (point) (max (point) end)))))))
+                            (backward-paragraph)
+                            (skip-chars-forward " \t\n")
+                            (let ((start (point)))
+                              (forward-paragraph (or count 1))
+                              (skip-chars-backward " \t\n")
+                              (cons start (max start (point))))))))
          (text (string-trim
                 (buffer-substring-no-properties (car bounds) (cdr bounds)))))
     (when (string-empty-p text)
