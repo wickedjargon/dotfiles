@@ -109,7 +109,23 @@ directory of the current file, so the search stays in that directory."
 
 (use-package expand-region :straight t :defer t)
 
-(use-package edit-indirect :straight t :defer t)
+(use-package edit-indirect :straight t :defer t
+  :config
+  ;; In the buffer that holds one code block of a Markdown file, C-c c
+  ;; and SPC c c run the code.  edit-indirect has no mode of its own:
+  ;; `edit-indirect--overlay' is what it registers as its minor mode.
+  (fff-set-run-key 'edit-indirect--overlay edit-indirect-mode-map
+                   #'quickrun)
+  ;; Its C-c ', C-c C-k and C-x C-s, under the leader: SPC c ', SPC c k
+  ;; and SPC x s.
+  (fff-leader-set-key-for-mode 'edit-indirect--overlay "c '"
+                               #'edit-indirect-commit)
+  ;; C-c k goes with SPC c k, as every C-c KEY does with its SPC c KEY.
+  (keymap-set edit-indirect-mode-map "C-c k" #'edit-indirect-abort)
+  (fff-leader-set-key-for-mode 'edit-indirect--overlay "c k"
+                               #'edit-indirect-abort)
+  (fff-leader-set-key-for-mode 'edit-indirect--overlay "x s"
+                               #'edit-indirect-save))
 
 ;; just ry adding text to the immediate left of a
 ;; ( in a multi-line lisp expression and you'll see what it does

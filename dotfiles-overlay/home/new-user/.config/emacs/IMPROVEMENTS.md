@@ -289,11 +289,14 @@ with no prompts.
 
 Decided 2026-12-22: config only, no forks. Built and confirmed the same
 day, in `fff-modules/fff-emacs-docs.el`: with the cursor in an example,
-`M-x fff-devdocs-run-block`, or `M-x fff-devdocs-edit-block` and
-`M-x quickrun` in the Rust buffer. For a selection, `M-x quickrun-region`
-and `M-x edit-indirect-region`. No keys bound. Still open: the books
-were converted without mdBook's hidden lines, so many Rust Book examples
-are fragments that do not compile.
+`C-c C-c` runs it and `C-c '` copies it to a `*rust-example*` buffer,
+where `C-c C-c` runs it and `C-c '` closes it. For a selection,
+`M-x quickrun-region`. Markdown code blocks run the same way, in any
+language quickrun knows. The keys follow Org in devdocs, Markdown and
+Org, each with a `SPC` form: `SPC c c` (run), `SPC c '` (edit or
+finish), `SPC c k` (discard), `SPC x s` (save back). Still open: the
+books were converted without mdBook's hidden lines, so many Rust Book
+examples are fragments that do not compile.
 
 - **quickrun** (<https://github.com/emacsorphanage/quickrun>, not
   installed yet): runs a buffer or region by copying it to a temporary

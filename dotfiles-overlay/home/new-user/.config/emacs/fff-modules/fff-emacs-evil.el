@@ -316,6 +316,13 @@ Set entries with `fff-leader-set-key-for-mode'.")
                        (make-sparse-keymap)))))
     (keymap-set map key command)))
 
+(defun fff-set-run-key (mode keymap command)
+  "Make C-c c and SPC c c call COMMAND where MODE is on, not `compile'.
+MODE is a major or minor mode and KEYMAP its keymap.  For the modes
+whose buffers hold code that can be run as it is."
+  (fff-leader-set-key-for-mode mode "c c" command)
+  (keymap-set keymap "C-c c" command))
+
 (defun fff-leader--current-map (_)
   "Return the leader keymap for the current buffer.
 The keys of an enabled minor mode come before those of the major mode,

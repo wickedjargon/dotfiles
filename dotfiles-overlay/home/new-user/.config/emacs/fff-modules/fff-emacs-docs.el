@@ -48,18 +48,18 @@
   ;; The keys Org has for a source block: run it, and edit it in a
   ;; buffer of its own.  The commands are defined below.
   (define-key devdocs-mode-map (kbd "C-c C-c") #'fff-devdocs-run-block)
-  (define-key devdocs-mode-map (kbd "C-c '") #'fff-devdocs-edit-block))
-
-;; SPC c c runs the code too, in place of `compile': the block at the
-;; cursor on a page, the whole buffer in a copy of a block.
-(fff-leader-set-key-for-mode 'devdocs-mode "c c" #'fff-devdocs-run-block)
-(fff-leader-set-key-for-mode 'fff-devdocs-example-mode "c c" #'quickrun)
+  (define-key devdocs-mode-map (kbd "C-c '") #'fff-devdocs-edit-block)
+  ;; C-c c and SPC c c run it too, in place of `compile'.
+  (fff-set-run-key 'devdocs-mode devdocs-mode-map #'fff-devdocs-run-block)
+  ;; SPC c ' for C-c '.
+  (fff-leader-set-key-for-mode 'devdocs-mode "c '" #'fff-devdocs-edit-block))
 
 ;; Run the code examples of a Rust book from its devdocs page.  With
 ;; the cursor anywhere in an example, either
 ;;   C-c C-c  (fff-devdocs-run-block)   compile and run it as it is, or
 ;;   C-c '    (fff-devdocs-edit-block)  copy it to a Rust buffer; change
-;;            it there and run the buffer with C-c C-c.
+;;            it there, run the buffer with C-c C-c, leave with C-c '.
+;; C-c c and SPC c c run the code as well, in both places.
 ;; For part of an example, or text that is not in a code block, select
 ;; it and use M-x quickrun-region.
 ;; Only whole programs (with a `fn main', no crates) compile.
@@ -92,13 +92,34 @@ Return BUFFER: this is advice on the return value of `devdocs--render'."
   (advice-add 'devdocs--render :filter-return
               #'fff-devdocs-set-quickrun-language))
 
+(defun fff-devdocs-example-quit ()
+  "Kill this copy of a code block and close its window.
+As \\[org-edit-src-exit] leaves the buffer Org opens for a source block."
+  (interactive)
+  (quit-window t))
+
 (defvar-keymap fff-devdocs-example-mode-map
   :doc "Keys for a buffer holding a copy of a devdocs code block."
-  "C-c C-c" #'quickrun)
+  "C-c C-c" #'quickrun
+  "C-c '" #'fff-devdocs-example-quit
+  "C-c C-k" #'fff-devdocs-example-quit
+  "C-c k" #'fff-devdocs-example-quit)
 
 (define-minor-mode fff-devdocs-example-mode
   "Minor mode for a copy of a devdocs code block: \\[quickrun] runs it."
   :lighter " Example")
+
+(fff-set-run-key 'fff-devdocs-example-mode fff-devdocs-example-mode-map
+                 #'quickrun)
+;; SPC c ', SPC c k and SPC x s, for the C-c ', C-c C-k and C-x C-s of
+;; an edit buffer.
+;; There is no block to save back to, so saving is plain `save-buffer',
+;; which asks for a file to keep the example in.
+(fff-leader-set-key-for-mode 'fff-devdocs-example-mode "c '"
+                             #'fff-devdocs-example-quit)
+(fff-leader-set-key-for-mode 'fff-devdocs-example-mode "c k"
+                             #'fff-devdocs-example-quit)
+(fff-leader-set-key-for-mode 'fff-devdocs-example-mode "x s" #'save-buffer)
 
 ;; devdocs leaves no mark on a code block once it is drawn, so mark each
 ;; one as it is inserted.  The value is a new list for every block:

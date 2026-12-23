@@ -23,6 +23,14 @@
          ("C-c C-c" . fff-markdown-dwim))
   :config
   (add-to-list 'markdown-code-lang-modes '("html" . web-mode))
+  ;; C-c c and SPC c c run the code block at point too; outside one
+  ;; they still call `compile'.  gfm-mode shares markdown-mode's keymap.
+  (fff-set-run-key 'markdown-mode markdown-mode-map
+                   #'fff-markdown-run-or-compile)
+  (fff-leader-set-key-for-mode 'gfm-mode "c c" #'fff-markdown-run-or-compile)
+  ;; SPC c ' for C-c ', which opens the block to edit.
+  (dolist (mode '(markdown-mode gfm-mode))
+    (fff-leader-set-key-for-mode mode "c '" #'markdown-edit-code-block))
   ;; evil-collection binds RET in normal state to `markdown-do', so RET
   ;; on a checklist item toggles it.  Give RET back to evil (next line);
   ;; C-c C-c toggles.  After its setup, which runs when markdown-mode
@@ -75,6 +83,26 @@ A block is text between blank lines; list items do not split it."
                 #'fff-markdown-backward-paragraph)))
 
 (use-package gh-md :straight t :defer t)
+
+;;; Org
+
+;; The keys that run code in devdocs and Markdown do it here too.  C-c
+;; C-c already runs a source block, and C-c ' opens it; C-c c and SPC c
+;; c join them, and outside a block still call `compile'.  Org runs the
+;; block itself, so the languages are those of `org-babel-load-languages'.
+(with-eval-after-load 'org
+  (fff-set-run-key 'org-mode org-mode-map #'fff-org-run-or-compile)
+  ;; SPC c ' for C-c '.
+  (fff-leader-set-key-for-mode 'org-mode "c '" #'org-edit-special))
+
+;; In the buffer C-c ' opens for one source block, they run the code.
+;; Its C-c ', C-c C-k and C-x C-s are also SPC c ', SPC c k and SPC x s.
+(with-eval-after-load 'org-src
+  (fff-set-run-key 'org-src-mode org-src-mode-map #'quickrun)
+  (fff-leader-set-key-for-mode 'org-src-mode "c '" #'org-edit-src-exit)
+  (fff-leader-set-key-for-mode 'org-src-mode "c k" #'org-edit-src-abort)
+  (keymap-set org-src-mode-map "C-c k" #'org-edit-src-abort)
+  (fff-leader-set-key-for-mode 'org-src-mode "x s" #'org-edit-src-save))
 
 ;;; Writing Aids
 

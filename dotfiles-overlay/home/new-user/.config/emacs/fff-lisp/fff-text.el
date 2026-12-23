@@ -525,6 +525,22 @@ supports, under quickrun's name or one in `fff-markdown-run-aliases'."
                         "bash")))
         (quickrun)))))
 
+(defun fff-markdown-run-or-compile ()
+  "Run the fenced code block at point; outside one, call `compile'."
+  (interactive)
+  (if (markdown-code-block-at-point-p)
+      (fff-markdown-run-code-block)
+    (call-interactively #'compile)))
+
+(declare-function org-babel-execute-maybe "ob-core")
+
+(defun fff-org-run-or-compile ()
+  "Run the Org source block at point; outside one, call `compile'.
+The block is run by Org itself, as \\[org-ctrl-c-ctrl-c] runs it."
+  (interactive)
+  (or (org-babel-execute-maybe)
+      (call-interactively #'compile)))
+
 (defun fff-markdown-dwim ()
   "Do what the Markdown at point calls for.
 In a fenced code block, run it, as \\[org-ctrl-c-ctrl-c] does in Org;
