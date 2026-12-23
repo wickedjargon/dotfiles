@@ -53,10 +53,10 @@
 ;; Run the code examples of a Rust book from its devdocs page.  With
 ;; the cursor anywhere in an example, either
 ;;   C-c C-c  (fff-devdocs-run-block)   compile and run it as it is, or
-;;   C-c '    (fff-devdocs-edit-block)  open it in a Rust buffer; change
-;;            it there and run the buffer with M-x quickrun.
+;;   C-c '    (fff-devdocs-edit-block)  copy it to a Rust buffer; change
+;;            it there and run the buffer with C-c C-c.
 ;; For part of an example, or text that is not in a code block, select
-;; it and use M-x quickrun-region or M-x edit-indirect-region.
+;; it and use M-x quickrun-region.
 ;; Only whole programs (with a `fn main', no crates) compile.
 
 ;; quickrun picks the language from the file name or the major mode; a
@@ -87,17 +87,13 @@ Return BUFFER: this is advice on the return value of `devdocs--render'."
   (advice-add 'devdocs--render :filter-return
               #'fff-devdocs-set-quickrun-language))
 
-;; The buffer from `edit-indirect-region' has no file name, so the
-;; default (`normal-mode') leaves it in Fundamental mode.
-(defun fff-edit-indirect-guess-mode (parent beg end)
-  "Use Rust mode for code taken from a Rust devdocs document.
-Anything else goes to the default, with PARENT, BEG and END."
-  (if (fff-devdocs-rust-p parent)
-      (rust-ts-mode)
-    (edit-indirect-default-guess-mode parent beg end)))
+(defvar-keymap fff-devdocs-example-mode-map
+  :doc "Keys for a buffer holding a copy of a devdocs code block."
+  "C-c C-c" #'quickrun)
 
-(with-eval-after-load 'edit-indirect
-  (setq edit-indirect-guess-mode-function #'fff-edit-indirect-guess-mode))
+(define-minor-mode fff-devdocs-example-mode
+  "Minor mode for a copy of a devdocs code block: \\[quickrun] runs it."
+  :lighter " Example")
 
 ;; devdocs leaves no mark on a code block once it is drawn, so mark each
 ;; one as it is inserted.  The value is a new list for every block:
@@ -149,12 +145,23 @@ cursor is not in a code block."
     (quickrun-region (car bounds) (cdr bounds))))
 
 (defun fff-devdocs-edit-block ()
-  "Open the code block the cursor is in, in a buffer of its own.
-Run that buffer with \\[quickrun].  The page itself cannot be changed,
-so leave the buffer with \\[edit-indirect-abort]."
+  "Copy the code block the cursor is in to a new buffer, and go there.
+The buffer is a scratch copy with no tie to the page: change it, run it
+\\<fff-devdocs-example-mode-map>with \\[quickrun], and kill it when done.
+Code from a Rust document gets Rust mode."
   (interactive)
-  (let ((bounds (fff-devdocs-block-bounds)))
-    (edit-indirect-region (car bounds) (cdr bounds) t)))
+  (let* ((bounds (fff-devdocs-block-bounds))
+         (code (buffer-substring-no-properties (car bounds) (cdr bounds)))
+         (rust (fff-devdocs-rust-p (current-buffer)))
+         (buffer (generate-new-buffer
+                  (if rust "*rust-example*" "*devdocs-example*"))))
+    (with-current-buffer buffer
+      (insert code "\n")
+      (goto-char (point-min))
+      (when rust (rust-ts-mode))
+      (set-buffer-modified-p nil)
+      (fff-devdocs-example-mode 1))
+    (pop-to-buffer buffer)))
 
 (use-package quickrun :straight t :defer t
   :config
