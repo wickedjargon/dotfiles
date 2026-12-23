@@ -41,10 +41,11 @@
 (declare-function devdocs--doc-metadata "devdocs")
 (declare-function devdocs-goto-page "devdocs")
 
-(defvar fff-home-file "~/d/notes/home.eld"
+(defvar fff-home-file
+  (expand-file-name "fff-data/home.eld" user-emacs-directory)
   "File that holds the home page's items.
-It is with the notes, not in the Emacs directory, because the items are
-what I am doing now, not configuration.")
+It is in fff-data, the directory in the Emacs directory for the files
+my own libraries write.  Git ignores that directory.")
 
 (defconst fff-home-buffer-name "*home*"
   "Name of the home page's buffer.")
