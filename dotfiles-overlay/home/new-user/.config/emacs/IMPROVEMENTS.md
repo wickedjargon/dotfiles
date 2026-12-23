@@ -294,9 +294,9 @@ where `C-c C-c` runs it and `C-c '` closes it. For a selection,
 `M-x quickrun-region`. Markdown code blocks run the same way, in any
 language quickrun knows. The keys follow Org in devdocs, Markdown and
 Org, each with a `SPC` form: `SPC c c` (run), `SPC c '` (edit or
-finish), `SPC c k` (discard), `SPC x s` (save back). Still open: the
-books were converted without mdBook's hidden lines, so many Rust Book
-examples are fragments that do not compile.
+finish), `SPC c k` (discard), `SPC x s` (save back). The page shows an
+example as the book does; the lines mdBook hides (kept by `rustbooks`
+in a `data-full` attribute) are included when it is run or copied.
 
 - **quickrun** (<https://github.com/emacsorphanage/quickrun>, not
   installed yet): runs a buffer or region by copying it to a temporary

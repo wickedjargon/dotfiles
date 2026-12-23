@@ -63,6 +63,11 @@
 ;; For part of an example, or text that is not in a code block, select
 ;; it and use M-x quickrun-region.
 ;; Only whole programs (with a `fn main', no crates) compile.
+;;
+;; A book hides the lines of an example that are beside its point: the
+;; `fn main' around it, imports, earlier definitions.  The page shows
+;; the example as the book does, without them; running or copying it
+;; uses the whole of it, which `rustbooks' keeps in the page's HTML.
 
 ;; quickrun picks the language from the file name or the major mode; a
 ;; devdocs buffer has neither, and it would ask.  Name the language
@@ -127,12 +132,15 @@ As \\[org-edit-src-exit] leaves the buffer Org opens for a source block."
 ;; between them still count as two.
 (defun fff-devdocs-mark-block (fn dom)
   "Call FN, `devdocs--tag-pre', on DOM, and mark the text as one code block.
-The `fff-devdocs-block' property holds a list of the block's language,
-a string or nil."
+The `fff-devdocs-block' property holds a list (LANGUAGE FULL): the
+block's language, and its code with the lines the book hides, as
+`rustbooks' leaves it in a data-full attribute.  Each is a string, or
+nil when the page does not say."
   (let ((start (point)))
     (funcall fn dom)
     (put-text-property start (point) 'fff-devdocs-block
-                       (list (dom-attr dom 'data-language)))))
+                       (list (dom-attr dom 'data-language)
+                             (dom-attr dom 'data-full)))))
 
 (with-eval-after-load 'devdocs
   (advice-add 'devdocs--tag-pre :around #'fff-devdocs-mark-block))
@@ -164,20 +172,38 @@ cursor is not in a code block."
         (skip-chars-backward " \t\n" beg)
         (cons beg (point))))))
 
-(defun fff-devdocs-run-block ()
-  "Compile and run the code block the cursor is in, with quickrun."
-  (interactive)
+(defun fff-devdocs-block-code ()
+  "The code of the block the cursor is in, with the lines the book hides.
+Without hidden lines, this is the code as shown on the page."
   (let ((bounds (fff-devdocs-block-bounds)))
-    (quickrun-region (car bounds) (cdr bounds))))
+    (or (nth 1 (get-text-property (car bounds) 'fff-devdocs-block))
+        (buffer-substring-no-properties (car bounds) (cdr bounds)))))
+
+;; From quickrun.  Declared so that `let' binds it dynamically here,
+;; before quickrun is loaded.
+(defvar quickrun-option-cmdkey)
+
+(defun fff-devdocs-run-block ()
+  "Compile and run the code block the cursor is in, with quickrun.
+The lines the book hides are part of what runs."
+  (interactive)
+  (let ((code (fff-devdocs-block-code))
+        (language (bound-and-true-p quickrun-option-cmdkey)))
+    ;; quickrun copies the code to a file before it returns, so the
+    ;; buffer is only needed for that long.
+    (with-temp-buffer
+      (insert code)
+      (let ((quickrun-option-cmdkey language))
+        (quickrun)))))
 
 (defun fff-devdocs-edit-block ()
   "Copy the code block the cursor is in to a new buffer, and go there.
 The buffer is a scratch copy with no tie to the page: change it, run it
 \\<fff-devdocs-example-mode-map>with \\[quickrun], and kill it when done.
-Code from a Rust document gets Rust mode."
+The copy has the lines the book hides.  Code from a Rust document gets
+Rust mode."
   (interactive)
-  (let* ((bounds (fff-devdocs-block-bounds))
-         (code (buffer-substring-no-properties (car bounds) (cdr bounds)))
+  (let* ((code (fff-devdocs-block-code))
          (rust (fff-devdocs-rust-p (current-buffer)))
          (buffer (generate-new-buffer
                   (if rust "*rust-example*" "*devdocs-example*"))))

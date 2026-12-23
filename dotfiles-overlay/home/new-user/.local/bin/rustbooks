@@ -299,6 +299,8 @@ MAIN_RE = re.compile(r"<main>(.*?)</main>", re.S)
 BORING_RE = re.compile(r'<span class="boring">.*?</span>', re.S)
 PRE_RE = re.compile(
     r'<pre([^>]*)>(\s*)<code class="language-([A-Za-z0-9_+-]+)[^"]*"', re.S)
+CODE_RE = re.compile(r"<pre([^>]*)>(\s*<code[^>]*>)(.*?)(</code>)", re.S)
+TAG_RE = re.compile(r"<[^>]+>")
 ATTR_RE = re.compile(r'\b(href|src)="([^"]*)"')
 FRONT_MATTER_RE = re.compile(
     r"\A\s*<hr\s*/?>\s*<h2[^>]*>(?:<a[^>]*>)?"
@@ -353,6 +355,25 @@ def own_url_re(web_base):
         re.escape(web_base).replace("https", "https?", 1) + r"(.*)")
 
 
+def keep_hidden_lines(m):
+    """Drop a code example's hidden lines, keeping the whole of it aside.
+
+    mdBook hides the lines an example needs to compile but that would
+    distract from its point (the `fn main` around it, imports, earlier
+    definitions): each is a <span class="boring">. The page shows the
+    example without them; the complete code goes into a data-full
+    attribute of the <pre>, for the Emacs commands that run an example.
+    Line breaks are written as references, so the tag stays on one line.
+    """
+    attrs, open_code, code, close = m.groups()
+    if 'class="boring"' not in code:
+        return m.group(0)
+    full = htmllib.escape(htmllib.unescape(TAG_RE.sub("", code)), quote=True)
+    full = full.replace("\n", "&#10;").replace("\t", "&#9;")
+    return (f'<pre{attrs} data-full="{full}">{open_code}'
+            f'{BORING_RE.sub("", code)}{close}')
+
+
 def convert_page(html, path, book_dir, pages, web_base, children=()):
     """Return the devdocs HTML for one page: its <main>, with fixed links.
 
@@ -362,6 +383,7 @@ def convert_page(html, path, book_dir, pages, web_base, children=()):
     m = MAIN_RE.search(html)
     body = m.group(1) if m else html
     # Lines mdBook hides behind a toggle in code examples.
+    body = CODE_RE.sub(keep_hidden_lines, body)
     body = BORING_RE.sub("", body)
     # devdocs.el fontifies a <pre> by its data-language attribute.
     body = PRE_RE.sub(

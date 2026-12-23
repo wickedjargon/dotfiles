@@ -1,5 +1,7 @@
 """Tests for rustbooks: mdBook HTML -> devdocs.el document."""
 
+import html as htmllib
+import re
 import urllib.parse
 
 import pytest
@@ -135,9 +137,31 @@ class TestBuild:
         _, devdocs = docs
         rb.cmd_install(["example"])
         html = read_page(devdocs, "rust-example", "hello/print")
-        assert '<pre class="playground" data-language="rust">' in html
-        assert "allow(unused)" not in html
-        assert "fn main() {}" in html
+        # The hidden line is not shown, but the whole example is kept.
+        assert ('<pre class="playground" data-full="#![allow(unused)]&#10;'
+                'fn main() {}" data-language="rust">') in html
+        assert '<code class="language-rust">fn main() {}</code>' in html
+
+    def test_hidden_lines_kept_aside(self):
+        page = (
+            '<main><pre><code class="language-rust">'
+            '<span class="boring">fn main() {\n</span>'
+            '    let v: Vec&lt;&amp;str&gt; = vec!["a"];\n'
+            '<span class="boring">\tdrop(v);\n</span>'
+            '<span class="boring">}</span></code></pre>'
+            '<pre><code class="language-rust">let plain = 1;</code></pre></main>')
+        html = rb.convert_page(page, "p", None, {"p"}, "https://example.com/")
+        full = re.search(r'data-full="([^"]*)"', html).group(1)
+        # One line, so a text search over the file keeps its line numbers.
+        assert "\n" not in full
+        assert htmllib.unescape(full) == (
+            'fn main() {\n    let v: Vec<&str> = vec!["a"];\n\tdrop(v);\n}')
+        assert ('<code class="language-rust">'
+                '    let v: Vec&lt;&amp;str&gt; = vec!["a"];\n</code>') in html
+        # An example with nothing hidden is left as it was.
+        assert html.count("data-full") == 1
+        assert ('<pre data-language="rust"><code class="language-rust">'
+                'let plain = 1;</code></pre>') in html
 
     def test_reinstall_replaces(self, docs):
         root, devdocs = docs
