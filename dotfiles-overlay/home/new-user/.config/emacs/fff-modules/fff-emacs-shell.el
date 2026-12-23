@@ -67,6 +67,17 @@
     (vterm-clear))
   (defun fff-vterm-clear-binding ()
     "Bind C-c c to fff-vterm-clear in vterm."
-    (local-set-key (kbd "C-c c") #'fff-vterm-clear)))
+    (local-set-key (kbd "C-c c") #'fff-vterm-clear))
+  ;; vterm has no binding for Shift+Return, so Emacs falls back to the
+  ;; one for Return and the program never sees the Shift.  Send what
+  ;; Alt+Return sends instead: Claude Code reads it as a line break in
+  ;; the prompt, and bash treats it as Return.
+  (defun fff-vterm-send-meta-return ()
+    "Send Escape then Return to the program in vterm, as Alt+Return does."
+    (interactive)
+    (deactivate-mark)
+    (when vterm--term
+      (process-send-string vterm--process "\e\C-m")))
+  (define-key vterm-mode-map (kbd "<S-return>") #'fff-vterm-send-meta-return))
 
 (provide 'fff-emacs-shell)

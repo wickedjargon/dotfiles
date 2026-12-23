@@ -1,7 +1,8 @@
 {
-  "theme": "auto",
   "permissions": {
     "defaultMode": "bypassPermissions"
   },
-  "skipDangerousModePermissionPrompt": true
+  "skipDangerousModePermissionPrompt": true,
+  "theme": "auto",
+  "model": "claude-fable-5-2"
 }
