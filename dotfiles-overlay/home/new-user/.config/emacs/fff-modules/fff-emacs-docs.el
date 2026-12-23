@@ -44,13 +44,17 @@
     (evil-define-key 'normal devdocs-mode-map
       (kbd "C-j") #'devdocs-next-page
       (kbd "C-k") #'devdocs-previous-page
-      (kbd "gt") #'devdocs-first-page)))
+      (kbd "gt") #'devdocs-first-page))
+  ;; The keys Org has for a source block: run it, and edit it in a
+  ;; buffer of its own.  The commands are defined below.
+  (define-key devdocs-mode-map (kbd "C-c C-c") #'fff-devdocs-run-block)
+  (define-key devdocs-mode-map (kbd "C-c '") #'fff-devdocs-edit-block))
 
 ;; Run the code examples of a Rust book from its devdocs page.  With
 ;; the cursor anywhere in an example, either
-;;   M-x fff-devdocs-run-block   compile and run it as it is, or
-;;   M-x fff-devdocs-edit-block  open it in a Rust buffer; change it
-;;                               there and run the buffer with M-x quickrun.
+;;   C-c C-c  (fff-devdocs-run-block)   compile and run it as it is, or
+;;   C-c '    (fff-devdocs-edit-block)  open it in a Rust buffer; change
+;;            it there and run the buffer with M-x quickrun.
 ;; For part of an example, or text that is not in a code block, select
 ;; it and use M-x quickrun-region or M-x edit-indirect-region.
 ;; Only whole programs (with a `fn main', no crates) compile.
