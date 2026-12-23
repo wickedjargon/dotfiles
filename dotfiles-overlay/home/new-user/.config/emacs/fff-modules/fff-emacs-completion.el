@@ -248,4 +248,11 @@ Supports arguments and GUI programs. Expands path to avoid doubling."
           try-expand-dabbrev-from-kill
           try-complete-lisp-symbol-partially try-complete-lisp-symbol)))
 
+;; For Eglot only: a language server sends completions such as `for',
+;; `match' and `println!' as snippets with blanks to fill in, and Eglot
+;; asks for them, and expands them, only when yasnippet is installed.
+;; It turns `yas-minor-mode' on by itself in the buffers it manages, so
+;; there is no hook here, and there are no snippets of our own.
+(use-package yasnippet :straight t :defer t)
+
 (provide 'fff-emacs-completion)
