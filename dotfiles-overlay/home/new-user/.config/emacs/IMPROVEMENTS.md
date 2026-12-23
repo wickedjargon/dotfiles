@@ -414,3 +414,9 @@ a line once it is confirmed.
 - **Package list links** (`fff-find-packages-with-categories`): RET
   anywhere on a line opens that package's `use-package` form in the
   same window. Checked in batch only.
+- **Selectable terminal** (`fff-terminal`): `SPC t t` goes to the most
+  recently used buffer of the chosen terminal, or opens one; `SPC t T`
+  opens a new one. `M-x fff-set-terminal` picks eshell, vterm, shell or
+  term, and the choice should survive a restart (savehist). Eshell and
+  shell were checked in batch; vterm, term, the keys and the restart
+  were not.

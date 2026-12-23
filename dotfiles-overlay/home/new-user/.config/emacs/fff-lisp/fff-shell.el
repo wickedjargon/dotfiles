@@ -165,25 +165,58 @@ The URL is copied to the kill ring and displayed in the minibuffer."
        nil t t))))
 
 
+;;;; Terminal
+
+(defvar fff-terminal-backends
+  '((eshell eshell-mode (lambda () (eshell t)))
+    (vterm  vterm-mode  (lambda () (vterm t)))
+    (shell  shell-mode  (lambda () (shell (generate-new-buffer-name "*shell*"))))
+    (term   term-mode   (lambda () (ansi-term shell-file-name))))
+  "Terminals `fff-terminal' can name.
+Each entry is (NAME MAJOR-MODE NEW), where NEW is a function that
+opens a fresh buffer of that terminal.")
+
+(defvar fff-terminal 'eshell
+  "The terminal SPC t t and SPC t T open, a name in `fff-terminal-backends'.
+Change it with `fff-set-terminal'.")
+
+;; Keep the choice across sessions.
+(with-eval-after-load 'savehist
+  (add-to-list 'savehist-additional-variables 'fff-terminal))
+
+(defun fff-set-terminal (terminal)
+  "Make TERMINAL the one SPC t t and SPC t T open."
+  (interactive
+   (list (intern (completing-read
+                  (format "Terminal (now %s): " fff-terminal)
+                  (mapcar #'car fff-terminal-backends) nil t))))
+  (unless (assq terminal fff-terminal-backends)
+    (user-error "Unknown terminal: %s" terminal))
+  (setq fff-terminal terminal)
+  (message "Terminal: %s" terminal))
+
+(defun fff-terminal--backend ()
+  "Return the `fff-terminal-backends' entry for `fff-terminal'."
+  (or (assq fff-terminal fff-terminal-backends)
+      (user-error "Unknown terminal: %s" fff-terminal)))
+
+(defun fff-open-new-terminal ()
+  "Open a new `fff-terminal' buffer."
+  (interactive)
+  (funcall (nth 2 (fff-terminal--backend))))
+
+(defun fff-switch-or-create-terminal ()
+  "Switch to the most recently used `fff-terminal' buffer, or open one."
+  (interactive)
+  (let* ((mode (nth 1 (fff-terminal--backend)))
+         (buffer (seq-find (lambda (b) (eq (buffer-local-value 'major-mode b) mode))
+                           (buffer-list))))
+    (if buffer
+        (switch-to-buffer buffer)
+      (fff-open-new-terminal))))
+
+
 ;;;; Eshell
-
-(defun fff-open-new-eshell ()
-  "Open a new eshell buffer."
-  (interactive)
-  (eshell (generate-new-buffer-name "*eshell*")))
-
-(defun fff-switch-or-create-eshell ()
-  (interactive)
-  (let ((eshell-buffers (delq nil (mapcar (lambda (b)
-                                            (when (string-match "\\*eshell\\*<\\([0-9]+\\)>" (buffer-name b))
-                                              (cons (string-to-number (match-string 1 (buffer-name b))) b)))
-                                          (buffer-list))))
-        (newest-buffer nil))
-    (if eshell-buffers
-        (progn
-          (setq newest-buffer (cdr (cl-reduce (lambda (a b) (if (> (car a) (car b)) a b)) eshell-buffers)))
-          (switch-to-buffer newest-buffer))
-      (eshell))))
 
 (defun fff-eshell-clear-1 ()
   "Clear eshell buffer and send the clear 1 command."

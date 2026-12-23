@@ -268,8 +268,8 @@
   "i m" #'consult-imenu
 
   ;; terminal / shell
-  "t t" #'fff-switch-or-create-eshell
-  "t T" #'fff-open-new-eshell
+  "t t" #'fff-switch-or-create-terminal
+  "t T" #'fff-open-new-terminal
   "t p" #'terminal-here
 
   ;; x: C-x prefixes
