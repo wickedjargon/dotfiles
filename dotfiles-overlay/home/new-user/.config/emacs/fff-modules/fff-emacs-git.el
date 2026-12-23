@@ -16,7 +16,9 @@
           ([file unstaged status] . show)
           ([hunk file unstaged status] . hide))))
 
-(use-package git-timemachine :straight t :defer t)
+(use-package git-timemachine :defer t
+  ;; MELPA's recipe still names the old account, pidu, which redirects here.
+  :straight (:host codeberg :repo "nthcdr/git-timemachine"))
 
 (use-package git-gutter :straight t
   :defer t
