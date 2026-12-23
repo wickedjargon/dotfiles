@@ -446,15 +446,94 @@ Its own tests, without its fallback of inserting a checkbox."
       (markdown-gfm-task-list-item-at-point)
       (markdown-table-at-point-p)))
 
+(defvar fff-markdown-run-aliases
+  '(("py" . "python") ("python3" . "python")
+    ("sh" . "shellscript") ("bash" . "shellscript") ("shell" . "shellscript")
+    ("zsh" . "shellscript")
+    ("cpp" . "c++") ("cxx" . "c++") ("cs" . "c#") ("csharp" . "c#")
+    ("rs" . "rust") ("golang" . "go")
+    ("js" . "javascript") ("ts" . "typescript")
+    ("rb" . "ruby") ("pl" . "perl") ("hs" . "haskell") ("kt" . "kotlin")
+    ("ex" . "elixir") ("jl" . "julia")
+    ("el" . "elisp") ("emacs-lisp" . "elisp")
+    ("cl" . "lisp") ("common-lisp" . "lisp"))
+  "Alist of (FENCE . LANGUAGE) for `fff-markdown-run-code-block'.
+FENCE is a name written after a code block's opening fence, in lower
+case, and LANGUAGE the name quickrun has for that language.  A fence
+that already uses quickrun's name, like rust or python, needs no entry.")
+
+;; From quickrun and sh-script.  Declared so that `let' binds them
+;; dynamically here, before either is loaded.
+(defvar quickrun-option-cmdkey)
+(defvar quickrun--command-key-table)
+(defvar quickrun--language-alist)
+(defvar sh-shell)
+(declare-function quickrun "quickrun")
+
+(defun fff-markdown--quickrun-key (lang)
+  "Return quickrun's command key for the fence language LANG.
+Every language quickrun supports has an entry in its table of defaults;
+for a language with several implementations the entry names the one
+that is installed, like c/gcc for c.  Signal an error when quickrun
+does not know the language, or none of its implementations is installed."
+  (require 'quickrun)
+  (let* ((name (downcase lang))
+         (key (gethash (or (cdr (assoc name fff-markdown-run-aliases)) name)
+                       quickrun--command-key-table)))
+    (cond ((not key)
+           (user-error "No way to run a %s block" lang))
+          ;; With no implementation installed the entry is the bare
+          ;; language name, which is not a command quickrun can run.
+          ((not (assoc key quickrun--language-alist))
+           (user-error "Nothing installed to run a %s block" lang))
+          (t key))))
+
+(defun fff-markdown-run-code-block ()
+  "Run the fenced code block at point with quickrun, as Org runs one.
+The block runs on its own, as a whole program: nothing is shared with
+the other blocks of the file.  Its language must be one quickrun
+supports, under quickrun's name or one in `fff-markdown-run-aliases'."
+  (interactive)
+  (let* ((bounds (or (markdown-get-enclosing-fenced-block-construct)
+                     (user-error "Not inside a fenced code block")))
+         (lang (save-excursion (markdown-code-block-lang)))
+         (key (cond ((not lang)
+                     (user-error "The code block names no language"))
+                    (t (fff-markdown--quickrun-key lang))))
+         (indentation 0)
+         code)
+    (save-excursion
+      (goto-char (nth 0 bounds))
+      (setq indentation (current-indentation))
+      (let ((begin (line-beginning-position 2)))
+        (goto-char (nth 1 bounds))
+        (setq code (buffer-substring-no-properties
+                    begin (max begin (line-beginning-position))))))
+    (when (string-blank-p code)
+      (user-error "The code block is empty"))
+    ;; quickrun copies the code to a file before it returns, so the
+    ;; buffer is only needed for that long.
+    (with-temp-buffer
+      (insert code)
+      ;; A block inside a list item is indented with it.
+      (when (> indentation 0)
+        (indent-rigidly (point-min) (point-max) (- indentation)))
+      (let ((quickrun-option-cmdkey key)
+            ;; quickrun runs a shell block with the buffer's `sh-shell'.
+            (sh-shell (if (member (downcase lang) '("sh" "zsh"))
+                          (downcase lang)
+                        "bash")))
+        (quickrun)))))
+
 (defun fff-markdown-dwim ()
   "Do what the Markdown at point calls for.
-In a fenced code block, edit it in an indirect buffer in the
-block's language mode.  On a checklist item, toggle it; in a table,
-align it; on a link, follow it; on a footnote or reference, jump
-to its other end, as `markdown-do' does."
+In a fenced code block, run it, as \\[org-ctrl-c-ctrl-c] does in Org;
+\\[markdown-edit-code-block] edits it.  On a checklist item, toggle it;
+in a table, align it; on a link, follow it; on a footnote or reference,
+jump to its other end, as `markdown-do' does."
   (interactive)
   (cond ((markdown-code-block-at-point-p)
-         (markdown-edit-code-block))
+         (fff-markdown-run-code-block))
         ((fff--markdown-do-applies-p)
          (markdown-do))
         (t

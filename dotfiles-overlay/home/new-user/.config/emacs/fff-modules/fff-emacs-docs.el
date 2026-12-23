@@ -169,6 +169,8 @@ Code from a Rust document gets Rust mode."
   (dolist (mode '((rust-ts-mode . "rust")
                   (go-ts-mode . "go")
                   (typescript-ts-mode . "typescript")))
-    (add-to-list 'quickrun--major-mode-alist mode)))
+    (add-to-list 'quickrun--major-mode-alist mode))
+  ;; quickrun calls `python', which this system does not have.
+  (quickrun-add-command "python" '((:command . "python3")) :override t))
 
 (provide 'fff-emacs-docs)
