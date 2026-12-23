@@ -50,6 +50,11 @@
   (define-key devdocs-mode-map (kbd "C-c C-c") #'fff-devdocs-run-block)
   (define-key devdocs-mode-map (kbd "C-c '") #'fff-devdocs-edit-block))
 
+;; SPC c c runs the code too, in place of `compile': the block at the
+;; cursor on a page, the whole buffer in a copy of a block.
+(fff-leader-set-key-for-mode 'devdocs-mode "c c" #'fff-devdocs-run-block)
+(fff-leader-set-key-for-mode 'fff-devdocs-example-mode "c c" #'quickrun)
+
 ;; Run the code examples of a Rust book from its devdocs page.  With
 ;; the cursor anywhere in an example, either
 ;;   C-c C-c  (fff-devdocs-run-block)   compile and run it as it is, or

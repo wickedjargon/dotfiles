@@ -312,7 +312,7 @@
   "l l" #'tab-bar-switch-to-recent-tab)
 
 (defvar fff-leader-mode-alist nil
-  "Alist of (MAJOR-MODE . KEYMAP): extra leader keys for one major mode.
+  "Alist of (MODE . KEYMAP): extra leader keys for one major or minor mode.
 Set entries with `fff-leader-set-key-for-mode'.")
 
 (defun fff-leader-set-key-for-mode (mode key command)
@@ -323,10 +323,21 @@ Set entries with `fff-leader-set-key-for-mode'.")
     (keymap-set map key command)))
 
 (defun fff-leader--current-map (_)
-  "Return the leader keymap for the current buffer."
-  (if-let* ((mode-map (alist-get major-mode fff-leader-mode-alist)))
-      (make-composed-keymap mode-map fff-leader-map)
-    fff-leader-map))
+  "Return the leader keymap for the current buffer.
+The keys of an enabled minor mode come before those of the major mode,
+and both before the general ones."
+  (let (minor major)
+    (pcase-dolist (`(,mode . ,map) fff-leader-mode-alist)
+      (cond ((eq mode major-mode) (setq major map))
+            ;; Only real minor modes: a major mode's name can be bound
+            ;; as a variable too.
+            ((and (memq mode minor-mode-list)
+                  (boundp mode) (symbol-value mode))
+             (push map minor))))
+    (if (or minor major)
+        (make-composed-keymap (append minor (and major (list major)))
+                              fff-leader-map)
+      fff-leader-map)))
 
 (defvar fff-leader-mode-map (make-sparse-keymap)
   "Keymap of `fff-leader-mode': only the leader key itself.")
