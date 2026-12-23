@@ -100,6 +100,8 @@ read as the default."
 ;;   C-c C-c  (fff-devdocs-run-block)   compile and run it as it is, or
 ;;   C-c '    (fff-devdocs-edit-block)  copy it to a Rust buffer; change
 ;;            it there, run the buffer with C-c C-c, leave with C-c '.
+;;            The copy is a file in a scratch Cargo project, so Eglot
+;;            and rust-analyzer work in it (see `fff-rust-examples-dir').
 ;; C-c c and SPC c c run the code as well, in both places.
 ;; For part of an example, or text that is not in a code block, select
 ;; it and use M-x quickrun-region.
@@ -140,8 +142,12 @@ Return BUFFER: this is advice on the return value of `devdocs--render'."
 
 (defun fff-devdocs-example-quit ()
   "Kill this copy of a code block and close its window.
-As \\[org-edit-src-exit] leaves the buffer Org opens for a source block."
+As \\[org-edit-src-exit] leaves the buffer Org opens for a source block.
+A copy in the scratch project is thrown away without a question, changed
+or not."
   (interactive)
+  (when (fff-rust-examples-file-p buffer-file-name)
+    (set-buffer-modified-p nil))
   (quit-window t))
 
 (defvar-keymap fff-devdocs-example-mode-map
@@ -159,8 +165,10 @@ As \\[org-edit-src-exit] leaves the buffer Org opens for a source block."
                  #'quickrun)
 ;; SPC c ', SPC c k and SPC x s, for the C-c ', C-c C-k and C-x C-s of
 ;; an edit buffer.
-;; There is no block to save back to, so saving is plain `save-buffer',
-;; which asks for a file to keep the example in.
+;; There is no block to save back to, so saving is plain `save-buffer'.
+;; For a Rust example that saves the scratch copy, which does not last
+;; (see `fff-rust-examples-dir'); to keep one, write it somewhere else
+;; with C-x C-w.
 (fff-leader-set-key-for-mode 'fff-devdocs-example-mode "c '"
                              #'fff-devdocs-example-quit)
 (fff-leader-set-key-for-mode 'fff-devdocs-example-mode "c k"
@@ -171,6 +179,14 @@ As \\[org-edit-src-exit] leaves the buffer Org opens for a source block."
 ;; one as it is inserted.  The value is a new list for every block:
 ;; text properties are compared with `eq', so two blocks with nothing
 ;; between them still count as two.
+;; devdocs colors a code block with the major mode named after its
+;; language: `rust-mode' for rust.  Only `rust-ts-mode' is installed, so
+;; Rust code would stay plain.  Name the mode to use instead; it stands
+;; in under the name devdocs looks for while the block is drawn.
+(defvar fff-devdocs-block-modes '(("rust" . rust-ts-mode))
+  "Major modes that color devdocs code blocks, as (LANGUAGE . MODE).
+For a LANGUAGE with no LANGUAGE-mode of its own.")
+
 (defun fff-devdocs-mark-block (fn dom)
   "Call FN, `devdocs--tag-pre', on DOM, and mark the text as one code block.
 The `fff-devdocs-block' property holds a list (LANGUAGE FULL): the
@@ -188,14 +204,6 @@ language, when the language has no mode of its own."
         (cl-letf (((symbol-function wanted) mode))
           (funcall fn dom))
       (funcall fn dom))
-;; devdocs colors a code block with the major mode named after its
-;; language: `rust-mode' for rust.  Only `rust-ts-mode' is installed, so
-;; Rust code would stay plain.  Name the mode to use instead; it stands
-;; in under the name devdocs looks for while the block is drawn.
-(defvar fff-devdocs-block-modes '(("rust" . rust-ts-mode))
-  "Major modes that color devdocs code blocks, as (LANGUAGE . MODE).
-For a LANGUAGE with no LANGUAGE-mode of its own.")
-
     (put-text-property start (point) 'fff-devdocs-block
                        (list (dom-attr dom 'data-language)
                              (dom-attr dom 'data-full)))))
@@ -254,22 +262,101 @@ The lines the book hides are part of what runs."
       (let ((quickrun-option-cmdkey language))
         (quickrun)))))
 
+;; A Rust example is copied to a file of a real Cargo project, not to a
+;; buffer with no file: rust-analyzer needs a file in a crate, and then
+;; Eglot starts in it as in any Rust file.  Each file in src/bin is a
+;; program of its own, so every example keeps its own `fn main', and one
+;; rust-analyzer serves them all.
+(defvar fff-rust-examples-dir "~/.cache/rust-examples/"
+  "Scratch Cargo project that holds the Rust examples being edited.
+`fff-devdocs-edit-block' makes it when it is missing, and writes each
+example to src/bin/DOCUMENT-PAGE-NUMBER.rs, over what was there.  The
+files do not last: examples no buffer visits are deleted when the next
+one is copied.  Cargo.toml is left alone once made, so crates the
+examples need can be added to it.")
+
+(defun fff-rust-examples-file-p (file)
+  "Non-nil if FILE is an example in `fff-rust-examples-dir'."
+  (and file
+       (file-in-directory-p file (expand-file-name "src/bin/"
+                                                   fff-rust-examples-dir))))
+
+(defun fff-rust-examples--file (name code)
+  "Write CODE to the example file NAME.rs and return the file's name.
+Make the scratch project first if it is missing, and delete the
+examples that no buffer visits."
+  (let* ((root (file-name-as-directory
+                (expand-file-name fff-rust-examples-dir)))
+         (bin (expand-file-name "src/bin/" root))
+         (manifest (expand-file-name "Cargo.toml" root))
+         ;; `project-vc-extra-root-markers' has this name: it makes the
+         ;; directory a project, which Eglot starts the server in.
+         (marker (expand-file-name ".project" root))
+         (file (expand-file-name (concat name ".rs") bin)))
+    (make-directory bin t)
+    (unless (file-exists-p manifest)
+      (write-region "[package]\nname = \"rust-examples\"\nversion = \"0.0.0\"\n\
+edition = \"2024\"\n\n[dependencies]\n" nil manifest nil 'silent))
+    (unless (file-exists-p marker)
+      (write-region "" nil marker nil 'silent))
+    (dolist (old (directory-files bin t "\\.rs\\'"))
+      (unless (or (equal old file) (get-file-buffer old))
+        (delete-file old)))
+    ;; Start from the book's version: drop a copy that is still open.
+    (when-let* ((buffer (get-file-buffer file)))
+      (with-current-buffer buffer (set-buffer-modified-p nil))
+      (kill-buffer buffer))
+    (write-region (concat code "\n") nil file nil 'silent)
+    file))
+
+(defun fff-devdocs--block-number ()
+  "The number of the code block the cursor is in, counting from 1."
+  (let ((end (car (fff-devdocs-block-bounds)))
+        (pos (point-min))
+        (count 0))
+    (while (and pos (<= pos end))
+      (when (get-text-property pos 'fff-devdocs-block)
+        (setq count (1+ count)))
+      (setq pos (next-single-property-change pos 'fff-devdocs-block)))
+    count))
+
+(defun fff-devdocs--example-name ()
+  "A file name for the code block the cursor is in: DOCUMENT-PAGE-NUMBER.
+Only letters, digits, `-' and `_', as Cargo wants for a program."
+  (let-alist (car devdocs--stack)
+    (let ((clean (lambda (string)
+                   (replace-regexp-in-string
+                    "[^a-z0-9]+" "_"
+                    (downcase (car (split-string (or string "") "#")))))))
+      (format "%s-%s-%d"
+              (funcall clean (alist-get 'slug .doc))
+              (funcall clean .path)
+              (fff-devdocs--block-number)))))
+
 (defun fff-devdocs-edit-block ()
   "Copy the code block the cursor is in to a new buffer, and go there.
 The buffer is a scratch copy with no tie to the page: change it, run it
 \\<fff-devdocs-example-mode-map>with \\[quickrun], and kill it when done.
-The copy has the lines the book hides.  Code from a Rust document gets
-Rust mode."
+The copy has the lines the book hides.
+
+Code from a Rust document goes to a file in `fff-rust-examples-dir', a
+scratch Cargo project, so that Eglot works in it.  The file is written
+anew each time, from the book's version.  Other code goes to a buffer
+with no file."
   (interactive)
   (let* ((code (fff-devdocs-block-code))
-         (rust (fff-devdocs-rust-p (current-buffer)))
-         (buffer (generate-new-buffer
-                  (if rust "*rust-example*" "*devdocs-example*"))))
+         (buffer
+          (if (fff-devdocs-rust-p (current-buffer))
+              (find-file-noselect
+               (fff-rust-examples--file (fff-devdocs--example-name) code))
+            (with-current-buffer (generate-new-buffer "*devdocs-example*")
+              (insert code "\n")
+              (goto-char (point-min))
+              (set-buffer-modified-p nil)
+              (current-buffer)))))
     (with-current-buffer buffer
-      (insert code "\n")
-      (goto-char (point-min))
-      (when rust (rust-ts-mode))
-      (set-buffer-modified-p nil)
+      ;; A scratch copy: no backup files beside it.
+      (setq-local make-backup-files nil)
       (fff-devdocs-example-mode 1))
     (pop-to-buffer buffer)))
 

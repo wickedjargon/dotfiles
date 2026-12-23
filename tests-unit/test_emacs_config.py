@@ -58,6 +58,25 @@ CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
                                                             'normal)
                                  (kbd key)))
                    '("j" "k" "n" "p" "C-n" "C-p" "RET")))
+  ;; A Rust example from a devdocs page becomes a file in a scratch Cargo
+  ;; project: made on demand, written anew, others swept unless open.
+  (let* ((fff-rust-examples-dir (make-temp-file "fff-rust-examples" t))
+         (old (fff-rust-examples--file "old" "fn main() {}"))
+         (kept (fff-rust-examples--file "kept" "fn main() {}"))
+         (buffer (find-file-noselect kept)))
+    (with-current-buffer buffer (insert "// edited\n"))
+    (let ((new (fff-rust-examples--file "kept" "fn main() { }")))
+      (message "RUST-EXAMPLES %s"
+               (list (file-exists-p (expand-file-name "Cargo.toml"
+                                                      fff-rust-examples-dir))
+                     (file-exists-p (expand-file-name ".project"
+                                                      fff-rust-examples-dir))
+                     (file-exists-p old)
+                     (buffer-live-p buffer)
+                     (with-temp-buffer (insert-file-contents new)
+                                       (buffer-string))
+                     (fff-rust-examples-file-p new)
+                     (fff-rust-examples-file-p "/etc/hostname")))))
   ;; Every tty alternative is bound, whether the frame is graphic or not.
   (dolist (entry fff-tty-keys)
     (when-let* ((feature (plist-get entry :after)))
@@ -167,3 +186,8 @@ def test_home_page_is_the_first_buffer(startup_output):
     assert ("HOME-PAGE fff-home-initial-buffer (fff-home-next fff-home-previous"
             " fff-home-next fff-home-previous fff-home-next fff-home-previous"
             " fff-home-open)") in startup_output.stderr
+
+
+def test_rust_examples_go_to_a_scratch_cargo_project(startup_output):
+    assert ("RUST-EXAMPLES (t t nil nil fn main() { }\n t nil)"
+            in startup_output.stderr), startup_output.stderr[-4000:]
