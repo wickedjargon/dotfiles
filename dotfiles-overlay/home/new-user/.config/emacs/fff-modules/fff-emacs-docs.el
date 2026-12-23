@@ -176,9 +176,26 @@ As \\[org-edit-src-exit] leaves the buffer Org opens for a source block."
 The `fff-devdocs-block' property holds a list (LANGUAGE FULL): the
 block's language, and its code with the lines the book hides, as
 `rustbooks' leaves it in a data-full attribute.  Each is a string, or
-nil when the page does not say."
-  (let ((start (point)))
-    (funcall fn dom)
+nil when the page does not say.
+
+The block is colored by the mode `fff-devdocs-block-modes' gives its
+language, when the language has no mode of its own."
+  (let* ((start (point))
+         (language (dom-attr dom 'data-language))
+         (wanted (and language (intern (concat language "-mode"))))
+         (mode (cdr (assoc language fff-devdocs-block-modes))))
+    (if (and mode (fboundp mode) (not (fboundp wanted)))
+        (cl-letf (((symbol-function wanted) mode))
+          (funcall fn dom))
+      (funcall fn dom))
+;; devdocs colors a code block with the major mode named after its
+;; language: `rust-mode' for rust.  Only `rust-ts-mode' is installed, so
+;; Rust code would stay plain.  Name the mode to use instead; it stands
+;; in under the name devdocs looks for while the block is drawn.
+(defvar fff-devdocs-block-modes '(("rust" . rust-ts-mode))
+  "Major modes that color devdocs code blocks, as (LANGUAGE . MODE).
+For a LANGUAGE with no LANGUAGE-mode of its own.")
+
     (put-text-property start (point) 'fff-devdocs-block
                        (list (dom-attr dom 'data-language)
                              (dom-attr dom 'data-full)))))
