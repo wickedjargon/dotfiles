@@ -9,6 +9,9 @@
 
 ;;; Markdown
 
+;; Emacs 32 adds a built-in `markdown-ts-mode'; evaluate it then.  It is a
+;; new tree-sitter mode, not a copy of this one, so the keys and settings
+;; here and in fff-lisp/fff-text.el would need porting.
 (use-package markdown-mode
   :straight (:host github :repo "jrblevin/markdown-mode")
   :hook (markdown-mode . visual-line-mode)

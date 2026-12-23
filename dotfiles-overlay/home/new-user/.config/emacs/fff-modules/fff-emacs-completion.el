@@ -153,6 +153,8 @@ Emacs Lisp, \" *eglot doc*\" for eglot, ...), not to one buffer name.  Not
   (with-eval-after-load 'evil
     (evil-make-intercept-map corfu-map 'insert)))
 
+;; Drop in Emacs 31: terminal frames get child frames there, and Corfu uses
+;; them, so its popup works in a terminal without this.
 (use-package corfu-terminal
   :straight t
   :after corfu
