@@ -53,12 +53,6 @@ The projects directory itself (\".\") is always the first candidate."
   (let ((default-directory (expand-file-name "./" user-emacs-directory)))
     (call-interactively 'find-file)))
 
-(defun fff-open-file-in-snippets ()
-  "Prompt for a filename and open it in the snippets directory."
-  (interactive)
-  (let ((default-directory (expand-file-name "snippets/" user-emacs-directory)))
-    (call-interactively 'find-file)))
-
 (defun fff-open-file-in-root-dir ()
   "Prompt for a filename and open it in the root directory."
   (interactive)
