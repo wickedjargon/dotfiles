@@ -559,16 +559,68 @@ jump to its other end, as `markdown-do' does."
 (defvar evil-visual-end)
 (declare-function pulsar-highlight-pulse "pulsar")
 
+(defun fff--comment-face-at-p (pos)
+  "Return non-nil if the text at POS is shown in a comment face."
+  (seq-some (lambda (prop)
+              (let ((face (get-text-property pos prop)))
+                (seq-intersection (if (listp face) face (list face))
+                                  '(font-lock-comment-face
+                                    font-lock-comment-delimiter-face
+                                    font-lock-doc-face))))
+            '(face font-lock-face)))
+
+(defun fff--comment-line-p ()
+  "Return non-nil if the current line holds a comment and no code.
+In a programming buffer, go by the syntax.  Anywhere else, such as a
+code block in rendered documentation, go by the faces: every
+character of the line that is not blank is in a comment face."
+  (save-excursion
+    (back-to-indentation)
+    (cond ((eolp) nil)
+          ((derived-mode-p 'prog-mode)
+           (and (require 'newcomment nil t)
+                (or (nth 4 (syntax-ppss)) ; inside a block comment
+                    (comment-only-p (point) (line-end-position)))))
+          (t (let ((end (line-end-position)) (all t))
+               (while (and all (< (point) end))
+                 (setq all (fff--comment-face-at-p (point)))
+                 (forward-char)
+                 (skip-chars-forward " \t" end))
+               all)))))
+
+(defun fff--comment-lines-bounds ()
+  "Return the bounds of the run of comment-only lines around point.
+A cons (START . END), or nil when point is not on a comment-only
+line.  A blank line ends the run."
+  (when (fff--comment-line-p)
+    (save-excursion
+      (let (start end)
+        (save-excursion
+          (while (and (zerop (forward-line -1)) (fff--comment-line-p)))
+          (unless (fff--comment-line-p) (forward-line 1))
+          (back-to-indentation)
+          (setq start (point)))
+        (while (and (zerop (forward-line 1)) (not (eobp))
+                    (fff--comment-line-p)))
+        (unless (fff--comment-line-p) (forward-line -1))
+        (setq end (line-end-position))
+        (cons start end)))))
+
 (defun fff-speak ()
   "Speak the selection aloud, or the paragraph at point without one.
-While something is being spoken, stop it instead.  Uses the `speak'
-script, like Super+s outside Emacs.  A paragraph that it starts to
-speak is flashed, to show what was picked."
+On a comment-only line, in a programming buffer or in a code block
+of rendered documentation, speak the comment lines around point and
+none of the code.  While something is being spoken, stop it instead.
+Uses the `speak' script, like Super+s outside Emacs.  The text that
+it starts to speak is flashed, unless it is a selection, to show
+what was picked."
   (interactive)
   (let* ((visual (eq (bound-and-true-p evil-state) 'visual))
          (selection (or visual (use-region-p)))
          (bounds (cond (visual (cons evil-visual-beginning evil-visual-end))
                        (selection (cons (region-beginning) (region-end)))
+                       ;; The comment at point, without the code near it.
+                       ((fff--comment-lines-bounds))
                        ;; The paragraph, without the blank lines around it.
                        (t (save-excursion
                             (forward-paragraph)
