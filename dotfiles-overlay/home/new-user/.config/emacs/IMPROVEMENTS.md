@@ -288,12 +288,12 @@ and either run it, or open it in a Rust buffer, change it, and run it,
 with no prompts.
 
 Decided 2026-12-22: config only, no forks. Built and confirmed the same
-day, in `fff-modules/fff-emacs-docs.el`: select an example, then
-`M-x quickrun-region`, or `M-x edit-indirect-region` and `M-x quickrun`
-in the Rust buffer. No keys bound. Still open: the books were converted
-without mdBook's hidden lines, so many Rust Book examples are fragments
-that do not compile; and there is no command for "the block at point",
-the example has to be selected by hand.
+day, in `fff-modules/fff-emacs-docs.el`: with the cursor in an example,
+`M-x fff-devdocs-run-block`, or `M-x fff-devdocs-edit-block` and
+`M-x quickrun` in the Rust buffer. For a selection, `M-x quickrun-region`
+and `M-x edit-indirect-region`. No keys bound. Still open: the books
+were converted without mdBook's hidden lines, so many Rust Book examples
+are fragments that do not compile.
 
 - **quickrun** (<https://github.com/emacsorphanage/quickrun>, not
   installed yet): runs a buffer or region by copying it to a temporary

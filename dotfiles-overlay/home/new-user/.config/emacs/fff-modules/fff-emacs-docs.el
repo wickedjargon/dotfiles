@@ -46,11 +46,13 @@
       (kbd "C-k") #'devdocs-previous-page
       (kbd "gt") #'devdocs-first-page)))
 
-;; Run the code examples of a Rust book from its devdocs page.  Select
-;; an example, then either
-;;   M-x quickrun-region       compile and run it as it is, or
-;;   M-x edit-indirect-region  open it in a Rust buffer; change it there
-;;                             and run the buffer with M-x quickrun.
+;; Run the code examples of a Rust book from its devdocs page.  With
+;; the cursor anywhere in an example, either
+;;   M-x fff-devdocs-run-block   compile and run it as it is, or
+;;   M-x fff-devdocs-edit-block  open it in a Rust buffer; change it
+;;                               there and run the buffer with M-x quickrun.
+;; For part of an example, or text that is not in a code block, select
+;; it and use M-x quickrun-region or M-x edit-indirect-region.
 ;; Only whole programs (with a `fn main', no crates) compile.
 
 ;; quickrun picks the language from the file name or the major mode; a
@@ -92,6 +94,63 @@ Anything else goes to the default, with PARENT, BEG and END."
 
 (with-eval-after-load 'edit-indirect
   (setq edit-indirect-guess-mode-function #'fff-edit-indirect-guess-mode))
+
+;; devdocs leaves no mark on a code block once it is drawn, so mark each
+;; one as it is inserted.  The value is a new list for every block:
+;; text properties are compared with `eq', so two blocks with nothing
+;; between them still count as two.
+(defun fff-devdocs-mark-block (fn dom)
+  "Call FN, `devdocs--tag-pre', on DOM, and mark the text as one code block.
+The `fff-devdocs-block' property holds a list of the block's language,
+a string or nil."
+  (let ((start (point)))
+    (funcall fn dom)
+    (put-text-property start (point) 'fff-devdocs-block
+                       (list (dom-attr dom 'data-language)))))
+
+(with-eval-after-load 'devdocs
+  (advice-add 'devdocs--tag-pre :around #'fff-devdocs-mark-block))
+
+(defun fff-devdocs-block-bounds ()
+  "The start and end, as a cons, of the code block the cursor is in.
+Blank lines around the code are left out.  Signal an error when the
+cursor is not in a code block."
+  (let ((block (or (get-text-property (point) 'fff-devdocs-block)
+                   ;; At the end of a block's last line the cursor is
+                   ;; already past the block.
+                   (and (> (point) (point-min))
+                        (get-text-property (1- (point)) 'fff-devdocs-block)))))
+    (unless block
+      (user-error "The cursor is not in a code block"))
+    (let* ((pos (if (eq block (get-text-property (point) 'fff-devdocs-block))
+                    (point)
+                  (1- (point))))
+           (beg (or (previous-single-property-change
+                     (1+ pos) 'fff-devdocs-block)
+                    (point-min)))
+           (end (or (next-single-property-change pos 'fff-devdocs-block)
+                    (point-max))))
+      (save-excursion
+        (goto-char beg)
+        (skip-chars-forward " \t\n" end)
+        (setq beg (line-beginning-position))
+        (goto-char end)
+        (skip-chars-backward " \t\n" beg)
+        (cons beg (point))))))
+
+(defun fff-devdocs-run-block ()
+  "Compile and run the code block the cursor is in, with quickrun."
+  (interactive)
+  (let ((bounds (fff-devdocs-block-bounds)))
+    (quickrun-region (car bounds) (cdr bounds))))
+
+(defun fff-devdocs-edit-block ()
+  "Open the code block the cursor is in, in a buffer of its own.
+Run that buffer with \\[quickrun].  The page itself cannot be changed,
+so leave the buffer with \\[edit-indirect-abort]."
+  (interactive)
+  (let ((bounds (fff-devdocs-block-bounds)))
+    (edit-indirect-region (car bounds) (cdr bounds) t)))
 
 (use-package quickrun :straight t :defer t
   :config
