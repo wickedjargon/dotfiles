@@ -287,8 +287,13 @@ Goal: while reading a Rust book in `devdocs-peruse`, select a code block
 and either run it, or open it in a Rust buffer, change it, and run it,
 with no prompts.
 
-Decided 2026-12-22: config only, no forks. Not started; nothing below
-has been built or run, the names are from reading the package sources.
+Decided 2026-12-22: config only, no forks. Built and confirmed the same
+day, in `fff-modules/fff-emacs-docs.el`: select an example, then
+`M-x quickrun-region`, or `M-x edit-indirect-region` and `M-x quickrun`
+in the Rust buffer. No keys bound. Still open: the books were converted
+without mdBook's hidden lines, so many Rust Book examples are fragments
+that do not compile; and there is no command for "the block at point",
+the example has to be selected by hand.
 
 - **quickrun** (<https://github.com/emacsorphanage/quickrun>, not
   installed yet): runs a buffer or region by copying it to a temporary
