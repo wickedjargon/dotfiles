@@ -166,6 +166,15 @@ flash in the echo area."
 (add-to-list 'load-path (expand-file-name "fff-lisp" user-emacs-directory))
 (add-to-list 'load-path (expand-file-name "fff-modules" user-emacs-directory))
 
+;;; Usage Log
+
+;; Count the keys, functions and packages I use, to find the ones I
+;; don't: M-x fff-usage-report.  Turned on before anything else is
+;; loaded, so that what only runs during init is counted too.
+(unless noninteractive
+  (fff-require 'fff-usage)
+  (fff-configure (fff-usage-mode 1)))
+
 ;;; Core Settings
 
 ;; Must load before any module that pulls in evil: it sets the
