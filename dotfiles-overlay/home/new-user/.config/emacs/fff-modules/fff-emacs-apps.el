@@ -111,8 +111,9 @@
   (fff-leader-set-key-for-mode 'erc-mode "x B" #'consult-erc))
 
 (use-package consult-erc
-  :ensure nil
-  :load-path "local-packages/consult-erc"
+  ;; Our fork of mekeor/consult-erc (archived on Codeberg); working copy in
+  ;; ~/d/projects.
+  :straight (consult-erc :type git :host github :repo "wickedjargon/consult-erc")
   :commands (consult-erc))
 
 ;;; Reading
