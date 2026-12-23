@@ -166,13 +166,8 @@
   "b" #'tab-switch
   "c" #'compile
   "e" #'embark-act
-  "h" #'fff-tab-bar-left
-  "j" #'tab-next
-  "k" #'tab-previous
-  "l" #'fff-tab-bar-right
   "n" #'fff-tab-bar-new-tab
   "p" #'fff-project-find-file
-  "r" #'tab-bar-rename-tab
   "w" #'tab-bar-close-tab
   "x" #'evil-numbers/dec-at-pt)
 
@@ -300,7 +295,6 @@
   "x m" #'fff-access-home-dir
   "x n" #'fff-open-file-in-notes
   "x p" #'fff-open-file-in-projects
-  "x s" #'fff-find-file-ssh
   "x t" #'fff-open-file-in-tmp
   "x /" #'fff-open-file-in-root-dir
   "x F" #'fff-find-file-in-project-root
