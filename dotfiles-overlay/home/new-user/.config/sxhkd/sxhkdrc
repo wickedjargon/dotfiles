@@ -136,7 +136,7 @@ super + comma
 super + s
     speak
 
-# Instant fullscreen screenshotv
+# Instant fullscreen screenshot
 F12
     instant-screenshot
 
