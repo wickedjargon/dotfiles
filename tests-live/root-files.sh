@@ -34,7 +34,6 @@ THEME_MANAGED="
 .config/alacritty/alacritty.toml
 .config/zathura/zathurarc
 .config/dunst/dunstrc
-.config/dmenu/config
 .config/xob/styles.cfg.in
 .config/theme-mode
 .config/bspwm/bspwmrc

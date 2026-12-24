@@ -56,11 +56,6 @@ THEMES = {
         "dunst_fg": "#ffffff",
         "dunst_crit_bg": "#660000",
         "dunst_crit_frame": "#660000",
-        # Dmenu
-        "dmenu_nb": "#000000",
-        "dmenu_nf": "#ffffff",
-        "dmenu_sb": "#222222",
-        "dmenu_sf": "#ffffff",
         # Wallpaper
         "feh_bg": "#000000",
         # Calibre
@@ -142,11 +137,6 @@ THEMES = {
         "dunst_fg": "#333333",
         "dunst_crit_bg": "#FFCCCC",
         "dunst_crit_frame": "#FF0000",
-        # Dmenu
-        "dmenu_nb": "#E8E8EE",
-        "dmenu_nf": "#333333",
-        "dmenu_sb": "#CCCCCC",
-        "dmenu_sf": "#333333",
         # Wallpaper
         "feh_bg": "#CCCCCC",
         # Calibre
@@ -582,24 +572,6 @@ def switch_dunst(theme):
     report("dunst", misses, f"dunst → bg:{theme['dunst_bg']} fg:{theme['dunst_fg']}", 3)
 
 
-def switch_dmenu(theme):
-    """Update ~/.config/dmenu/config colors."""
-    path = os.path.join(HOME, ".config", "dmenu", "config")
-    if not os.path.exists(path):
-        print("  dmenu → skipped (config not found)")
-        return
-    misses = replace_in_file(
-        path,
-        [
-            (r"-nb\s+#[0-9a-fA-F]+", f'-nb {theme["dmenu_nb"]}'),
-            (r"-nf\s+#[0-9a-fA-F]+", f'-nf {theme["dmenu_nf"]}'),
-            (r"-sb\s+#[0-9a-fA-F]+", f'-sb {theme["dmenu_sb"]}'),
-            (r"-sf\s+#[0-9a-fA-F]+", f'-sf {theme["dmenu_sf"]}'),
-        ],
-    )
-    report("dmenu", misses, f"dmenu → nb:{theme['dmenu_nb']} nf:{theme['dmenu_nf']}", 4)
-
-
 def restart_services():
     """Restart desktop services to pick up theme changes."""
     print("  Restarting services...")
@@ -944,7 +916,6 @@ def apply_theme(mode, no_restart=False):
     switch_bspwm(theme)
     switch_xob(theme)
     switch_dunst(theme)
-    switch_dmenu(theme)
     if not no_restart:
         restart_services()
 
@@ -1021,16 +992,6 @@ def build_verify_checks(theme):
             "dunst",
             j(HOME, ".config", "dunst", "dunstrc"),
             [theme["dunst_bg"], theme["dunst_fg"], theme["dunst_crit_bg"]],
-        ),
-        (
-            "dmenu",
-            j(HOME, ".config", "dmenu", "config"),
-            [
-                theme["dmenu_nb"],
-                theme["dmenu_nf"],
-                theme["dmenu_sb"],
-                theme["dmenu_sf"],
-            ],
         ),
         (
             "vscode",

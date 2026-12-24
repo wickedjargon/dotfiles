@@ -148,7 +148,7 @@ libpam-gnome-keyring     # PAM module: unlock the login keyring at tty login
 gcr4                     # gcr-ssh-agent: the SSH agent (.xinitrc SSH_AUTH_SOCK)
 libsecret-tools          # secret-tool: store/lookup secrets (keyring testing)
 unclutter                # Hide mouse cursor when idle
-suckless-tools           # Includes dmenu
+suckless-tools           # slock (screen lock), dmenu_path (rofi-run)
 
 # Desktop Environment - Theming
 xdg-desktop-portal-gtk   # Portal backend for dark theme and file dialogs

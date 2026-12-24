@@ -129,14 +129,6 @@ def fake_home(tmp_path, monkeypatch):
         '    foreground = "#ffffff"\n'
     )
 
-    # Dmenu
-    dmenu = home / ".config" / "dmenu"
-    dmenu.mkdir(parents=True)
-    (dmenu / "config").write_text(
-        '\nDMENU_BASIC_ARGS="-nb #000000 -nf #ffffff -sb #222222 -sf #ffffff -l 12"\n'
-        'DMENU_FONT="monospace-10"\n'
-    )
-
     # VS Code
     vscode = home / ".config" / "Code" / "User"
     vscode.mkdir(parents=True)
@@ -444,29 +436,6 @@ class TestDunst:
         theme_mod.switch_dunst(theme_mod.THEMES["light"])
 
 
-class TestDmenu:
-    def test_switch_to_light(self, fake_home):
-        theme_mod.switch_dmenu(theme_mod.THEMES["light"])
-        content = (fake_home / ".config" / "dmenu" / "config").read_text()
-        assert "-nb #E8E8EE" in content
-        assert "-nf #333333" in content
-        assert "-sb #CCCCCC" in content
-        assert "-sf #333333" in content
-
-    def test_switch_to_dark(self, fake_home):
-        theme_mod.switch_dmenu(theme_mod.THEMES["light"])
-        theme_mod.switch_dmenu(theme_mod.THEMES["dark"])
-        content = (fake_home / ".config" / "dmenu" / "config").read_text()
-        assert "-nb #000000" in content
-        assert "-nf #ffffff" in content
-        assert "-sb #222222" in content
-        assert "-sf #ffffff" in content
-
-    def test_missing_config(self, fake_home):
-        os.remove(str(fake_home / ".config" / "dmenu" / "config"))
-        theme_mod.switch_dmenu(theme_mod.THEMES["light"])
-
-
 class TestAlacritty:
     def test_switch_to_light(self, fake_home):
         theme_mod.switch_alacritty(theme_mod.THEMES["light"])
@@ -683,9 +652,6 @@ class TestApplyTheme:
 
         content = (fake_home / ".config" / "polybar" / "config.ini").read_text()
         assert "#E8E8EE" in content
-
-        content = (fake_home / ".config" / "dmenu" / "config").read_text()
-        assert "-nb #E8E8EE" in content
 
         path = fake_home / ".config" / "Code" / "User" / "settings.json"
         settings = json.loads(path.read_text())
