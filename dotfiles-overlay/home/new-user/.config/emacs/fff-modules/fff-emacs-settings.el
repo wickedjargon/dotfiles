@@ -205,6 +205,12 @@
   (setq display-buffer-base-action
         '((display-buffer-reuse-window display-buffer-same-window)))
 
+  ;; Prefer splitting on the right (e.g. `find-file-other-window').  For
+  ;; the time being I need a large font size to see, which leaves the
+  ;; frame only ~118 columns wide.  That is under the default threshold
+  ;; of 160, so Emacs would split below instead.
+  (setq split-width-threshold 100)
+
   ;; `split-window-below'/`split-window-right' never go through
   ;; `display-buffer', so remap their keys to focusing wrappers
   ;; (fff-buffers.el) instead.  Programmatic callers still get the
