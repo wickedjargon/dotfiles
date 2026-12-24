@@ -367,3 +367,21 @@ class TestListItems:
     def test_star_block_comment_still_stripped(self):
         assert (spoken("/*\n * Install the packages\n * then run the tests.\n */")
                 == "Install the packages then run the tests.")
+
+
+class TestUnderscores:
+    @pytest.mark.parametrize("text, spoken", [
+        ("usagi_mimi: hi", "usagi mimi: hi"),
+        ("m_a_r_k", "m a r k"),
+        ("kanzure_: hi", "kanzure: hi"),
+        ("__init__ and _qw", "init and qw"),
+        ("some__name", "some name"),
+    ])
+    def test_in_a_word_they_are_not_read(self, text, spoken):
+        assert speak.clean_text(text) == spoken
+
+    @pytest.mark.parametrize("text", [
+        "_ => 1", "let (_, y) = p", "fill in the ____ here",
+    ])
+    def test_standing_alone_they_are_kept(self, text):
+        assert speak.clean_text(text) == text

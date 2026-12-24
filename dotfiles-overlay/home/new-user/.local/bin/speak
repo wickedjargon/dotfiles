@@ -50,7 +50,8 @@ joined into sentences. A selection with any code in it is read as is.
 
 Before speaking, URLs are shortened to their host (https://www.google.com/
 is read as "google.com") and Wikipedia-style citation markers such as [12],
-[a], [note 3] and [citation needed] are dropped.
+[a], [note 3] and [citation needed] are dropped. Underscores in a word are
+read as spaces (snake_case as "snake case"); one that stands alone is kept.
 
 Bound to a key, pressing it again while speaking stops playback (toggle).
 If playback fails, a notification shows the error; the engine's full
@@ -419,10 +420,22 @@ def url_host(m):
     return re.sub(r"^www\.", "", host) + tail
 
 
+# Underscores that touch a letter or digit. One that stands alone is left, as
+# it means something: the _ pattern in Rust, or a blank to fill in.
+INNER_UNDERSCORE_RE = re.compile(r"(?<=[^\W_])_+(?=[^\W_])")
+OUTER_UNDERSCORE_RE = re.compile(r"(?<=[^\W_])_+|_+(?=[^\W_])")
+
+
 def clean_text(text):
-    """Shorten URLs to their host and drop citation markers."""
+    """Shorten URLs to their host, drop citation markers and underscores.
+
+    An underscore inside a word becomes a space (snake_case -> snake case);
+    one at either end of it is dropped (__init__ -> init).
+    """
     text = URL_RE.sub(url_host, text)
     text = CITATION_RE.sub("", text)
+    text = INNER_UNDERSCORE_RE.sub(" ", text)
+    text = OUTER_UNDERSCORE_RE.sub("", text)
     return re.sub(r"[ \t]{2,}", " ", text)
 
 
