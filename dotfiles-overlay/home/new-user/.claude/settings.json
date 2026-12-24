@@ -3,6 +3,5 @@
     "defaultMode": "bypassPermissions"
   },
   "skipDangerousModePermissionPrompt": true,
-  "theme": "auto",
-  "model": "claude-fable-5-2"
+  "theme": "auto"
 }
