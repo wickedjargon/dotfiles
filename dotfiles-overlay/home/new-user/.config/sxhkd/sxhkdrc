@@ -86,9 +86,10 @@ super + h
 super + l
     curr=$(bspc query -D -d focused); last=$(bspc query -D -d .local | tail -n1); [ "$curr" != "$last" ] && bspc desktop -f next.local
 
-# Toggle between workspaces 1 and 2 (a tap on Super alone: keyd sends F14)
+# Toggle between workspaces 1 and 2: tap Super twice (keyd sends F14 for each
+# tap on Super alone)
 XF86Launch5
-    [ "$(bspc query -D -d focused)" = "$(bspc query -D -d '^1')" ] && bspc desktop -f '^2' || bspc desktop -f '^1'
+    bspwm-double-tap
 
 # ========== APPLICATION LAUNCHERS ==========
 

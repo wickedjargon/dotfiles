@@ -1,0 +1,26 @@
+#!/bin/bash
+# bspwm-double-tap - Toggle between workspaces 1 and 2 on a double tap.
+#
+# sxhkd runs this for every tap on Super alone. The first tap only saves its
+# time; a second one within LIMIT_MS switches workspace. A third tap starts over.
+
+LIMIT_MS=400
+state="${XDG_RUNTIME_DIR:-/tmp}/bspwm-double-tap"
+
+now=${EPOCHREALTIME//[!0-9]/}   # microseconds
+now=$((now / 1000))
+last=0
+[ -r "$state" ] && read -r last < "$state"
+[[ $last =~ ^[0-9]+$ ]] || last=0
+
+if (( now - last > LIMIT_MS )); then
+    echo "$now" > "$state"
+    exit 0
+fi
+
+echo 0 > "$state"
+if [ "$(bspc query -D -d focused)" = "$(bspc query -D -d '^1')" ]; then
+    bspc desktop -f '^2'
+else
+    bspc desktop -f '^1'
+fi
