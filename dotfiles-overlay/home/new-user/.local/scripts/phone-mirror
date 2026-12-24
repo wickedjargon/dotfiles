@@ -1,0 +1,37 @@
+#!/bin/sh
+# phone-mirror — mirror the USB-connected Android phone on the desktop with scrcpy.
+#
+# Waits for the phone over adb, then mirrors it. If the USB cable blips and the
+# device drops (scrcpy exits non-zero), it waits and reconnects automatically.
+# Closing the scrcpy window yourself (clean exit) stops the script.
+#
+# Any extra args are passed through to scrcpy, e.g.:  phone-mirror --record ~/phone.mp4
+#
+# Press Ctrl-C to stop while it's waiting to reconnect.
+
+# Work even if launched without an X session set (e.g. from a keybind/cron).
+: "${DISPLAY:=:0}"
+export DISPLAY
+
+title="Phone"
+
+while :; do
+    # Wait until adb actually sees the device.
+    if [ "$(adb get-state 2>/dev/null)" != device ]; then
+        printf 'phone-mirror: waiting for phone over adb...\n'
+        until [ "$(adb get-state 2>/dev/null)" = device ]; do
+            sleep 1
+        done
+    fi
+
+    # Mirror until scrcpy exits.
+    scrcpy --window-title="$title" --no-audio "$@"
+    code=$?
+
+    # Exit 0 => you closed the window on purpose: stop.
+    [ "$code" -eq 0 ] && exit 0
+
+    # Otherwise (device dropped / transient error): pause, then reconnect.
+    printf 'phone-mirror: disconnected (scrcpy exit %s) — reconnecting...\n' "$code"
+    sleep 1
+done

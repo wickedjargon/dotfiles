@@ -11,5 +11,6 @@ jadx
 mdbook
 ocrmypdf
 sbcl
+scrcpy
 shellcheck
 yt-dlp
