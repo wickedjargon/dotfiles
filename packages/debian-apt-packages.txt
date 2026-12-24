@@ -7,6 +7,9 @@ linux-cpupower           # CPU frequency scaling tools (cpupower)
 udisks2                  # Disk management daemon (non-root mounting)
 keyd                     # Key remapping daemon (works in TTY and X11)
 fwupd                    # Firmware update daemon (BIOS, Thunderbolt, EC)
+firmware-intel-graphics  # Intel GPU firmware
+firmware-sof-signed      # Intel Sound Open Firmware (laptop audio)
+cups                     # Printing system
 
 # Core System - Network
 network-manager          # Network connection manager
@@ -17,6 +20,11 @@ openresolv               # Used by wg-quick for DNS management
 syncthing                # File sync between devices (user service, enabled by deploy)
 age                      # File encryption (for the secrets backup tool)
 firmware-mediatek         # MediaTek firmware (AWUS036ACM / MT7612U WiFi adapter)
+firmware-iwlwifi         # Intel WiFi firmware
+iw                       # WiFi device tool (for hotspot: list connected devices)
+avahi-daemon             # mDNS/DNS-SD daemon (.local names, network printers)
+libnss-mdns              # Resolve .local hostnames through mDNS
+gir1.2-nm-1.0            # NetworkManager library bindings (GObject introspection)
 python3-googleapi        # Google API client library (for google-calendar)
 python3-google-auth-oauthlib  # Google OAuth2 authentication (for google-calendar)
 python3-pil              # Pillow imaging library (for upload: EXIF stripping)
@@ -28,6 +36,7 @@ pipewire-audio-client-libraries # Client libraries
 pipewire-pulse           # PulseAudio drop-in compatibility layer
 wireplumber              # The modern session and policy manager for PipeWire
 libspa-0.2-bluetooth     # Bluetooth plugin for PipeWire
+pulseaudio-utils         # pactl and paplay (for audio, bt, sched, battery-warnings)
 alsa-utils               # ALSA utilities (alsamixer, aplay, etc)
 alsa-topology-conf       # ALSA topology configuration files
 alsa-ucm-conf            # ALSA Use Case Manager configuration
@@ -84,6 +93,16 @@ rsync                    # Remote sync utility
 fastfetch                # System information display tool
 rclone                   # Cloud storage sync utility
 pass                     # Standard unix password manager (GPG-encrypted)
+weasyprint               # Convert HTML to PDF
+dmg2img                  # Convert macOS .dmg images to raw disk images
+figlet                   # Large ASCII art text banners
+
+# Benchmarking
+sysbench                 # CPU, memory and database benchmarks
+fio                      # Disk I/O benchmark
+hdparm                   # Disk parameters and read speed tests
+stress-ng                # System stress tester
+bc                       # Command-line calculator
 
 # Virtualization
 qemu-system-x86          # QEMU full-system emulator for x86/x86_64 (run VMs)
@@ -111,6 +130,10 @@ pavucontrol              # PulseAudio Volume Control GUI
 alacritty                # GPU-accelerated terminal emulator
 nm-connection-editor     # Network connection editor
 transmission-gtk         # BitTorrent client
+thunderbird              # Email client
+djview4                  # DjVu document viewer
+qtpass                   # GUI for pass
+seahorse                 # GUI for keyrings and GPG/SSH keys
 
 # Desktop Environment - Window Manager & Core
 bspwm                    # Binary space partitioning window manager
@@ -146,6 +169,8 @@ fonts-noto-cjk           # "No Tofu" CJK fonts (Chinese, Japanese, Korean)
 fonts-noto-cjk-extra     # Extra CJK weights (light, medium, black)
 fonts-vazirmatn          # Vazirmatn — modern Persian/Farsi UI font
 fonts-dejavu             # DejaVu fonts (includes Core, Extra, Mono)
+fonts-symbola            # Symbol and monochrome emoji font
+fonts-terminus           # Terminus monospace font
 
 # Development & Build Dependencies
 build-essential          # Compilers and build tools (gcc, make, etc)
@@ -156,11 +181,18 @@ libtool-bin              # Generic library build support script
 pkg-config               # Manages compile/link flags for libraries
 gdb                      # GNU debugger
 clangd                   # C/C++ language server
+clang                    # C/C++ compiler (LLVM)
+libc++-dev               # LLVM C++ standard library development files
+libc++abi-dev            # LLVM C++ ABI library development files
+nsis                     # Windows installer builder (makensis)
+xvfb                     # Virtual X server (run GUI programs headless)
 python3-pytest           # Python test framework (runs tests-unit/ suite)
 pipx                     # Installs Python CLI apps in isolated venvs (edge-tts for the `speak` TTS tool)
 rustup                   # Rust toolchain manager (deploy runs `rustup default stable` per-user)
 libpoppler-glib-dev      # PDF rendering library for pdf-tools (Emacs)
+libpoppler-dev           # PDF rendering library, core development files
 libpng-dev               # PNG library for pdf-tools (Emacs)
+zlib1g-dev               # Compression library development files
 libx11-dev               # X11 client library development files
 libxft-dev               # FreeType-based font rendering library
 libxinerama-dev          # Multi-monitor X extension library
