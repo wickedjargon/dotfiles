@@ -3,6 +3,7 @@
 # install-tor-browser - Download and install the latest stable Tor Browser
 #
 # Installs to ~/.local/src/tor-browser/ and creates a symlink at ~/.local/bin/tor-browser
+# and an app launcher entry in ~/.local/share/applications/
 #
 
 set -eu
@@ -10,6 +11,7 @@ set -eu
 TOR_DIST_URL="https://www.torproject.org/dist/torbrowser"
 INSTALL_DIR="$HOME/.local/src/tor-browser"
 SYMLINK_PATH="$HOME/.local/bin/tor-browser"
+DESKTOP_FILE="$HOME/.local/share/applications/start-tor-browser.desktop"
 
 # Get latest stable version (exclude alpha/beta versions with 'a' or 'b' suffix)
 get_latest_version() {
@@ -89,6 +91,13 @@ tar -xJf "$TEMP_FILE" -C "$INSTALL_DIR" --strip-components=1
 echo "Creating symlink at $SYMLINK_PATH..."
 mkdir -p "$(dirname "$SYMLINK_PATH")"
 ln -sf "$INSTALL_DIR/Browser/start-tor-browser" "$SYMLINK_PATH"
+
+echo "Adding Tor Browser to the app launcher..."
+# </dev/null: deploy.py pipes this script to bash, and stdin is its remainder.
+"$INSTALL_DIR/Browser/start-tor-browser" --register-app </dev/null || true
+if [ ! -f "$DESKTOP_FILE" ]; then
+    echo "Warning: could not add Tor Browser to the app launcher" >&2
+fi
 
 echo "Done! Tor Browser $VERSION installed successfully."
 echo "Run 'tor-browser' to launch."
