@@ -215,5 +215,6 @@ flash in the echo area."
                    fff-emacs-docs
                    fff-emacs-shell
                    fff-emacs-ui
-                   fff-emacs-ide))
+                   fff-emacs-ide
+                   fff-emacs-ai))
   (fff-require feature))
