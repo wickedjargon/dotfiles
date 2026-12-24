@@ -93,6 +93,28 @@ The projects directory itself (\".\") is always the first candidate."
   (interactive)
   (find-file "~/d/books/"))
 
+(defun fff-sudo-edit (file)
+  "Edit the local FILE as root, through sudo.
+Interactively, reopen the visited file and keep point; in Dired, open
+the file at point.  With a prefix argument, or when there is no such
+file, ask for one."
+  (interactive
+   (list (or (and (not current-prefix-arg)
+                  (if (derived-mode-p 'dired-mode)
+                      (dired-get-filename nil t)
+                    buffer-file-name))
+             (read-file-name "Edit as root: "))))
+  (let ((path (expand-file-name file)))
+    (when (file-remote-p path)
+      (user-error "Already root, or not a local file: %s" path))
+    (let ((root-path (concat "/sudo:root@localhost:" path)))
+      (if (equal path buffer-file-name)
+          (let ((place (point)))
+            ;; Replaces this buffer, and asks first if it has changes.
+            (find-alternate-file root-path)
+            (goto-char place))
+        (find-file root-path)))))
+
 (defun fff-access-hosts ()
   (interactive)
   (find-file "/sudo:root@localhost:/etc/hosts"))
