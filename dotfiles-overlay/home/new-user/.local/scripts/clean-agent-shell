@@ -1,0 +1,20 @@
+#!/bin/sh
+# Delete all agent-shell data: history, saved sessions and transcripts.
+set -u
+: "${HOME:?HOME is not set}"
+
+status=0
+for dir in \
+    "$HOME/.config/emacs/agent" \
+    "$HOME/.config/emacs/agent-shell" \
+    "$HOME/.agent-shell"
+do
+    if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
+        echo "Not present: $dir"
+    elif rm -rf -- "$dir"; then
+        echo "Deleted: $dir"
+    else
+        status=1
+    fi
+done
+exit "$status"
