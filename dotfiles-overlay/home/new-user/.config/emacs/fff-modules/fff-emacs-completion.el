@@ -104,9 +104,11 @@
 
 (use-package corfu
   :straight t
-  :hook ((prog-mode . corfu-mode)
-         (corfu-mode . corfu-popupinfo-mode))
+  :hook (corfu-mode . corfu-popupinfo-mode)
   :init
+  (fff-load-on-first-input 'corfu)
+  ;; Code, prose, and plain buffers such as *scratch*.
+  (setq global-corfu-modes '(prog-mode text-mode fundamental-mode))
   (setq corfu-auto t
         corfu-auto-prefix 3
         corfu-quit-no-match t
@@ -115,6 +117,7 @@
         corfu-popupinfo-delay nil)
   :config
   (require 'corfu-popupinfo)
+  (global-corfu-mode +1)
 
   (defun corfu-move-to-minibuffer ()
     (interactive)
@@ -169,14 +172,29 @@ Emacs Lisp, \" *eglot doc*\" for eglot, ...), not to one buffer name.  Not
   (corfu-prescient-mode +1)
   (prescient-persist-mode +1))
 
-;; need this to get file completions at point, for example, start typing a
-;; path in text /home/ff/...
+;; File paths complete everywhere: start typing /home/ff/...  Words from
+;; open buffers complete only in code, or they would pop up in prose.
 (use-package cape
   :straight t
   :defer t                              ; its capfs are autoloaded
   :init
-  (add-hook 'completion-at-point-functions #'cape-dabbrev)
-  (add-hook 'completion-at-point-functions #'cape-file))
+  (defun fff-complete-file ()
+    "Complete a file path with `cape-file', but not after a double slash.
+Cape reads the // of https:// or of a code comment as the root
+directory.  file:// links still complete."
+    (unless (save-excursion
+              (let ((end (point)))
+                (skip-chars-backward "^ \t\n\"'`()<>[]{}")
+                (and (not (looking-at-p "file:"))
+                     (search-forward "//" end t))))
+      (cape-file)))
+  (add-hook 'completion-at-point-functions #'fff-complete-file)
+  (defun fff-complete-words ()
+    "Complete words from open buffers here, after everything else."
+    (add-hook 'completion-at-point-functions #'cape-dabbrev 90 t))
+  (add-hook 'prog-mode-hook #'fff-complete-words)
+  ;; Emacs 30 puts dictionary words first in Text mode, ahead of paths.
+  (setq text-mode-ispell-word-completion nil))
 
 ;; TODO: use embark-target-finders to add a new type for youtube urls.
 (use-package embark
