@@ -172,10 +172,7 @@ overlap; the others are listed after it."
   "Select and run a system management-related function."
   (interactive)
   (let* ((functions-list '(("Lock screen" . (lambda () (shell-command "slock")))
-                           ("Kill dwm" . (lambda () (shell-command "kill -TERM $(pidof dwm)")))
-                           ("Reboot" . (lambda () (shell-command "kill -TERM $(pidof dwm) && systemctl reboot")))
                            ("Restart Emacs" . restart-emacs)
-                           ("Shutdown" . (lambda () (shell-command "kill -TERM $(pidof dwm) && systemctl poweroff")))
                            ("Turn off screen" . (lambda () (shell-command "xset dpms force off")))))
          (selected-function (completing-read "Select a system management function: "
                                              (mapcar 'car functions-list)
