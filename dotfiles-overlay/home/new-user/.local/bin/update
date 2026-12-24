@@ -2,12 +2,12 @@
 """update — one view of everything updatable on this machine.
 
 Covers apt, flatpak, pipx, rustup toolchains, firmware (fwupd),
-self-updating tools (yt-dlp), and the archbox distrobox container
-(pacman repos and AUR, reported separately). Strictly read-only:
+and the archbox distrobox container (pacman repos and AUR, reported
+separately). Strictly read-only:
 it reports what is pending and prints the commands to apply the
 updates, but never runs them itself.
 
-Requires: apt; optional: flatpak, pipx, rustup, fwupdmgr, yt-dlp, distrobox
+Requires: apt; optional: flatpak, pipx, rustup, fwupdmgr, distrobox
 """
 
 import functools
@@ -282,9 +282,6 @@ def cmd_status():
     _count_line("firmware", counts["firmware"])
     _count_line("pacman", counts["pacman"], f"  {DIM}(archbox){RESET}")
     _count_line("aur", counts["aur"], f"  {DIM}(archbox){RESET}")
-    if which("yt-dlp"):
-        print(f"  {DIM}○{RESET} {'yt-dlp':<10} "
-              f"{DIM}check with: yt-dlp -U{RESET}")
 
     pending = [name for name, count in counts.items()
                if isinstance(count, int) and count > 0]
@@ -304,8 +301,9 @@ HELP_TEXT = """\
 usage: update
 
 One view of everything updatable: apt, flatpak, pipx, rustup,
-firmware, archbox (pacman + AUR), tools. Read-only — reports pending updates and prints the
-commands to apply them, but never runs them itself."""
+firmware, archbox (pacman + AUR). Read-only — reports pending
+updates and prints the commands to apply them, but never runs them
+itself."""
 
 
 def main():
