@@ -13,7 +13,7 @@ Here are my dotfiles intended for use on a Debian-based system. Feel free to use
 | `dotfiles-overlay/…/.local/bin/` | `pass`-inspired CLI utilities — see [CLI_DESIGN.md](CLI_DESIGN.md) |
 | `dotfiles-patches/` | Patches applied to system files post-deploy |
 | `firefox/` | Firefox extensions and `user.js` config |
-| `how-to/` | Setup guides (Mullvad VPN, psync, timezone, cpupower) |
+| `how-to/` | Setup guides (Arch packages on the host, Mullvad VPN, psync, timezone, cpupower) |
 | `packages/` | Package lists |
 | `packages/preseed.cfg` | Debian installer preseed: minimal system with NetworkManager, no desktop |
 | `packages/archbox.ini` | Declarative definition of the `archbox` Arch Distrobox container |
