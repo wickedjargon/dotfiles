@@ -27,6 +27,18 @@ for apath in "${paths[@]}"; do
     export PATH=$PATH:$apath
 done
 
+# archbox commands (see ~/.config/archbox/host-commands) go last, so they never
+# override a host command. Drop inherited copies first: a nested shell has just
+# appended the paths above after them.
+archbox_bin="$HOME/.local/archbox-bin"
+PATH=":$PATH:"
+while [[ $PATH == *":$archbox_bin:"* ]]; do
+    PATH="${PATH/":$archbox_bin:"/:}"
+done
+PATH="${PATH#:}"
+export PATH="${PATH%:}:$archbox_bin"
+unset archbox_bin
+
 # If not running interactively, don't do anything
 [[ $- != *i* ]] && return
 

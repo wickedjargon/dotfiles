@@ -15,6 +15,8 @@ Installs official (pacman) and AUR packages on an Arch Linux system.
 - Installs pacman hooks (scripts/archbox/) that add GUI apps to the host
   app launcher on install and remove them on uninstall, then adds the ones
   already installed.
+- Puts the commands listed in ~/.config/archbox/host-commands on the host's
+  PATH (scripts/archbox/archbox-host-commands).
 - Reports any packages that failed to install.
 
 Must be run as a normal user (not root).
@@ -34,6 +36,7 @@ NPM_PACKAGES_FILE = REPO_ROOT / "packages" / "arch-npm-packages.txt"
 LAUNCHER_DIR = REPO_ROOT / "scripts" / "archbox"
 LAUNCHER_SYNC = "archbox-launcher-sync"
 LAUNCHER_HOOKS = ("archbox-launcher-add.hook", "archbox-launcher-remove.hook")
+HOST_COMMANDS = LAUNCHER_DIR / "archbox-host-commands"
 
 YAY_GIT_URL = "https://aur.archlinux.org/yay.git"
 PACMAN_CONF = Path("/etc/pacman.conf")
@@ -303,6 +306,14 @@ def sync_launcher() -> None:
     subprocess.run(["sudo", f"/usr/local/bin/{LAUNCHER_SYNC}", "--all"])
 
 
+def export_host_commands() -> None:
+    """Put the listed archbox commands on the host's PATH."""
+    print("\nExporting commands to the host...")
+    if subprocess.run([sys.executable, str(HOST_COMMANDS)]).returncode:
+        print("WARNING: some commands were not exported to the host.",
+              file=sys.stderr)
+
+
 def main():
     # Refuse to run as root
     if os.geteuid() == 0:
@@ -352,6 +363,7 @@ def main():
 
     if hooks_ok:
         sync_launcher()
+    export_host_commands()
 
     # --- Report ---
     all_failed = pacman_failed + aur_failed + npm_failed

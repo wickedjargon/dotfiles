@@ -1740,6 +1740,7 @@ ARCHBOX_FILES = [
     "scripts/archbox/archbox-launcher-sync",
     "scripts/archbox/archbox-launcher-add.hook",
     "scripts/archbox/archbox-launcher-remove.hook",
+    "scripts/archbox/archbox-host-commands",
 ]
 
 ARCHBOX_LOG_FILE = LOG_FILE.replace(".log", "-archbox.log")

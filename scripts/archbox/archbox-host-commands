@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""archbox-host-commands — put chosen archbox commands on the host's PATH.
+
+Runs inside archbox as the normal user. install_arch_packages.py runs it after
+the installs; run it again after editing the list:
+
+    distrobox enter archbox -- scripts/archbox/archbox-host-commands
+
+The commands come from ~/.config/archbox/host-commands (one per line,
+# comments). Each gets a distrobox-export wrapper in ~/.local/archbox-bin, which
+.bashrc puts last on PATH, so a wrapper never overrides a host command. A
+command is skipped with a warning when it is not installed in archbox, when
+Debian has it too (the wrapper would never run), or when the directory already
+has a file of that name that is not a wrapper.
+
+The list is the whole truth: archbox wrappers for any other command are
+removed, including ones exported by hand. ~/.local/bin, where distrobox-export
+writes by default, is cleared of archbox wrappers too: it comes before Debian's
+directories on PATH. Without a list, nothing changes.
+"""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+LIST_FILE = ".config/archbox/host-commands"
+WRAPPER_DIR = ".local/archbox-bin"
+DEFAULT_EXPORT_DIR = ".local/bin"
+CONTAINER_BIN = Path("/usr/bin")
+HOST_BIN_DIRS = tuple(Path("/run/host") / d for d in (
+    "usr/local/bin", "usr/bin", "usr/local/sbin", "usr/sbin", "usr/games"))
+
+
+def read_commands(path):
+    """The listed commands in order, or None if there is no list."""
+    try:
+        lines = Path(path).read_text().splitlines()
+    except FileNotFoundError:
+        return None
+    return [c for c in (l.split("#", 1)[0].strip() for l in lines) if c]
+
+
+def container_name(env_file="/run/.containerenv"):
+    for line in Path(env_file).read_text().splitlines():
+        if line.startswith("name="):
+            return line.split("=", 1)[1].strip().strip('"')
+    raise KeyError(f"no container name in {env_file}")
+
+
+def is_wrapper(path, container):
+    """True for a distrobox-export wrapper that runs a command in container."""
+    if path.is_symlink() or not path.is_file():
+        return False
+    with open(path, "rb") as f:
+        head = f.read(300).decode(errors="replace").splitlines()
+    return head[1:3] == ["# distrobox_binary", f"# name: {container}"]
+
+
+def problem(cmd, bin_dir, container, container_bin=CONTAINER_BIN,
+            host_dirs=HOST_BIN_DIRS):
+    """Why cmd must not be exported, or None if it can be."""
+    if "/" in cmd:
+        return "not a plain command name"
+    if not (container_bin / cmd).is_file():
+        return "not installed in archbox"
+    # lexists: host symlinks may point to paths that only resolve on the host.
+    if any(os.path.lexists(d / cmd) for d in host_dirs):
+        return "Debian already has it"
+    dest = bin_dir / cmd
+    if os.path.lexists(dest) and not is_wrapper(dest, container):
+        return f"{dest} exists and is not an archbox wrapper"
+    return None
+
+
+def export(cmd, bin_dir):
+    """Write the wrapper for cmd. Returns success."""
+    env = {**os.environ, "DISTROBOX_ENTER_PATH": "/usr/bin/distrobox-enter"}
+    result = subprocess.run(
+        ["distrobox-export", "--bin", str(CONTAINER_BIN / cmd),
+         "--export-path", str(bin_dir)],
+        env=env, capture_output=True, text=True)
+    if result.returncode:
+        print(f"archbox: could not export {cmd}: {result.stderr.strip()}",
+              file=sys.stderr)
+    return result.returncode == 0
+
+
+def main():
+    if os.geteuid() == 0 or not Path("/run/.containerenv").exists():
+        print("Run this inside archbox as your normal user.", file=sys.stderr)
+        return 2
+    home = Path.home()
+    commands = read_commands(home / LIST_FILE)
+    if commands is None:
+        print(f"archbox: no ~/{LIST_FILE}, no commands exported")
+        return 0
+
+    container = container_name()
+    bin_dir = home / WRAPPER_DIR
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    wanted, status = set(), 0
+    for cmd in commands:
+        why = problem(cmd, bin_dir, container)
+        if why:
+            print(f"archbox: skipped {cmd}: {why}", file=sys.stderr)
+            continue
+        wanted.add(cmd)
+        if export(cmd, bin_dir):
+            print(f"archbox: {cmd} is available on the host")
+        else:
+            status = 1
+
+    stale = [p for p in bin_dir.iterdir() if p.name not in wanted]
+    default_dir = home / DEFAULT_EXPORT_DIR
+    if default_dir.is_dir():
+        stale += default_dir.iterdir()
+    for path in sorted(stale):
+        if is_wrapper(path, container):
+            path.unlink()
+            print(f"archbox: removed {path}")
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

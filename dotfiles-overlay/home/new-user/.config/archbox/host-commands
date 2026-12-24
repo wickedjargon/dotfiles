@@ -1,0 +1,15 @@
+# archbox commands to put on the host's PATH, one per line.
+# Read by archbox-host-commands (scripts/archbox/), which writes a wrapper to
+# ~/.local/archbox-bin for each and removes the wrappers of commands not listed
+# here. That directory is last on PATH (.bashrc), so Debian's commands always
+# win; commands Debian also has are skipped. After editing, from the dotfiles repo:
+#     distrobox enter archbox -- scripts/archbox/archbox-host-commands
+
+apktool
+hugo
+jadx
+mdbook
+ocrmypdf
+sbcl
+shellcheck
+yt-dlp
