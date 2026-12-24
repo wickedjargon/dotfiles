@@ -606,13 +606,62 @@ line.  A blank line ends the run."
         (setq end (line-end-position))
         (cons start end)))))
 
+(defvar erc-insert-marker)
+
+(defun fff--erc-message-text (start end)
+  "Return the ERC message between START and END, as text to speak.
+Without its timestamp, and with <nick> as nick: for a pause there."
+  (let ((pos start) (text ""))
+    (while (< pos end)
+      (let ((next (next-single-property-change pos 'field nil end)))
+        (unless (eq (get-text-property pos 'field) 'erc-timestamp)
+          (setq text (concat text (buffer-substring-no-properties pos next))))
+        (setq pos next)))
+    (replace-regexp-in-string "\\`<[@+%&~]?\\([^>\n]+\\)>" "\\1:"
+                              (string-trim text))))
+
+(defun fff--erc-messages (count)
+  "Return COUNT ERC messages, starting with the one at point.
+The value is ((START . END) . TEXT), or nil when point is not on a
+message.  ERC marks the first character of each message with the
+property `erc--msg'.  Hidden messages and date lines do not count."
+  (let ((limit (or (and (bound-and-true-p erc-insert-marker)
+                        (marker-position erc-insert-marker))
+                   (point-max)))
+        (pos (point)) start end texts)
+    (when (< pos limit)
+      (while (and pos (not (get-text-property pos 'erc--msg)))
+        (setq pos (and (> pos (point-min))
+                       (previous-single-char-property-change pos 'erc--msg)))
+        (when (and pos (> pos (point-min))
+                   (not (get-text-property pos 'erc--msg)))
+          (setq pos (1- pos))))
+      (while (and pos (< pos limit) (> count 0))
+        (let ((next (or (text-property-not-all (1+ pos) limit 'erc--msg nil)
+                        limit)))
+          (unless (or (invisible-p pos)
+                      (eq (get-text-property pos 'erc--msg) 'datestamp))
+            (push (fff--erc-message-text pos next) texts)
+            (setq start (or start pos)
+                  end next
+                  count (1- count)))
+          (setq pos next)))
+      (when texts
+        (cons (cons start (save-excursion
+                            (goto-char end)
+                            (skip-chars-backward " \t\n" start)
+                            (point)))
+              ;; A blank line, so that there is a pause between them.
+              (string-join (nreverse texts) "\n\n"))))))
+
 (defun fff-speak (&optional arg)
   "Speak the selection aloud, or the paragraph at point without one.
 On a comment-only line, in a programming buffer or in a code block
 of rendered documentation, speak the comment lines around point and
-none of the code.  With a numeric prefix ARG, speak that many whole
-paragraphs, starting with the one at point: the count is the total,
-as in Vim.  While something is being spoken, stop it instead.  Uses
+none of the code.  In an ERC buffer, speak the message at point,
+with the name of its sender.  With a numeric prefix ARG, speak that
+many whole paragraphs, or ERC messages, starting with the one at
+point: the count is the total, as in Vim.  While something is being spoken, stop it instead.  Uses
 the `speak' script, like Super+s outside Emacs.  The text that it
 starts to speak is flashed, unless it is a selection, to show what
 was picked."
@@ -620,7 +669,11 @@ was picked."
   (let* ((count (and arg (max 1 (prefix-numeric-value arg))))
          (visual (eq (bound-and-true-p evil-state) 'visual))
          (selection (or visual (use-region-p)))
-         (bounds (cond (visual (cons evil-visual-beginning evil-visual-end))
+         (messages (and (not selection)
+                        (derived-mode-p 'erc-mode)
+                        (fff--erc-messages (or count 1))))
+         (bounds (cond (messages (car messages))
+                       (visual (cons evil-visual-beginning evil-visual-end))
                        (selection (cons (region-beginning) (region-end)))
                        ;; The comment at point, without the code near it.
                        ((and (not count) (fff--comment-lines-bounds)))
@@ -633,8 +686,10 @@ was picked."
                               (forward-paragraph (or count 1))
                               (skip-chars-backward " \t\n")
                               (cons start (max start (point))))))))
-         (text (string-trim
-                (buffer-substring-no-properties (car bounds) (cdr bounds)))))
+         (text (if messages
+                   (cdr messages)
+                 (string-trim
+                  (buffer-substring-no-properties (car bounds) (cdr bounds))))))
     (when (string-empty-p text)
       (user-error "Nothing to speak here"))
     (unless (executable-find "speak")
