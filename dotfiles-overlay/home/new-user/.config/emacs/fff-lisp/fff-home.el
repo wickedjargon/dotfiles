@@ -4,7 +4,8 @@
 
 ;; The home page: the buffer *home*, a plain list of the things I am
 ;; working on now, one per line, in the middle of the window, with the
-;; time Emacs took to start under it.  It is the
+;; week's Google Calendar events and the time Emacs took to start under
+;; it.  It is the
 ;; first buffer of `emacs' and of `emacsclient -c' when no file is given
 ;; (see `fff-home-initial-buffer').
 ;;
@@ -21,6 +22,11 @@
 ;; `devdocs-data-dir').  LABEL is the line shown.  A file needs none: it
 ;; is shown as the header line shows a path, from its project's root
 ;; (notes › life) or else from the home directory (~ › d › projects).
+;;
+;; The events come from the script `google-calendar', which runs in the
+;; background when the page is shown.  Until it is done, or when it fails
+;; (no network...), the page shows the events of the last time, which are
+;; kept in schedule.eld next to `fff-home-file'.
 ;;
 ;; Commands:
 ;;   M-x fff-home         show the page
@@ -128,13 +134,162 @@ text is plain, with no faces."
               (equal (substring-no-properties (fff-home--label item)) label))
             items))
 
+;;;; Schedule
+
+(defvar fff-home-schedule-command
+  '("google-calendar" "list" "--days" "6" "--json")
+  "Command that prints today's events and those of the next six days.
+Nil for no schedule.")
+
+(defvar fff-home-schedule-minutes 15
+  "Fetch the schedule again when it is older than this many minutes.")
+
+(defvar fff-home-schedule-max 14
+  "Show at most this many events.")
+
+(defvar fff-home--schedule nil
+  "The events last fetched, as (TIME . EVENTS), or nil.
+Each event is (START END ALL-DAY TITLE); the times are Unix times.")
+
+(defvar fff-home--schedule-error nil
+  "Why the last fetch failed, or nil if it did not.")
+
+(defvar fff-home--schedule-tried 0
+  "Unix time of the last fetch, failed or not.")
+
+(defvar fff-home--schedule-process nil
+  "The process that is fetching the schedule.")
+
+(defun fff-home--schedule-file ()
+  "Return the file that keeps the last schedule."
+  (expand-file-name "schedule.eld" (file-name-directory fff-home-file)))
+
+(defun fff-home--schedule-load ()
+  "Read the schedule that was last saved, by this Emacs or another."
+  (setq fff-home--schedule
+        (ignore-errors
+          (with-temp-buffer
+            (insert-file-contents (fff-home--schedule-file))
+            (read (current-buffer))))))
+
+(defun fff-home--schedule-parse ()
+  "Return the events in the current buffer, the output of the command."
+  (goto-char (point-min))
+  ;; Python may print warnings before the line of JSON.
+  (re-search-forward "^\\[")
+  (goto-char (match-beginning 0))
+  (mapcar (lambda (event)
+            (let-alist event
+              (list .start .end .all_day
+                    (string-join (split-string .title) " "))))
+          (json-parse-buffer :object-type 'alist :array-type 'list
+                             :false-object nil)))
+
+(defun fff-home--schedule-done (process _event)
+  "Save and show the schedule that PROCESS has fetched."
+  (unless (process-live-p process)
+    (let ((buffer (process-buffer process)))
+      (when (buffer-live-p buffer)
+        (condition-case err
+            (with-current-buffer buffer
+              (unless (eq 0 (process-exit-status process))
+                (error "%s" (or (car (last (split-string (buffer-string)
+                                                         "\n" t " +")))
+                                "it took too long")))
+              (let ((schedule (cons (floor (float-time))
+                                    (fff-home--schedule-parse))))
+                ;; Appointments are private: readable by me only.
+                (with-file-modes #o600
+                  (with-temp-file (fff-home--schedule-file)
+                    (prin1 schedule (current-buffer))))
+                (setq fff-home--schedule schedule
+                      fff-home--schedule-error nil)))
+          (error (setq fff-home--schedule-error (error-message-string err))))
+        (kill-buffer buffer)))
+    (fff-home--center)))
+
+(defun fff-home--schedule-refresh ()
+  "Fetch the schedule in the background if it is old."
+  (let ((default-directory temporary-file-directory)
+        (now (float-time)))
+    (when (and (not noninteractive)
+               fff-home-schedule-command
+               (not (process-live-p fff-home--schedule-process))
+               (> (- now (max fff-home--schedule-tried
+                              (or (car fff-home--schedule) 0)))
+                  (* 60 fff-home-schedule-minutes))
+               (executable-find (car fff-home-schedule-command)))
+      (setq fff-home--schedule-tried now)
+      (let ((process (make-process
+                      :name "fff-home-schedule"
+                      :buffer (generate-new-buffer " *fff-home-schedule*")
+                      :command fff-home-schedule-command
+                      :connection-type 'pipe
+                      :coding 'utf-8
+                      :noquery t
+                      :sentinel #'fff-home--schedule-done)))
+        (setq fff-home--schedule-process process)
+        (run-at-time 60 nil (lambda ()
+                              (when (process-live-p process)
+                                (delete-process process))))))))
+
+(defun fff-home--schedule-day (time now)
+  "Return the name of the day of TIME, as seen from NOW."
+  (let ((day (format-time-string "%F" time))
+        (days (lambda (n)
+                (let ((date (decode-time now)))
+                  (setf (decoded-time-day date) (+ n (decoded-time-day date))
+                        (decoded-time-dst date) -1)
+                  (format-time-string "%F" (encode-time date))))))
+    (cond ((equal day (funcall days 0)) "Today")
+          ((equal day (funcall days 1)) "Tomorrow")
+          (t (format-time-string "%a %-d" time)))))
+
+(defun fff-home--schedule-lines (&optional now)
+  "Return the lines of the schedule as of NOW, a Unix time.
+Events that are over are left out.  One that began before today is
+listed under today."
+  (let* ((now (or now (float-time)))
+         (comment (lambda (string &rest args)
+                    (propertize (truncate-string-to-width
+                                 (apply #'format string args) 70 nil nil t)
+                                'face 'font-lock-comment-face)))
+         (events (seq-filter (lambda (event) (> (nth 1 event) now))
+                             (cdr fff-home--schedule)))
+         (hidden (- (length events) fff-home-schedule-max))
+         (last-day nil))
+    (append
+     (mapcar
+      (pcase-lambda (`(,start ,_ ,all-day ,title))
+        (let* ((day (fff-home--schedule-day (max start now) now))
+               (time (cond (all-day "all day")
+                           ((equal day (fff-home--schedule-day start now))
+                            (format-time-string "%-I:%M %p" start))
+                           (t "now"))))
+          (prog1 (concat (funcall comment "%-10s%8s  "
+                                  (if (equal day last-day) "" day) time)
+                         (truncate-string-to-width title 50 nil nil t))
+            (setq last-day day))))
+      (seq-take events fff-home-schedule-max))
+     (when (> hidden 0)
+       (list (funcall comment "%20s%d more" "" hidden)))
+     (when (and fff-home--schedule (not events) (not fff-home--schedule-error))
+       (list (funcall comment "Nothing scheduled this week")))
+     (when fff-home--schedule-error
+       (list (if fff-home--schedule
+                 (funcall comment "Schedule from %s; could not update it"
+                          (format-time-string "%a %-I:%M %p"
+                                              (car fff-home--schedule)))
+               (funcall comment "No schedule: %s"
+                        fff-home--schedule-error)))))))
+
 ;;;; The page
 
 (defvar-local fff-home--top-space nil
   "Overlay whose blank lines put the list in the middle of the window.")
 
 (defvar-local fff-home--footer nil
-  "Overlay that shows the startup time under the list.")
+  "Overlay that shows the schedule and the startup time under the list.")
 
 (defun fff-home--footer-text ()
   "Return the line under the list: the time Emacs took to start.
@@ -148,13 +303,16 @@ Sideways, every line starts half the longest line's width left of the
 window's center.  Downwards, blank lines that are not buffer text (the
 cursor cannot go there) fill the top of the window.
 
-The startup time goes one blank line under the list, starting where
-the items start, in the comment face.  It is not buffer text either."
+The schedule goes one blank line under the list, and the startup time
+one blank line under that, starting where the items start.  They are not
+buffer text either."
   (when-let* ((buffer (get-buffer fff-home-buffer-name))
               (window (get-buffer-window buffer)))
     (with-current-buffer buffer
-      (let ((lines (count-lines (point-min) (point-max)))
-            (width 0))
+      (let* ((schedule (fff-home--schedule-lines))
+             (lines (+ (count-lines (point-min) (point-max))
+                       (if schedule (1+ (length schedule)) 0)))
+             (width (apply #'max 0 (mapcar #'string-width schedule))))
         (save-excursion
           (goto-char (point-min))
           (while (not (eobp))
@@ -177,11 +335,20 @@ the items start, in the comment face.  It is not buffer text either."
         (move-overlay fff-home--footer (point-max) (point-max))
         (overlay-put
          fff-home--footer 'after-string
-         (when-let* ((text (fff-home--footer-text)))
-           (propertize (concat "\n\n" text)
-                       'face 'font-lock-comment-face
-                       ;; The items' own prefix: the same left edge.
-                       'line-prefix line-prefix)))))))
+         (propertize
+          (concat
+           (when schedule
+             (concat "\n\n" (string-join schedule "\n")))
+           (when-let* ((text (fff-home--footer-text)))
+             (propertize (concat "\n\n" text)
+                         'face 'font-lock-comment-face)))
+          ;; The items' own prefix: the same left edge.
+          'line-prefix line-prefix))))))
+
+(defun fff-home--shown (&rest _)
+  "Draw the schedule for the current time, and fetch it if it is old."
+  (fff-home--center)
+  (fff-home--schedule-refresh))
 
 (defun fff-home--snap ()
   "Keep the cursor at the start of an item's line.
@@ -197,7 +364,7 @@ See the commentary of fff-home.el."
         truncate-lines t)
   (add-hook 'post-command-hook #'fff-home--snap nil t)
   ;; Center again when the page gets a window or its window is resized.
-  (add-hook 'window-buffer-change-functions #'fff-home--center nil t)
+  (add-hook 'window-buffer-change-functions #'fff-home--shown nil t)
   (add-hook 'window-size-change-functions #'fff-home--center nil t))
 
 (defun fff-home-buffer ()
@@ -223,6 +390,7 @@ See the commentary of fff-home.el."
         (goto-char (point-min))
         (forward-line (1- line))
         (beginning-of-line))
+      (fff-home--schedule-load)
       (fff-home--center))
     buffer))
 

@@ -182,3 +182,74 @@ def test_initial_buffer_is_home_unless_a_file_was_given(tmp_path):
       (run-hooks 'emacs-startup-hook)
       (princ (format " %s" (buffer-name (fff-home-initial-buffer))))""")
     assert out == "*home* book.txt *home*"
+
+
+# Friday 2026-12-25, 12:00 local time, and an event N hours from then.
+NOW = "(float-time (encode-time '(0 0 12 25 12 2026 nil -1 nil)))"
+EVENT = "(list (+ now (* 3600 {})) (+ now (* 3600 {})) {} \"{}\")"
+
+
+def schedule_lines(tmp_path, events, extra=""):
+    listed = " ".join(EVENT.format(*event) for event in events)
+    return run(tmp_path, f"""
+      (setq system-time-locale "C")
+      (let ((now {NOW}))
+        (setq fff-home--schedule (cons now (list {listed})))
+        {extra}
+        (princ (string-join (fff-home--schedule-lines now) "\\n")))""")
+
+
+def test_schedule_is_grouped_by_day_without_past_events(tmp_path):
+    out = schedule_lines(tmp_path, [
+        (-60, 36, "t", "Trip"), (-3, -2, "nil", "Over"),
+        (-1, 1, "nil", "Lunch"), (2, 3, "nil", "Dentist"),
+        (22, 23, "nil", "Call"), (48, 49, "nil", "Gym")])
+    assert out.split("\n") == [
+        "Today      all day  Trip",
+        "          11:00 AM  Lunch",
+        "           2:00 PM  Dentist",
+        "Tomorrow  10:00 AM  Call",
+        "Sun 27    12:00 PM  Gym"]
+
+
+def test_schedule_says_when_it_is_empty_long_or_out_of_date(tmp_path):
+    assert schedule_lines(tmp_path, []) == "Nothing scheduled this week"
+    out = schedule_lines(tmp_path, [(1, 2, "nil", "A")] * 5,
+                         "(setq fff-home-schedule-max 3)")
+    assert out.split("\n")[3].strip() == "2 more"
+    out = schedule_lines(tmp_path, [(1, 2, "nil", "A")],
+                         '(setq fff-home--schedule-error "offline")')
+    assert out.split("\n")[1] == ("Schedule from Fri 12:00 PM; "
+                                  "could not update it")
+
+
+def test_schedule_is_fetched_saved_and_kept_when_a_fetch_fails(tmp_path):
+    good = tmp_path / "good"
+    good.write_text("#!/bin/sh\necho 'a warning'\necho '[{\"start\": 1, "
+                    "\"end\": 99999999999, \"all_day\": true, "
+                    "\"title\": \"Café  x\"}]'\n")
+    bad = tmp_path / "bad"
+    bad.write_text("#!/bin/sh\necho 'Error: offline' >&2\nexit 1\n")
+    good.chmod(0o755)
+    bad.chmod(0o755)
+    out = run(tmp_path, f"""
+      (switch-to-buffer (fff-home-buffer))
+      (dolist (command '("{good}" "{bad}"))
+        (setq fff-home-schedule-command (list command)
+              fff-home-schedule-minutes -1)
+        (let ((noninteractive nil)) (fff-home--schedule-refresh))
+        (while (process-live-p fff-home--schedule-process)
+          (accept-process-output nil 0.05))
+        (accept-process-output nil 0.1)
+        (princ (format "%S %S %s\\n" (cdr fff-home--schedule)
+                       fff-home--schedule-error
+                       (and (string-match-p
+                             "Café x"
+                             (overlay-get fff-home--footer 'after-string))
+                            t))))
+      (princ (string-match-p "Café" {PAGE_TEXT}))""")
+    event = '((1 99999999999 t "Café x"))'
+    assert out == f'{event} nil t\n{event} "Error: offline" t\nnil'
+    saved = tmp_path / "schedule.eld"
+    assert "Café x" in saved.read_text()
+    assert saved.stat().st_mode & 0o777 == 0o600
