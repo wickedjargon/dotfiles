@@ -220,11 +220,12 @@
   "x X" #'async-shell-command
   "v v" #'eval-expression
 
-  ;; m: move the current window
+  ;; m: move or maximize the current window
   "m h" #'fff-move-window-left
   "m j" #'fff-move-window-down
   "m k" #'fff-move-window-up
   "m l" #'fff-move-window-right
+  "m 1" #'delete-other-windows
 
   ;; paragraph navigation
   "[" #'evil-backward-paragraph
