@@ -16,7 +16,7 @@ _google_calendar() {
     if [[ "$cur" == -* ]]; then
         case "$cmd" in
             add)  COMPREPLY=( $(compgen -W "--json" -- "$cur") ) ;;
-            list) COMPREPLY=( $(compgen -W "--days" -- "$cur") ) ;;
+            list) COMPREPLY=( $(compgen -W "--days --json" -- "$cur") ) ;;
         esac
         return
     fi

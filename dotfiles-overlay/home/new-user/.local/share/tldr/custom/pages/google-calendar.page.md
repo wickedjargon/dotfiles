@@ -21,6 +21,10 @@
 
 `google-calendar list --days {{7}}`
 
+- List events as JSON, for programs (never opens a browser):
+
+`google-calendar list --days {{7}} --json`
+
 - Show full details of an event:
 
 `google-calendar show {{event_id}}`

@@ -24,6 +24,7 @@ DEBIAN 13 DEPENDENCIES
 """
 
 import datetime
+import json
 import sys
 from pathlib import Path
 
@@ -37,8 +38,11 @@ SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
 # Auth
 # ---------------------------------------------------------------------------
 
-def get_service():
-    """Authenticate and return a Google Calendar API service object."""
+def get_service(interactive=True):
+    """Authenticate and return a Google Calendar API service object.
+
+    Unless INTERACTIVE, exit with an error instead of opening a browser.
+    """
     try:
         from google.oauth2.credentials import Credentials
         from google.auth.transport.requests import Request
@@ -66,6 +70,10 @@ def get_service():
                 "See 'google-calendar --help' for setup instructions.",
                 file=sys.stderr,
             )
+            sys.exit(1)
+        if not interactive:
+            print("Error: not logged in; run: google-calendar list",
+                  file=sys.stderr)
             sys.exit(1)
         flow = InstalledAppFlow.from_client_secrets_file(
             str(CREDENTIALS_FILE), SCOPES
@@ -214,9 +222,30 @@ def cmd_add(service, args):
     print(f"  ID:   {eid}")
 
 
+def event_record(event):
+    """Return EVENT as a dict for --json, with times as Unix timestamps.
+
+    An all-day event runs from local midnight to local midnight.
+    """
+    def timestamp(when):
+        text = when.get("dateTime") or when["date"]
+        return int(datetime.datetime.fromisoformat(text).timestamp())
+
+    return {
+        "start": timestamp(event["start"]),
+        "end": timestamp(event["end"]),
+        "all_day": "dateTime" not in event["start"],
+        "title": event.get("summary", "(no title)"),
+    }
+
+
 def cmd_list(service, args):
-    """List upcoming events. Default: today. Use --days N for a range."""
+    """List upcoming events. Default: today. Use --days N for a range.
+
+    With --json, print them as one line of JSON.
+    """
     days = 0  # 0 means rest of today
+    as_json = False
     i = 0
     while i < len(args):
         if args[i] == "--days" and i + 1 < len(args):
@@ -226,6 +255,9 @@ def cmd_list(service, args):
                 print(f"Error: invalid number '{args[i + 1]}'", file=sys.stderr)
                 sys.exit(1)
             i += 2
+        elif args[i] == "--json":
+            as_json = True
+            i += 1
         else:
             print(f"Error: unknown argument '{args[i]}'", file=sys.stderr)
             sys.exit(1)
@@ -258,6 +290,10 @@ def cmd_list(service, args):
     ).execute()
 
     events = result.get("items", [])
+
+    if as_json:
+        print(json.dumps([event_record(event) for event in events]))
+        return
 
     if not events:
         print("No upcoming events.")
@@ -369,7 +405,7 @@ Manage Google Calendar events from the command line.
 
 commands:
   add [--json] TEXT            create event via natural language
-  list [--days N]             list events (default: today)
+  list [--days N] [--json]    list events (default: today)
   show ID                     show full event details
   edit ID TEXT                replace event with new text
   delete ID                   delete an event
@@ -407,6 +443,15 @@ def main():
         print(f"Error: unknown command '{command}'", file=sys.stderr)
         print("Run 'google-calendar --help' for usage.", file=sys.stderr)
         sys.exit(1)
+
+    if command == "list" and "--json" in args:
+        # For programs: never open a browser, and fail with one line.
+        try:
+            cmd_list(get_service(interactive=False), args)
+        except Exception as error:
+            print(f"Error: {' '.join(str(error).split())}", file=sys.stderr)
+            sys.exit(1)
+        return
 
     service = get_service()
     COMMANDS[command](service, args)
