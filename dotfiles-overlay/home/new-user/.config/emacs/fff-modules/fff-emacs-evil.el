@@ -220,9 +220,7 @@
   "x X" #'async-shell-command
   "v v" #'eval-expression
 
-  ;; left / right new window prefix and move current window
-  "x h" #'fff-other-window-prefix-left
-  "x l" #'fff-other-window-prefix-right
+  ;; move current window left / right
   "x H" #'fff-move-current-window-left
   "x L" #'fff-move-current-window-right
 

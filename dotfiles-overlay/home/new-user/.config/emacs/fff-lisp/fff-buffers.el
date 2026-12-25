@@ -240,24 +240,6 @@ closes it however many files were opened in it."
          (list 'window 'window (nth 2 qr) (window-buffer window)))
         (set-window-prev-buffers window nil)))))
 
-(defun fff-other-window-prefix-left ()
-  "Display the buffer of the next command in a new window to the left."
-  (interactive)
-  (display-buffer-override-next-command
-   (lambda (buffer alist)
-     (cons (display-buffer-in-direction buffer
-                                        (append alist '((direction . left))))
-           'window))))
-
-(defun fff-other-window-prefix-right ()
-  "Display the buffer of the next command in a new window to the right."
-  (interactive)
-  (display-buffer-override-next-command
-   (lambda (buffer alist)
-     (cons (display-buffer-in-direction buffer
-                                        (append alist '((direction . right))))
-           'window))))
-
 (defun fff-split-window-below-and-focus ()
   "Split the window below and move focus to the new window."
   (interactive)
