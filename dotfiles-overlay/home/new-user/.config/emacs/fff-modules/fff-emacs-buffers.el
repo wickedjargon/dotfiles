@@ -136,7 +136,11 @@ since the header line shows one path only."
 (use-package windsize :straight t :defer t)
 
 (use-package winner :ensure nil :defer t
-  :init (winner-mode +1))
+  ;; No keys: use M-x winner-undo and winner-redo.  Must be set before
+  ;; winner loads, which is when it builds its keymap.
+  :init
+  (setq winner-dont-bind-my-keys t)
+  (winner-mode +1))
 
 ;;; Home page
 
