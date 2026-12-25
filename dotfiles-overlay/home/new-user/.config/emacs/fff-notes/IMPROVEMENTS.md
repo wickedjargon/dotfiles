@@ -385,6 +385,31 @@ built-in `:vc` keyword (the `vc-use-package` add-on is only for Emacs
 - **If tried**: in a scratch copy first, to measure startup and see
   what `emsync` would need.
 
+### Spell-check the parts of camelCase words
+
+Discussed 2026-12-25, not decided. `ispell-word` (`SPC i w`, `z=`)
+already checks `word_count` and `word-count` part by part. A camelCase
+name is checked as one word, so a correct `wordCount` is flagged.
+Aspell can split it:
+
+```elisp
+(setq ispell-extra-args '("--camel-case"))
+```
+
+- **Gain**: `wordCount`, `WordCount` and `HTTPServer` pass, and
+  `wordCuont` suggests `wordCount` instead of "woodcut". `GitHub`,
+  `iPhone` and ordinary words behave as before.
+- **Loss**: Shift-key slips such as `THe` and `tHe` are no longer
+  caught.
+- **Still flagged**: names with a part that is not in the dictionary,
+  such as `parseJSON`.
+- **Take care**: a correction changes only the word at point. To rename
+  something in code everywhere, use `M-x eglot-rename`.
+- **Suggested**: turn it on everywhere, not only in code, since notes
+  and Markdown mention code names too.
+
+Tried 2026-12-25 with Aspell 0.60.8.1 in a batch Emacs.
+
 ---
 
 ## Part F: changed, not yet confirmed in a real Emacs
