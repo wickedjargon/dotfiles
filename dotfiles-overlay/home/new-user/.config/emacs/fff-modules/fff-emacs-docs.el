@@ -195,7 +195,13 @@ block's language, and its code with the lines the book hides, as
 nil when the page does not say.
 
 The block is colored by the mode `fff-devdocs-block-modes' gives its
-language, when the language has no mode of its own."
+language, when the language has no mode of its own.
+
+The block starts on a line of its own.  devdocs draws it in a temporary
+buffer, where it is at the start of a line already, and so would put it
+right after a caption such as \"Filename: src/lib.rs\"."
+  (unless (bolp)
+    (insert "\n"))
   (let* ((start (point))
          (language (dom-attr dom 'data-language))
          (wanted (and language (intern (concat language "-mode"))))

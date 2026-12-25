@@ -105,6 +105,18 @@ CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
                      (t (equal (lookup-key map (kbd tty)) want)))))
       (unless ok
         (message "TTY-KEY-MISSING %s -> %S" tty (or var want))))))
+  ;; A devdocs code block right after its caption, as in the Rust book.
+  (require 'devdocs)
+  (with-temp-buffer
+    (let ((shr-width 80)
+          (shr-external-rendering-functions '((pre . devdocs--tag-pre))))
+      (shr-insert-document
+       '(figure nil (span nil "Filename: src/lib.rs") "\\n"
+                (pre ((data-language . "emacs-lisp"))
+                     (code nil "(one)\\n(two)")))))
+    (goto-char (point-min))
+    (search-forward "two")
+    (message "DEVDOCS-CODE %S" (fff-devdocs-block-code)))
 """
 
 pytestmark = pytest.mark.skipif(
@@ -191,3 +203,8 @@ def test_home_page_is_the_first_buffer(startup_output):
 def test_rust_examples_go_to_a_scratch_cargo_project(startup_output):
     assert ("RUST-EXAMPLES (t t nil nil fn main() { }\n t nil)"
             in startup_output.stderr), startup_output.stderr[-4000:]
+
+
+def test_devdocs_code_is_copied_without_its_caption(startup_output):
+    assert 'DEVDOCS-CODE "(one)\n(two)"\n' in startup_output.stderr, (
+        startup_output.stderr[-4000:])
