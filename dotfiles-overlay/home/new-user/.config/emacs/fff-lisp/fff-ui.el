@@ -62,12 +62,12 @@ overlap; the others are listed after it."
     (fff-header-line-style)
     (message "Font height %d" height)))
 
+(defvar fff-default-font-height)        ; set in fff-emacs-settings.el
+
 (defun fff-reset-font-size ()
   "Set the font size everywhere back to `fff-default-font-height'."
   (interactive)
-  (let ((height (if (boundp 'fff-default-font-height)
-                    fff-default-font-height
-                  195)))
+  (let ((height fff-default-font-height))
     (set-face-attribute 'default nil :height height)
     ;; The bars' padding and height are in pixels, worked out from the
     ;; font size.
