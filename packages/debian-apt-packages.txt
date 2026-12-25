@@ -187,6 +187,8 @@ libc++abi-dev            # LLVM C++ ABI library development files
 nsis                     # Windows installer builder (makensis)
 xvfb                     # Virtual X server (run GUI programs headless)
 python3-pytest           # Python test framework (runs tests-unit/ suite)
+python3-pylsp            # Python language server (for Emacs Eglot)
+python3-pyflakes         # Python error checker, used by pylsp
 pipx                     # Installs Python CLI apps in isolated venvs (edge-tts for the `speak` TTS tool)
 rustup                   # Rust toolchain manager (deploy runs `rustup default stable` per-user)
 libpoppler-glib-dev      # PDF rendering library for pdf-tools (Emacs)
