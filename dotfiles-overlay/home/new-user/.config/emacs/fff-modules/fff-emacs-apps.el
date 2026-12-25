@@ -73,7 +73,9 @@
 ;; irc client
 (use-package erc :ensure nil :defer t
   :custom
-  (erc-join-buffer 'window)
+  ;; Join channels in the background.  Use this name, not the old alias
+  ;; `erc-join-buffer': a value set through that before ERC loads is lost.
+  (erc-buffer-display 'bury)
   (erc-hide-list '("JOIN" "PART" "QUIT" "MODE" "NICK" "TOPIC" "AWAY" "INVITE" "KICK" "324" "329"))
   (erc-nick "wickedjargon")
   (erc-autojoin-channels-alist
