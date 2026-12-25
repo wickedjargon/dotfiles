@@ -220,9 +220,11 @@
   "x X" #'async-shell-command
   "v v" #'eval-expression
 
-  ;; move current window left / right
-  "x H" #'fff-move-current-window-left
-  "x L" #'fff-move-current-window-right
+  ;; m: move the current window
+  "m h" #'fff-move-window-left
+  "m j" #'fff-move-window-down
+  "m k" #'fff-move-window-up
+  "m l" #'fff-move-window-right
 
   ;; paragraph navigation
   "[" #'evil-backward-paragraph

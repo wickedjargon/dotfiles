@@ -250,25 +250,47 @@ closes it however many files were opened in it."
   (interactive)
   (select-window (split-window-right)))
 
-(defun fff-move-current-window-left ()
-  "Swap the current window with the window to the left and follow focus."
-  (interactive)
-  (require 'windmove)
-  (let ((target (windmove-find-other-window 'left)))
-    (unless target
-      (user-error "No window to the left"))
-    (window-swap-states nil target)
-    (select-window target)))
+;; evil
+(declare-function evil-move-window "evil-commands" (side))
 
-(defun fff-move-current-window-right ()
-  "Swap the current window with the window to the right and follow focus."
+(defun fff-move-window (direction)
+  "Move the current window in DIRECTION and keep it selected.
+DIRECTION is `left', `right', `above' or `below'.  Swap with the window
+on that side; without one, move to that edge of the frame.  The only
+window is split instead: its buffer goes to the new side, and the old
+window goes back to its previous buffer."
+  (let ((target (window-in-direction direction nil nil nil nil 'never)))
+    (cond
+     (target
+      (window-swap-states nil target)
+      (select-window target))
+     ((one-window-p t)
+      (let ((old (selected-window))
+            (new (split-window nil nil direction)))
+        (select-window new)
+        (switch-to-prev-buffer old)))
+     (t
+      (evil-move-window direction)))))
+
+(defun fff-move-window-left ()
+  "Move the current window left.  See `fff-move-window'."
   (interactive)
-  (require 'windmove)
-  (let ((target (windmove-find-other-window 'right)))
-    (unless target
-      (user-error "No window to the right"))
-    (window-swap-states nil target)
-    (select-window target)))
+  (fff-move-window 'left))
+
+(defun fff-move-window-down ()
+  "Move the current window down.  See `fff-move-window'."
+  (interactive)
+  (fff-move-window 'below))
+
+(defun fff-move-window-up ()
+  "Move the current window up.  See `fff-move-window'."
+  (interactive)
+  (fff-move-window 'above))
+
+(defun fff-move-window-right ()
+  "Move the current window right.  See `fff-move-window'."
+  (interactive)
+  (fff-move-window 'right))
 
 
 (provide 'fff-buffers)
