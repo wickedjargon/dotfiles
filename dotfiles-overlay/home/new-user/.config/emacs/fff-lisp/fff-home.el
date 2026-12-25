@@ -397,7 +397,12 @@ See the commentary of fff-home.el."
 (defun fff-home ()
   "Show the home page, the list of what I am working on."
   (interactive)
-  (switch-to-buffer (fff-home-buffer)))
+  (let* ((buffer (fff-home-buffer))
+         (item (with-current-buffer buffer (point))))
+    (switch-to-buffer buffer)
+    ;; `switch-to-buffer' goes back to where the cursor was in this
+    ;; window, a place that drawing the page afresh has moved to the top.
+    (goto-char item)))
 
 (defvar fff-home--startup-done nil
   "Non-nil once Emacs has started up.")

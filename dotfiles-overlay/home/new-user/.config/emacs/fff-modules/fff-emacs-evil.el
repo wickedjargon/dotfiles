@@ -256,6 +256,9 @@
   "f B" #'fff-access-books
   "f h" #'fff-access-hosts
 
+  ;; home page: switch to it, or make it again if it was killed
+  "h h" #'fff-home
+
   ;; switch to scratch
   "i i" #'fff-switch-to-scratch-buffer
   "i I" #'fff-switch-to-new-scratch-buffer

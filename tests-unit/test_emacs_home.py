@@ -253,3 +253,17 @@ def test_schedule_is_fetched_saved_and_kept_when_a_fetch_fails(tmp_path):
     saved = tmp_path / "schedule.eld"
     assert "Café x" in saved.read_text()
     assert saved.stat().st_mode & 0o777 == 0o600
+
+
+def test_coming_back_keeps_the_item_and_a_killed_page_is_made_again(tmp_path):
+    out = run(tmp_path, """
+      (fff-home)
+      (fff-home-next)
+      (switch-to-buffer "other")
+      (fff-home)
+      (princ (list (buffer-name) (line-number-at-pos)))
+      (kill-buffer)
+      (switch-to-buffer "other")
+      (fff-home)
+      (princ (list (buffer-name) (line-number-at-pos) major-mode))""")
+    assert out == "(*home* 2)(*home* 1 fff-home-mode)"
