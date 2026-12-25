@@ -654,6 +654,40 @@ property `erc--msg'.  Hidden messages and date lines do not count."
               ;; A blank line, so that there is a pause between them.
               (string-join (nreverse texts) "\n\n"))))))
 
+(defconst fff--list-item-regexp
+  "[ \t]*\\(?:[-*+•◦▪‣·●○–]\\|[0-9]\\{1,3\\}[.)]\\)[ \t]+[^ \t\n]"
+  "Matches the start of a list item, from the start of its line.")
+
+(defun fff--paragraph-bounds (count)
+  "Return the bounds of COUNT paragraphs, from the one at point.
+A cons (START . END), without the blank lines around them.
+
+In shells and agent-shell (Comint) a paragraph is all the text from one
+prompt to the next.  Here blank lines end one there too, as elsewhere.
+
+Each item of a list is a paragraph, except in code, where a line can
+begin with a minus or a star."
+  (let* ((comint (derived-mode-p 'comint-mode))
+         (paragraph-start (if comint
+                              (concat (default-value 'paragraph-start)
+                                      "\\|" paragraph-start)
+                            paragraph-start))
+         (paragraph-separate (if comint
+                                 (default-value 'paragraph-separate)
+                               paragraph-separate))
+         (paragraph-start (if (derived-mode-p 'prog-mode)
+                              paragraph-start
+                            (concat fff--list-item-regexp
+                                    "\\|" paragraph-start))))
+    (save-excursion
+      (forward-paragraph)
+      (backward-paragraph)
+      (skip-chars-forward " \t\n")
+      (let ((start (point)))
+        (forward-paragraph count)
+        (skip-chars-backward " \t\n")
+        (cons start (max start (point)))))))
+
 (defun fff-speak (&optional arg)
   "Speak the selection aloud, or the paragraph at point without one.
 On a comment-only line, in a programming buffer or in a code block
@@ -667,6 +701,9 @@ starts to speak is flashed, unless it is a selection, to show what
 was picked."
   (interactive "P")
   (let* ((count (and arg (max 1 (prefix-numeric-value arg))))
+         ;; In shells, output and input are different fields.  A line
+         ;; would seem to end where one begins.
+         (inhibit-field-text-motion t)
          (visual (eq (bound-and-true-p evil-state) 'visual))
          (selection (or visual (use-region-p)))
          (messages (and (not selection)
@@ -678,14 +715,7 @@ was picked."
                        ;; The comment at point, without the code near it.
                        ((and (not count) (fff--comment-lines-bounds)))
                        ;; The paragraphs, without the blank lines around them.
-                       (t (save-excursion
-                            (forward-paragraph)
-                            (backward-paragraph)
-                            (skip-chars-forward " \t\n")
-                            (let ((start (point)))
-                              (forward-paragraph (or count 1))
-                              (skip-chars-backward " \t\n")
-                              (cons start (max start (point))))))))
+                       (t (fff--paragraph-bounds (or count 1)))))
          (text (if messages
                    (cdr messages)
                  (string-trim

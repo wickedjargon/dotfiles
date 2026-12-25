@@ -96,3 +96,47 @@ def test_count_is_the_total_of_paragraphs():
       (text-mode)
       (spoken "a") (spoken "a" 2) (spoken "b" 9)""")
     assert out == "a|a\n\nb|b\n\nc|"
+
+
+def test_blank_lines_end_a_paragraph_in_agent_shell():
+    # As agent-shell sets it up: a paragraph runs from prompt to prompt.
+    out = run("""
+      (require 'comint)
+      (define-derived-mode agent-shell-mode comint-mode "Agent"
+        (setq-local paragraph-separate "\\\\'"
+                    paragraph-start "Claude> "))
+      (switch-to-buffer "agent")
+      (agent-shell-mode)
+      (insert (propertize "Claude> " 'field 'output) "question\\n"
+              (propertize "one\\nline two\\n\\nthree\\n  \\nfour\\n"
+                          'field 'output))
+      (spoken "question") (spoken "one") (spoken "two") (spoken "three")
+      (spoken "four") (spoken "three" 2)""")
+    first = "Claude> question\none\nline two|"
+    assert out == first * 3 + "three|four|three\n  \nfour|"
+
+
+def test_each_list_item_is_a_paragraph_but_not_in_code():
+    out = run("""
+      (require 'comint)
+      (define-derived-mode agent-shell-mode comint-mode "Agent"
+        (setq-local paragraph-separate "\\\\'"
+                    paragraph-start "Claude> "))
+      (dolist (mode '(text-mode agent-shell-mode))
+        (dolist (mark '("•" "-" "*" "12."))
+          (with-temp-buffer
+            (funcall mode)
+            (insert "Intro:\\n" mark " one, 2-3\\n  more\\n  " mark " nested\\n"
+                    mark " two\\n\\nend - of it\\nlast\\n")
+            (spoken "Intro") (spoken "more") (spoken "nested")
+            (spoken "two") (spoken "one" 2) (spoken "last")
+            (princ "\\n"))))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (insert "(+ 1\\n- 2)\\n")
+        (spoken "1"))""")
+    expected = "".join(
+        f"Intro:|{mark} one, 2-3\n  more|{mark} nested|{mark} two|"
+        f"{mark} one, 2-3\n  more\n  {mark} nested|end - of it\nlast|\n"
+        for mark in ("•", "-", "*", "12."))
+    assert out == expected * 2 + "(+ 1\n- 2)|"
