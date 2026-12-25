@@ -266,6 +266,9 @@
   ;; imenu
   "i m" #'consult-imenu
 
+  ;; check the spelling of the word at point
+  "i w" #'ispell-word
+
   ;; terminal / shell
   "t t" #'fff-switch-or-create-terminal
   "t T" #'fff-open-new-terminal
