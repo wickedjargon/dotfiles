@@ -47,6 +47,7 @@ alias ls='ls --color=auto'
 alias grep='grep --color=auto'
 alias z='zathura'
 alias c='code'
+alias o='xdg-open'
 alias em='emacs'
 alias emc='emacsclient -c -a ""'
 alias neofetch="fastfetch"
