@@ -1,7 +1,7 @@
 # secrets
 
 > Back up and restore keys through the private repo wickedjargon/secrets, encrypted with age.
-> Covers ~/.ssh keys, GPG secret keys, syncthing's identity, rclone.conf and the Mullvad key.
+> Covers ~/.ssh keys, GPG secret keys, syncthing's identity, rclone.conf, the Mullvad key and app signing keys.
 > pull never overwrites a different file: it keeps it as <name>.bak-<time>.
 
 - Show when the keys were last backed up:

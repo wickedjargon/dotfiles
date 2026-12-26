@@ -88,7 +88,7 @@ update
 
 ### 3. Restore Keys
 
-Log in to GitHub (choose **Skip** for the SSH key), then restore the SSH and GPG keys, syncthing's identity, rclone's config and the Mullvad key, and clone the password store and `~/d/notes`:
+Log in to GitHub (choose **Skip** for the SSH key), then restore the SSH and GPG keys, syncthing's identity, rclone's config, the Mullvad key and the app signing keys, and clone the password store and `~/d/notes`:
 
 ```bash
 gh auth login

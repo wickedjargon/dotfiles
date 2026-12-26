@@ -36,6 +36,9 @@ def home(tmp_path, monkeypatch):
     (home / ".config/mullvad").mkdir()
     (home / ".config/mullvad/identity.conf").write_text("PrivateKey = K")
     os.chmod(home / ".config/mullvad/identity.conf", 0o644)
+    for f in secrets.SIGNING_KEYS.values():
+        (home / f).parent.mkdir(parents=True)
+        (home / f).write_text(f)
     monkeypatch.setattr(secrets, "HOME", home)
     # No gpg calls and no systemd in tests.
     monkeypatch.setattr(secrets, "which", lambda tool: None)
@@ -45,7 +48,7 @@ def home(tmp_path, monkeypatch):
 
 def wipe(home):
     import shutil
-    for d in (".ssh", ".local", ".config"):
+    for d in (".ssh", ".local", ".config", "d", "tgtg-apk"):
         shutil.rmtree(home / d)
 
 
@@ -53,7 +56,8 @@ class TestCollect:
     def test_bundles_only_the_listed_files(self, home, tmp_path):
         stage = tmp_path / "stage"
         stage.mkdir()
-        assert secrets.collect(stage) == ["ssh", "syncthing", "rclone", "mullvad"]
+        assert secrets.collect(stage) == [
+            "ssh", "syncthing", "rclone", "mullvad", "signing"]
         assert sorted(p.name for p in (stage / "ssh").iterdir()) == [
             "id_ed25519", "id_ed25519.pub", "known_hosts"]
         assert sorted(p.name for p in (stage / "syncthing").iterdir()) == [
@@ -75,7 +79,8 @@ class TestRestore:
         stage.mkdir()
         secrets.collect(stage)
         wipe(home)
-        assert secrets.restore(stage) == ["ssh", "syncthing", "rclone", "mullvad"]
+        assert secrets.restore(stage) == [
+            "ssh", "syncthing", "rclone", "mullvad", "signing"]
         assert (home / ".ssh/id_ed25519").read_text() == "PRIVATE"
         assert mode(home / ".ssh") == 0o700
         assert mode(home / ".ssh/id_ed25519") == 0o600
@@ -87,6 +92,14 @@ class TestRestore:
         # The WireGuard key comes back private, whatever it was before.
         assert (home / ".config/mullvad/identity.conf").read_text() == "PrivateKey = K"
         assert mode(home / ".config/mullvad/identity.conf") == 0o600
+        for f in secrets.SIGNING_KEYS.values():
+            assert (home / f).read_text() == f
+            assert mode(home / f) == 0o600
+
+    def test_changed_signing_key_changes_the_fingerprint(self, home):
+        before = secrets.keys_fingerprint()
+        (home / secrets.SIGNING_KEYS["author.p12"]).write_text("NEW")
+        assert secrets.keys_fingerprint() != before
 
     def test_never_overwrites_a_different_file(self, home, tmp_path):
         stage = tmp_path / "stage"
