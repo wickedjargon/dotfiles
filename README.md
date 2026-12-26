@@ -232,3 +232,9 @@ Pre-clone all straight.el packages so Emacs's first launch is instant:
 emsync install
 ```
 
+
+### 14. Timezone
+
+```bash
+tz set America/Vancouver
+```
