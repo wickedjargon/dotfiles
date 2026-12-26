@@ -8,7 +8,6 @@ android-sdk-platform-tools
 google-chrome
 activitywatch-bin
 jbig2enc
-lem-editor
 ocrmypdf
 pear-desktop-bin
 visual-studio-code-bin
