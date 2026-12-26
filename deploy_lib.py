@@ -1907,14 +1907,23 @@ def _run_logged(username, cmd, timeout, on_progress=None):
         )
 
 
-def give_log_to_user(username):
-    """Make ARCHBOX_LOG_FILE owned by the user so they can read it without
-    sudo. Must run after the last write (see _run_logged). Best effort."""
+def give_log_to_user(username, path=None):
+    """Make a log file (default ARCHBOX_LOG_FILE) owned by the user so they
+    can read it without sudo. Must run after the last write (see
+    _run_logged). Best effort."""
     try:
         pw = pwd.getpwnam(username)
-        os.chown(ARCHBOX_LOG_FILE, pw.pw_uid, pw.pw_gid)
+        os.chown(path or ARCHBOX_LOG_FILE, pw.pw_uid, pw.pw_gid)
     except (FileNotFoundError, KeyError, PermissionError):
         pass
+
+
+def give_logs_to_user(username):
+    """Hand both of this run's logs (LOG_FILE and ARCHBOX_LOG_FILE) to the
+    user. deploy.py registers this with atexit, so it runs after the last
+    write on every exit path and no log is left owned by root."""
+    for path in (LOG_FILE, ARCHBOX_LOG_FILE):
+        give_log_to_user(username, path)
 
 
 def setup_archbox(username, script_dir, tui, row):

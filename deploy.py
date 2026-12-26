@@ -15,6 +15,7 @@ Usage:
 """
 
 import argparse
+import atexit
 import json as json_mod
 import re
 import subprocess
@@ -557,6 +558,9 @@ def main(argv=None):
 
     username = args.username
     password = args.password
+
+    # Logs are written as root; hand them to the user on every exit path.
+    atexit.register(deploy_lib.give_logs_to_user, username)
 
     # ── User creation / verification ───────────────────────────────
 

@@ -206,6 +206,20 @@ class TestLogFile(unittest.TestCase):
         deploy_lib.give_log_to_user("u")
         mock_chown.assert_called_once_with(deploy_lib.ARCHBOX_LOG_FILE, 1000, 1000)
 
+    @patch("pwd.getpwnam", return_value=FAKE_PW)
+    @patch("os.chown")
+    def test_give_logs_to_user_hands_over_both_logs(self, mock_chown, _pw):
+        deploy_lib.give_logs_to_user("u")
+        self.assertEqual(
+            [c.args for c in mock_chown.call_args_list],
+            [(deploy_lib.LOG_FILE, 1000, 1000),
+             (deploy_lib.ARCHBOX_LOG_FILE, 1000, 1000)])
+
+    @patch("pwd.getpwnam", return_value=FAKE_PW)
+    @patch("os.chown", side_effect=FileNotFoundError)
+    def test_give_logs_to_user_tolerates_missing_logs(self, _chown, _pw):
+        deploy_lib.give_logs_to_user("u")  # no error log was written
+
 
 class TestCLI(unittest.TestCase):
     def test_flag_defaults_off(self):
