@@ -1465,7 +1465,8 @@ def configure_keyd():
 
 
 SYNCTHING_UNIT = "syncthing.service"
-SYNCTHING_UNIT_FILE = Path("/usr/lib/systemd/user") / SYNCTHING_UNIT
+SYSTEMD_USER_UNIT_DIR = Path("/usr/lib/systemd/user")
+SYNCTHING_UNIT_FILE = SYSTEMD_USER_UNIT_DIR / SYNCTHING_UNIT
 
 
 def configure_syncthing(username):
@@ -1518,6 +1519,41 @@ def configure_syncthing(username):
             FileNotFoundError) as e:
         log_error("Failed to start syncthing user service", e)
         return False, f"syncthing enabled but failed to start: {e}"
+    return True, None
+
+
+SESSION_UNITS = ("pipewire.socket", "pipewire-pulse.socket", "wireplumber.service",
+                 "gcr-ssh-agent.socket")
+
+
+def start_session_units(username):
+    """Start PipeWire and the SSH agent socket in the user's running
+    session, if there is one.
+
+    The apt packages enable these user units, but a systemd user manager
+    that was already running when they were installed (deploying from a
+    logged-in session) doesn't start them: no sound and no SSH agent
+    (~/.xinitrc points SSH_AUTH_SOCK at gcr's socket) until the next login
+    or reboot. Without a session there is nothing to do; login starts them.
+
+    Returns: (success, error_message)
+    """
+    units = [u for u in SESSION_UNITS if (SYSTEMD_USER_UNIT_DIR / u).exists()]
+    try:
+        uid = pwd.getpwnam(username).pw_uid
+    except KeyError:
+        return True, None
+    if not units or not Path(f"/run/user/{uid}/bus").exists():
+        return True, None
+    try:
+        for cmd in (["systemctl", "--user", "daemon-reload"],
+                    ["systemctl", "--user", "start", *units]):
+            subprocess.run(user_session_command(username, cmd),
+                           check=True, capture_output=True, timeout=30)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired,
+            FileNotFoundError) as e:
+        log_error("Failed to start session user units", e)
+        return False, f"audio / SSH agent units failed to start; log out and in: {e}"
     return True, None
 
 

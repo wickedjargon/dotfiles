@@ -361,6 +361,13 @@ def dry_run_preview(args, script_dir):
     )
     steps.append(
         {
+            "step": "session-units",
+            "action": "configure",
+            "detail": "Start PipeWire and the SSH agent in the user's session, if one is running",
+        }
+    )
+    steps.append(
+        {
             "step": "syncthing",
             "action": "configure",
             "detail": "Enable syncthing user service (starts at login)",
@@ -900,6 +907,15 @@ def main(argv=None):
     success, error = deploy_lib.configure_keyd()
     if not success:
         json_result["warnings"].append(f"keyd: {error}")
+        if not args.json:
+            print(f"\033[33m  Warning: {error}\033[0m")
+        row += 1
+
+    # ── Start audio and the SSH agent in a running session ─────────
+
+    success, error = deploy_lib.start_session_units(username)
+    if not success:
+        json_result["warnings"].append(f"session units: {error}")
         if not args.json:
             print(f"\033[33m  Warning: {error}\033[0m")
         row += 1

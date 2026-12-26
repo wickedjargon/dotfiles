@@ -193,3 +193,64 @@ class TestConfigureSyncthing(unittest.TestCase):
         cmds = [c.args[0] for c in mock_run.call_args_list]
         self.assertEqual(cmds[-1][-3:], ["--user", "start", "syncthing.service"])
         self.assertIn("runuser", cmds[-1])
+
+
+class TestStartSessionUnits(unittest.TestCase):
+    """start_session_units starts PipeWire and the SSH agent only in an already running user
+    session; otherwise login starts it."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+        for unit in deploy_lib.SESSION_UNITS:
+            (self.tmp / unit).write_text("[Unit]\n")
+        patches = [
+            patch.object(deploy_lib, "SYSTEMD_USER_UNIT_DIR", self.tmp),
+            patch("pwd.getpwnam",
+                  return_value=MagicMock(pw_uid=999999, pw_gid=999999, pw_dir="/h")),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp)
+
+    def _with_bus(self):
+        real_exists = Path.exists
+        bus = Path("/run/user/999999/bus")
+        return patch.object(Path, "exists",
+                            lambda self: self == bus or real_exists(self))
+
+    @patch("subprocess.run")
+    def test_no_session_is_noop(self, mock_run):
+        self.assertEqual(deploy_lib.start_session_units("u"), (True, None))
+        mock_run.assert_not_called()
+
+    @patch("subprocess.run")
+    def test_pipewire_not_installed_is_noop(self, mock_run):
+        for unit in deploy_lib.SESSION_UNITS:
+            (self.tmp / unit).unlink()
+        with self._with_bus():
+            self.assertEqual(deploy_lib.start_session_units("u"), (True, None))
+        mock_run.assert_not_called()
+
+    @patch("subprocess.run")
+    def test_starts_units_in_running_session(self, mock_run):
+        with self._with_bus():
+            self.assertEqual(deploy_lib.start_session_units("u"), (True, None))
+        cmds = [c.args[0] for c in mock_run.call_args_list]
+        self.assertEqual(cmds[0][-2:], ["--user", "daemon-reload"])
+        self.assertEqual(cmds[1][-(2 + len(deploy_lib.SESSION_UNITS)):],
+                         ["--user", "start", *deploy_lib.SESSION_UNITS])
+        self.assertIn("runuser", cmds[1])
+
+    @patch("subprocess.run",
+           side_effect=subprocess.CalledProcessError(1, ["systemctl"]))
+    @patch.object(deploy_lib, "log_error")
+    def test_failure_is_reported(self, _log, _run):
+        with self._with_bus():
+            ok, err = deploy_lib.start_session_units("u")
+        self.assertFalse(ok)
+        self.assertIn("audio", err)
