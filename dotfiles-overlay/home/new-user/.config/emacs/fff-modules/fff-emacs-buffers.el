@@ -151,6 +151,15 @@ since the header line shows one path only."
 ;; RET opens the item under the cursor.
 (setq initial-buffer-choice #'fff-home-initial-buffer)
 
+;; The items, in the page's order.  M-x fff-home-add and M-x
+;; fff-home-remove rewrite this form, here and in the dotfiles repository.
+(setq fff-home-items
+      '((file "~/d/projects/tgtg-development-project/")
+        (file "~/d/notes/life/")
+        (file "~/d/books/ultralearning.pdf")
+        (devdocs "rust-book" "The Rust Programming Language")
+        (devdocs "rust-by-example" "Rust by Example")))
+
 (with-eval-after-load 'fff-home
   (define-key fff-home-mode-map (kbd "n") #'fff-home-next)
   (define-key fff-home-mode-map (kbd "p") #'fff-home-previous)

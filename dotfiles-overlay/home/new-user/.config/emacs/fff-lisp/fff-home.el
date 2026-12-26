@@ -9,12 +9,17 @@
 ;; first buffer of `emacs' and of `emacsclient -c' when no file is given
 ;; (see `fff-home-initial-buffer').
 ;;
-;; The items are kept in `fff-home-file', a small file of Lisp data that
-;; can be edited by hand:
+;; The items are the value of `fff-home-items', which my configuration
+;; sets (in fff-modules/fff-emacs-buffers.el), so they are part of the
+;; dotfiles and outlive a reinstall:
 ;;
-;;   ((file "~/d/notes/life/")
-;;    (devdocs "rust-by-example" "Rust by Example")
-;;    (file "~/d/books/ultralearning.pdf"))
+;;   (setq fff-home-items
+;;         '((file "~/d/notes/life/")
+;;           (devdocs "rust-by-example" "Rust by Example")
+;;           (file "~/d/books/ultralearning.pdf")))
+;;
+;; `fff-home-add' and `fff-home-remove' rewrite that form in the
+;; configuration (see `fff-home-config-files'): commit the change.
 ;;
 ;; Each item is (TYPE TARGET) or (TYPE TARGET LABEL).  TYPE is `file'
 ;; (TARGET is a file or directory name) or `devdocs' (TARGET is the slug
@@ -26,7 +31,7 @@
 ;; The events come from the script `google-calendar', which runs in the
 ;; background when the page is shown.  Until it is done, or when it fails
 ;; (no network...), the page shows the events of the last time, which are
-;; kept in schedule.eld next to `fff-home-file'.
+;; kept in `fff-home-schedule-file'.
 ;;
 ;; Commands:
 ;;   M-x fff-home         show the page
@@ -47,25 +52,32 @@
 (declare-function devdocs--doc-metadata "devdocs")
 (declare-function devdocs-goto-page "devdocs")
 
-(defvar fff-home-file
-  (expand-file-name "fff-data/home.eld" user-emacs-directory)
-  "File that holds the home page's items.
+(defvar fff-home-items nil
+  "The home page's items, in the page's order.
+Each is (TYPE TARGET) or (TYPE TARGET LABEL); see the commentary of
+fff-home.el.  My configuration sets this with a form that begins a line
+with \"(setq fff-home-items\"; `fff-home-add' and `fff-home-remove'
+rewrite that form.")
+
+(defvar fff-home-config-files
+  (let ((module "fff-modules/fff-emacs-buffers.el"))
+    (list (expand-file-name
+           (concat "dotfiles-overlay/home/new-user/.config/emacs/" module)
+           (or (getenv "DSYNC_REPO") "~/d/projects/dotfiles"))
+          (expand-file-name module user-emacs-directory)))
+  "Files whose \"(setq fff-home-items ...)\" form holds the items.
+The one in the dotfiles repository, which git tracks, and the copy of it
+that Emacs loads.  `fff-home-add' and `fff-home-remove' rewrite the form
+in each of these that exists.")
+
+(defvar fff-home-schedule-file
+  (expand-file-name "fff-data/schedule.eld" user-emacs-directory)
+  "File that keeps the schedule last fetched.
 It is in fff-data, the directory in the Emacs directory for the files
 my own libraries write.  Git ignores that directory.")
 
 (defconst fff-home-buffer-name "*home*"
   "Name of the home page's buffer.")
-
-(defconst fff-home--file-header "\
-;;; -*- lisp-data -*-
-;; Items of the Emacs home page, one per line: (TYPE TARGET) or
-;; (TYPE TARGET LABEL).
-;;   (file \"~/some/file-or-directory\")
-;;   (devdocs \"slug-of-an-installed-devdocs-document\" \"Its Name\")
-;; A file with no LABEL is shown by its path.
-;; Edit this by hand, or use M-x fff-home-add and M-x fff-home-remove.
-"
-  "Comment written at the top of `fff-home-file'.")
 
 ;;;; Items
 
@@ -84,24 +96,40 @@ my own libraries write.  Git ignores that directory.")
   items)
 
 (defun fff-home-items ()
-  "Return the items in `fff-home-file'; nil if there is no such file."
-  (when (file-readable-p fff-home-file)
-    (with-temp-buffer
-      (insert-file-contents fff-home-file)
-      (fff-home--check (read (current-buffer))))))
+  "Return the home page's items, the value of the variable `fff-home-items'."
+  (fff-home--check fff-home-items))
+
+(defun fff-home--config-form (items)
+  "Return the text of the form that sets `fff-home-items' to ITEMS."
+  (let ((print-escape-newlines t))
+    (concat "(setq fff-home-items\n      '("
+            (mapconcat #'prin1-to-string items "\n        ")
+            "))")))
+
+(defun fff-home--write-config (file items)
+  "Rewrite the form that sets `fff-home-items' in FILE, to set ITEMS."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (unless (re-search-forward "^(setq fff-home-items[ \n]" nil t)
+      (error "%s has no (setq fff-home-items ...) form" file))
+    (let ((start (match-beginning 0)))
+      (goto-char start)
+      (read (current-buffer))           ; moves over the form
+      (delete-region start (point))
+      (insert (fff-home--config-form items)))
+    (write-region nil nil file nil 'silent)))
 
 (defun fff-home--save (items)
-  "Write ITEMS to `fff-home-file', one per line, and redraw the page."
+  "Make ITEMS the home page's items, here and in my configuration.
+Rewrite the form in each of `fff-home-config-files' that exists, and
+redraw the page."
   (fff-home--check items)
-  (make-directory (file-name-directory (expand-file-name fff-home-file)) t)
-  (with-temp-file fff-home-file
-    (insert fff-home--file-header "(")
-    (let ((print-escape-newlines t)
-          (first t))
-      (dolist (item items)
-        (insert (if first "" "\n ") (prin1-to-string item))
-        (setq first nil)))
-    (insert ")\n"))
+  (let ((files (seq-filter #'file-exists-p fff-home-config-files)))
+    (unless files
+      (error "None of `fff-home-config-files' exists"))
+    (dolist (file files)
+      (fff-home--write-config file items)))
+  (setq fff-home-items items)
   (when (get-buffer fff-home-buffer-name)
     (fff-home-buffer)))
 
@@ -160,16 +188,12 @@ Each event is (START END ALL-DAY TITLE); the times are Unix times.")
 (defvar fff-home--schedule-process nil
   "The process that is fetching the schedule.")
 
-(defun fff-home--schedule-file ()
-  "Return the file that keeps the last schedule."
-  (expand-file-name "schedule.eld" (file-name-directory fff-home-file)))
-
 (defun fff-home--schedule-load ()
   "Read the schedule that was last saved, by this Emacs or another."
   (setq fff-home--schedule
         (ignore-errors
           (with-temp-buffer
-            (insert-file-contents (fff-home--schedule-file))
+            (insert-file-contents fff-home-schedule-file)
             (read (current-buffer))))))
 
 (defun fff-home--schedule-parse ()
@@ -199,8 +223,9 @@ Each event is (START END ALL-DAY TITLE); the times are Unix times.")
               (let ((schedule (cons (floor (float-time))
                                     (fff-home--schedule-parse))))
                 ;; Appointments are private: readable by me only.
+                (make-directory (file-name-directory fff-home-schedule-file) t)
                 (with-file-modes #o600
-                  (with-temp-file (fff-home--schedule-file)
+                  (with-temp-file fff-home-schedule-file
                     (prin1 schedule (current-buffer))))
                 (setq fff-home--schedule schedule
                       fff-home--schedule-error nil)))
@@ -368,7 +393,7 @@ See the commentary of fff-home.el."
   (add-hook 'window-size-change-functions #'fff-home--center nil t))
 
 (defun fff-home-buffer ()
-  "Return the home page's buffer, drawn afresh from `fff-home-file'."
+  "Return the home page's buffer, drawn afresh from `fff-home-items'."
   (let ((buffer (get-buffer-create fff-home-buffer-name)))
     (with-current-buffer buffer
       (unless (derived-mode-p 'fff-home-mode)
@@ -378,7 +403,7 @@ See the commentary of fff-home.el."
             (items (condition-case err
                        (fff-home-items)
                      (error
-                      (message "%s: %s" fff-home-file
+                      (message "fff-home-items: %s"
                                (error-message-string err))
                       nil))))
         (erase-buffer)

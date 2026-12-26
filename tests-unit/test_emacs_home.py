@@ -1,7 +1,8 @@
 """Tests for the Emacs home page (fff-lisp/fff-home.el).
 
-The library is loaded on its own in a batch Emacs, with its items file
-in a temporary directory that is also a project (it has a .git).
+The library is loaded on its own in a batch Emacs, with its items set by
+a configuration file in a temporary directory that is also a project (it
+has a .git).
 """
 
 import shutil
@@ -17,25 +18,29 @@ pytestmark = pytest.mark.skipif(shutil.which("emacs") is None,
                                 reason="emacs not installed")
 
 ITEMS = """((file "{dir}/notes/")
- (devdocs "rust-by-example" "Rust by Example")
- (file "{dir}/book.txt"))
-"""
+        (devdocs "rust-by-example" "Rust by Example")
+        (file "{dir}/book.txt"))"""
 
 # The page's text, without text properties.
 PAGE_TEXT = "(buffer-substring-no-properties (point-min) (point-max))"
 
 
 def run(tmp_path, elisp, items=ITEMS):
-    """Run ELISP with the home page's items file set up; return its output."""
-    home_file = tmp_path / "home.eld"
+    """Run ELISP with the home page's items set up; return its output."""
+    config_file = tmp_path / "config.el"
+    schedule_file = tmp_path / "schedule.eld"
     if items is not None:
-        home_file.write_text(items.format(dir=tmp_path))
+        config_file.write_text(";; before\n(setq fff-home-items\n      '"
+                               + items.format(dir=tmp_path)
+                               + ")\n;; after\n")
     (tmp_path / ".git").mkdir(exist_ok=True)
     (tmp_path / "notes").mkdir(exist_ok=True)
     (tmp_path / "book.txt").write_text("a book\n")
     result = subprocess.run(
         ["emacs", "--batch", "-L", str(FFF_LISP), "-l", "fff-home",
-         "--eval", f'(setq fff-home-file "{home_file}")',
+         "--eval", (f'(setq fff-home-config-files (list "{config_file}")'
+                    f' fff-home-schedule-file "{schedule_file}")'),
+         "--eval", f'(load "{config_file}" t t)',
          "--eval", f"(progn {elisp})"],
         capture_output=True, text=True, timeout=60,
     )
@@ -135,7 +140,7 @@ def test_select_lists_the_items_and_opens_the_chosen_one(tmp_path):
                    "book.txt")
 
 
-def test_add_and_remove_rewrite_the_file(tmp_path):
+def test_add_and_remove_rewrite_the_form_in_the_config(tmp_path):
     (tmp_path / "new.txt").write_text("new\n")
     project = tmp_path.name
     out = run(tmp_path, f"""
@@ -147,10 +152,22 @@ def test_add_and_remove_rewrite_the_file(tmp_path):
       (princ (with-current-buffer (fff-home-buffer) {PAGE_TEXT}))""")
     assert out == (f"Rust by Example\n{project} › book.txt\n"
                    f"{project} › new.txt")
-    text = (tmp_path / "home.eld").read_text()
-    assert text.startswith(";;; -*- lisp-data -*-")
-    assert text.endswith('new.txt"))\n')
-    assert '\n (file "' in text
+    text = (tmp_path / "config.el").read_text()
+    assert text.startswith(";; before\n(setq fff-home-items\n      '((devdocs ")
+    assert text.endswith('new.txt")))\n;; after\n')
+    assert '\n        (file "' in text
+    assert "notes" not in text
+
+
+def test_add_without_a_config_file_changes_nothing(tmp_path):
+    out = run(tmp_path, f"""
+      (setq fff-home-config-files (list "{tmp_path}/missing.el"))
+      (find-file "{tmp_path}/notes/")
+      (princ (condition-case err (fff-home-remove "Rust by Example")
+               (error (error-message-string err))))
+      (princ (length (fff-home-items)))""")
+    assert "exists" in out
+    assert out.endswith("3")
 
 
 def test_add_refuses_an_item_twice(tmp_path):
@@ -165,7 +182,7 @@ def test_add_refuses_an_item_twice(tmp_path):
     assert out.endswith("3")
 
 
-def test_no_file_or_a_broken_file_gives_an_empty_page(tmp_path):
+def test_no_items_or_broken_items_give_an_empty_page(tmp_path):
     for items in (None, "((oops))"):
         out = run(tmp_path, """
           (with-current-buffer (fff-home-buffer)
