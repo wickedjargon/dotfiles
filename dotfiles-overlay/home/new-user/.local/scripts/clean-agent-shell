@@ -1,20 +1,45 @@
 #!/bin/sh
-# Delete all agent-shell data: history, saved sessions and transcripts.
+# Delete all agent-shell and Claude Code history: prompts, saved sessions and
+# transcripts. Claude's login, settings, skills and plugins are kept.
+# Quit Claude first: a running session keeps writing its transcript.
 set -u
 : "${HOME:?HOME is not set}"
 
 status=0
-for dir in \
-    "$HOME/.config/emacs/agent" \
-    "$HOME/.config/emacs/agent-shell" \
-    "$HOME/.agent-shell"
-do
-    if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
-        echo "Not present: $dir"
-    elif rm -rf -- "$dir"; then
-        echo "Deleted: $dir"
+
+remove() {
+    if [ ! -e "$1" ] && [ ! -L "$1" ]; then
+        echo "Not present: $1"
+    elif rm -rf -- "$1"; then
+        echo "Deleted: $1"
     else
         status=1
     fi
+}
+
+for path in \
+    "$HOME/.config/emacs/agent" \
+    "$HOME/.config/emacs/agent-shell" \
+    "$HOME/.config/emacs/agent-shell-sessions.eld" \
+    "$HOME/.agent-shell" \
+    "$HOME/.claude/projects" \
+    "$HOME/.claude/history.jsonl"
+do
+    remove "$path"
 done
+
+# agent-shell also keeps transcripts in each project it is started from.
+if [ -d "$HOME/d" ]; then
+    find "$HOME/d/" -type d -name .agent-shell -prune -exec sh -c '
+        status=0
+        for dir do
+            if rm -rf -- "$dir"; then
+                echo "Deleted: $dir"
+            else
+                status=1
+            fi
+        done
+        exit "$status"
+    ' sh {} + || status=1
+fi
 exit "$status"

@@ -1,0 +1,31 @@
+# mbsync (isync): copy email@mrff.io between the server and ~/.mail/mrff.
+# Run by notmuch's pre-new hook, so `notmuch new' fetches and indexes.
+#
+# The password is the first line of the pass entry mail.mrff.io.
+
+IMAPAccount mrff
+Host mail.mrff.io
+User email
+PassCmd "pass show mail.mrff.io | head -n 1"
+TLSType IMAPS
+
+IMAPStore mrff-remote
+Account mrff
+
+MaildirStore mrff-local
+Subfolders Verbatim
+# The trailing "/" matters
+Path ~/.mail/mrff/
+Inbox ~/.mail/mrff/Inbox
+
+Channel mrff
+Far :mrff-remote:
+Near :mrff-local:
+Patterns *
+Create Both
+# New mail and flags (read, replied...) go both ways.  Deletions go
+# neither way: a message removed on one side stays on the other.
+Sync All
+Remove None
+Expunge None
+SyncState *

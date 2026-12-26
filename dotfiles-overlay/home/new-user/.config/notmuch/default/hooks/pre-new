@@ -1,0 +1,10 @@
+#!/bin/sh
+# Fetch mail before `notmuch new' indexes it.  If this fails, notmuch
+# stops and reports it.
+
+# mbsync needs Path to exist.  Sent is where Emacs files sent mail.
+umask 077
+mkdir -p "$HOME/.mail/mrff/Sent/cur" "$HOME/.mail/mrff/Sent/new" \
+    "$HOME/.mail/mrff/Sent/tmp" || exit 1
+
+exec mbsync mrff

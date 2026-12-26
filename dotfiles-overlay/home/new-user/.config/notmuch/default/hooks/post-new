@@ -1,0 +1,6 @@
+#!/bin/sh
+# Tag new mail by the server folder it is in.
+notmuch tag +sent -inbox -unread -- 'tag:inbox and folder:mrff/Sent'
+notmuch tag +draft -inbox -unread -- 'tag:inbox and folder:mrff/Drafts'
+notmuch tag +spam -inbox -- 'tag:inbox and folder:mrff/Junk'
+notmuch tag +deleted -inbox -- 'tag:inbox and folder:mrff/Trash'

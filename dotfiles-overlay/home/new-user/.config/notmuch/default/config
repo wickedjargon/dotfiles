@@ -1,0 +1,21 @@
+# notmuch: index and tags for the mail in ~/.mail (see ~/.config/isyncrc)
+
+[database]
+# Relative to $HOME
+path=.mail
+
+[user]
+name=Farzin Firouzi
+primary_email=email@mrff.io
+
+[new]
+tags=unread;inbox
+ignore=.mbsyncstate;.mbsyncstate.journal;.mbsyncstate.new;.mbsyncstate.lock;.uidvalidity
+
+[search]
+# Hidden from searches that don't ask for them
+exclude_tags=deleted;spam
+
+[maildir]
+# Read, replied and flagged follow the server
+synchronize_flags=true

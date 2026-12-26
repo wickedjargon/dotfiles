@@ -131,6 +131,9 @@ alacritty                # GPU-accelerated terminal emulator
 nm-connection-editor     # Network connection editor
 transmission-gtk         # BitTorrent client
 thunderbird              # Email client
+notmuch                  # Email indexer, search and tagging
+elpa-notmuch             # Emacs interface for notmuch
+isync                    # IMAP mail sync (provides mbsync, fetches mail for notmuch)
 djview4                  # DjVu document viewer
 qtpass                   # GUI for pass
 seahorse                 # GUI for keyrings and GPG/SSH keys

@@ -211,6 +211,7 @@ flash in the echo area."
                    fff-emacs-completion
                    fff-emacs-git
                    fff-emacs-apps
+                   fff-emacs-email
                    fff-emacs-project
                    fff-emacs-docs
                    fff-emacs-shell

@@ -205,11 +205,11 @@ def test_schedule_is_grouped_by_day_without_past_events(tmp_path):
         (-1, 1, "nil", "Lunch"), (2, 3, "nil", "Dentist"),
         (22, 23, "nil", "Call"), (48, 49, "nil", "Gym")])
     assert out.split("\n") == [
-        "Today      all day  Trip",
-        "          11:00 AM  Lunch",
-        "           2:00 PM  Dentist",
-        "Tomorrow  10:00 AM  Call",
-        "Sun 27    12:00 PM  Gym"]
+        "Today       all day  Trip",
+        "           11:00 AM  Lunch",
+        "            2:00 PM  Dentist",
+        "Tomorrow   10:00 AM  Call",
+        "Sun Dec 27 12:00 PM  Gym"]
 
 
 def test_schedule_says_when_it_is_empty_long_or_out_of_date(tmp_path):

@@ -243,7 +243,7 @@ Each event is (START END ALL-DAY TITLE); the times are Unix times.")
                   (format-time-string "%F" (encode-time date))))))
     (cond ((equal day (funcall days 0)) "Today")
           ((equal day (funcall days 1)) "Tomorrow")
-          (t (format-time-string "%a %-d" time)))))
+          (t (format-time-string "%a %b %-d" time)))))
 
 (defun fff-home--schedule-lines (&optional now)
   "Return the lines of the schedule as of NOW, a Unix time.
@@ -266,13 +266,13 @@ listed under today."
                            ((equal day (fff-home--schedule-day start now))
                             (format-time-string "%-I:%M %p" start))
                            (t "now"))))
-          (prog1 (concat (funcall comment "%-10s%8s  "
+          (prog1 (concat (funcall comment "%-11s%8s  "
                                   (if (equal day last-day) "" day) time)
                          (truncate-string-to-width title 50 nil nil t))
             (setq last-day day))))
       (seq-take events fff-home-schedule-max))
      (when (> hidden 0)
-       (list (funcall comment "%20s%d more" "" hidden)))
+       (list (funcall comment "%21s%d more" "" hidden)))
      (when (and fff-home--schedule (not events) (not fff-home--schedule-error))
        (list (funcall comment "Nothing scheduled this week")))
      (when fff-home--schedule-error
