@@ -52,3 +52,44 @@ def test_last_buffer_in_a_new_window_goes_to_the_buffer_list_and_back():
     first, second, third = out.split()[:3]
     assert first != "a"
     assert (second, third) == ("a", first)
+
+
+REOPEN_SETUP = """
+      (add-hook 'kill-buffer-hook #'fff-closed-files-record)
+      (setq dir (make-temp-file "reopen" t))
+      (defun file (name)
+        (let ((path (expand-file-name name dir)))
+          (write-region "" nil path nil 'silent)
+          path))
+      (defun reopen ()
+        (condition-case err
+            (progn (fff-reopen-closed-file)
+                   (princ (format "%s " (buffer-name))))
+          (user-error (princ "none "))))"""
+
+
+def test_reopen_closed_file_goes_back_through_the_closed_files():
+    out = run(REOPEN_SETUP + """
+      (dolist (name '("a" "b" "c"))
+        (find-file (file name))
+        (kill-buffer))
+      (dotimes (_ 4) (reopen))""")
+    assert out == "c b a none "
+
+
+def test_reopen_closed_file_skips_open_and_deleted_files():
+    out = run(REOPEN_SETUP + """
+      (dolist (name '("a" "b" "c"))
+        (find-file (file name))
+        (kill-buffer))
+      (find-file (file "c"))
+      (delete-file (expand-file-name "b" dir))
+      (reopen)""")
+    assert out == "a "
+
+
+def test_reopen_closed_file_ignores_buffers_no_window_showed():
+    out = run(REOPEN_SETUP + """
+      (kill-buffer (find-file-noselect (file "unseen")))
+      (reopen)""")
+    assert out == "none "

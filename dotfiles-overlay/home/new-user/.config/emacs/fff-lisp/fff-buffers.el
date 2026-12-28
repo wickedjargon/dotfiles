@@ -32,6 +32,33 @@ that one too, since the window has then shown two."
   (interactive)
   (kill-buffer (current-buffer)))
 
+(defvar fff-closed-files nil
+  "Files whose buffers were killed in this session, most recent first.")
+
+(defun fff-closed-files-record ()
+  "Add the current buffer's file to `fff-closed-files'.
+For `kill-buffer-hook'.  Only a buffer that a window has shown counts:
+packages open and kill file buffers that I never see."
+  (when (and buffer-file-name (> buffer-display-count 0))
+    (setq fff-closed-files
+          (cons buffer-file-name
+                (delete buffer-file-name fff-closed-files)))))
+
+(defun fff-reopen-closed-file ()
+  "Reopen the file closed most recently, as Ctrl+Shift+T does in VS Code.
+Again reopens the one closed before it.  Files that are open again, or
+no longer exist, are skipped.  A buried buffer is not closed."
+  (interactive)
+  (let (file)
+    (while (and fff-closed-files (not file))
+      (let ((candidate (pop fff-closed-files)))
+        (when (and (not (get-file-buffer candidate))
+                   (file-exists-p candidate))
+          (setq file candidate))))
+    (if file
+        (find-file file)
+      (user-error "No closed file to reopen"))))
+
 (defun fff-save-and-bury-buffer ()
   "save and kill buffer"
   (interactive)

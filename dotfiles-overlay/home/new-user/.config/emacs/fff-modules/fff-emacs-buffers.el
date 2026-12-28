@@ -131,6 +131,10 @@ since the header line shows one path only."
   (tab-bar-new-tab-to 'rightmost)
   (tab-bar-new-tab-choice 'empty-buffer))
 
+;; For M-x fff-reopen-closed-file.
+(fff-configure
+  (add-hook 'kill-buffer-hook #'fff-closed-files-record))
+
 ;;; Windows / Frames
 
 (use-package windsize :straight t :defer t)

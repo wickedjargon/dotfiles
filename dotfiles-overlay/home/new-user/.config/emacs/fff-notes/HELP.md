@@ -36,6 +36,7 @@ Commands I use often. Run them with `M-x`.
 | `SPC x /` | `fff-open-file-in-root-dir` | Open a file, starting from /                      |
 | `SPC x t` | `fff-open-file-in-tmp`      | Open a file, starting from /tmp                   |
 |           | `fff-copy-file-path`        | Copy the current file's path to the clipboard     |
+|           | `fff-reopen-closed-file`    | Reopen the file closed last, then the one before  |
 
 ## Claude
 
