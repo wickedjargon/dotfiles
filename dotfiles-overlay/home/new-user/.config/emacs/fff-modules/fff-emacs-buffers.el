@@ -165,9 +165,25 @@ since the header line shows one path only."
         (devdocs "rust-book" "The Rust Programming Language")
         (devdocs "rust-by-example" "Rust by Example")
         (command "fff-switch-or-create-claude" "Claude")
+        (command "bookmark-jump" "Bookmarks")
         (mail "tag:inbox and tag:unread" "Email")
         (file "~/.config/emacs/fff-notes/HELP.md" "Help")))
+;; The Bookmarks item asks for a bookmark and goes to it.
+(defvar bookmark-alist)
+(defvar bookmark-watch-bookmark-file)
+(declare-function bookmark-maybe-load-default-file "bookmark")
 
+(defun fff-bookmarks-note ()
+  "Return how many bookmarks there are, for the home page."
+  (require 'bookmark)
+  ;; Another Emacs may have saved the file since: showing the page must not
+  ;; ask whether to read it again.  Opening the item does.
+  (let ((bookmark-watch-bookmark-file nil))
+    (bookmark-maybe-load-default-file))
+  (format "%d saved" (length bookmark-alist)))
+
+
+  (add-to-list 'fff-home-command-notes '("bookmark-jump" . fff-bookmarks-note))
 (with-eval-after-load 'fff-home
   (define-key fff-home-mode-map (kbd "n") #'fff-home-next)
   (define-key fff-home-mode-map (kbd "p") #'fff-home-previous)

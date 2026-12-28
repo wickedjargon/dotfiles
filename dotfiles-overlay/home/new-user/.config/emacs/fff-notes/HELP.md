@@ -52,6 +52,9 @@ Commands I use often. Run them with `M-x`.
 | `SPC x t` | `fff-open-file-in-tmp`      | Open a file, starting from /tmp                   |
 |           | `fff-copy-file-path`        | Copy the current file's path to the clipboard     |
 |           | `fff-reopen-closed-file`    | Reopen the file closed last, then the one before  |
+| `C-x r m` | `bookmark-set`              | Bookmark this place                               |
+| `C-x r b` | `bookmark-jump`             | Go to a bookmark; also on the home page           |
+| `C-x r l` | `list-bookmarks`            | List the bookmarks, to rename or delete them      |
 
 ## Claude
 
