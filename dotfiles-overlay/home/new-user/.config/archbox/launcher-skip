@@ -5,8 +5,10 @@
 # Developer helpers pulled in as dependencies
 cmake-gui.desktop
 jconsole-java-openjdk.desktop
+jconsole-java11-openjdk.desktop
 jconsole-java17-openjdk.desktop
 jshell-java-openjdk.desktop
+jshell-java11-openjdk.desktop
 jshell-java17-openjdk.desktop
 lstopo.desktop
 qv4l2.desktop

@@ -5,12 +5,74 @@
 # win; commands Debian also has are skipped. After editing, from the dotfiles repo:
 #     distrobox enter archbox -- scripts/archbox/archbox-host-commands
 
+# Java (archlinux-java in archbox picks the version)
+jar
+jarsigner
+java
+javac
+javadoc
+javap
+jcmd
+jconsole
+jdb
+jinfo
+jmap
+jps
+jstack
+jstat
+keytool
+gradle
+
+# Android and reverse engineering
+aapt
+aapt2
+aidl
+apksigner
 apktool
-hugo
+baksmali
+d8
+dexdump
 jadx
+jadx-gui
+scrcpy
+smali
+split-select
+zipalign
+
+# Other languages and developer tools
+black
+clang-tidy
+git-lfs
+go
+gofmt
+isort
+node
+npm
+npx
+pyflakes
+rlwrap
+sbcl
+shellcheck
+uv
+uvx
+
+# Documents, files and the rest
+dc
+hugo
 mdbook
 ocrmypdf
-sbcl
-scrcpy
-shellcheck
+ollama
+pigz
+sshpass
+unpigz
 yt-dlp
+
+# GUI apps (also in the app launcher; code has its own script in ~/.local/scripts)
+Telegram
+discord
+google-chrome-stable
+obsidian
+pdfarranger
+rnote
+steam
+youtube-music
