@@ -2,3 +2,6 @@
 __pycache__/
 .pytest_cache/
 /.agent-shell/
+
+# Personal to-do list: names private folders
+/TODO.md
