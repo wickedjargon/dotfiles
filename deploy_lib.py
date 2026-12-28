@@ -50,6 +50,12 @@ def _apt_get_cmd(args):
     # Conffile policy only matters for commands that unpack packages.
     if args[0] in ("install", "upgrade", "dist-upgrade", "full-upgrade"):
         cmd += [
+            # No pty for dpkg: with one, apt puts the terminal it finds on
+            # stdin into raw mode while dpkg runs, and every line this
+            # script prints meanwhile starts where the last one ended
+            # (a staircase across the screen). See also APT_STDIN.
+            "-o",
+            "Dpkg::Use-Pty=0",
             "-o",
             "Dpkg::Options::=--force-confold",
             "-o",
@@ -57,6 +63,11 @@ def _apt_get_cmd(args):
         ]
     cmd += list(args[1:])
     return cmd, env
+
+
+# apt and dpkg never get the terminal as stdin: nothing here is interactive,
+# and they change its settings while they run (see _apt_get_cmd).
+APT_STDIN = subprocess.DEVNULL
 
 
 def apt_get(args, check=True, timeout=1800, quiet=True):
@@ -70,11 +81,12 @@ def apt_get(args, check=True, timeout=1800, quiet=True):
     cmd, env = _apt_get_cmd(args)
     stream = subprocess.DEVNULL if quiet else None
     return subprocess.run(
-        cmd, check=check, env=env, timeout=timeout, stdout=stream, stderr=stream
+        cmd, check=check, env=env, timeout=timeout, stdout=stream, stderr=stream,
+        stdin=APT_STDIN,
     )
 
 
-def run_streaming(cmd, on_line, timeout, env=None, cwd=None):
+def run_streaming(cmd, on_line, timeout, env=None, cwd=None, stdin=None):
     """Run cmd, calling on_line(line) for each line of stdout+stderr as it
     arrives.
 
@@ -90,6 +102,7 @@ def run_streaming(cmd, on_line, timeout, env=None, cwd=None):
         errors="replace",
         env=env,
         cwd=cwd,
+        stdin=stdin,
     )
     timed_out = threading.Event()
 
@@ -131,7 +144,7 @@ def apt_install_batch(packages, on_installed, timeout=3600):
         if m:
             on_installed(m.group(1))
 
-    run_streaming(cmd, on_line, timeout, env=env)
+    run_streaming(cmd, on_line, timeout, env=env, stdin=APT_STDIN)
 
 
 def get_user_home(username):
@@ -965,6 +978,7 @@ def install_packages(packages, tui, start_row):
                     ["dpkg", "--configure", "-a"],
                     env=dict(os.environ, DEBIAN_FRONTEND="noninteractive"),
                     capture_output=True,
+                    stdin=APT_STDIN,
                     timeout=1800,
                 )
             except subprocess.TimeoutExpired as e2:

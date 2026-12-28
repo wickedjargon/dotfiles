@@ -42,6 +42,21 @@ class TestRunStreaming(unittest.TestCase):
             deploy_lib.run_streaming(["sleep", "30"], lambda _: None, timeout=0.5)
 
 
+class TestAptStdin(unittest.TestCase):
+    @patch("subprocess.run", return_value=MagicMock(returncode=0))
+    def test_apt_get_never_gets_the_terminal(self, mock_run):
+        deploy_lib.apt_get(["install", "-y", "x"])
+        cmd = mock_run.call_args.args[0]
+        self.assertEqual(mock_run.call_args.kwargs["stdin"], subprocess.DEVNULL)
+        self.assertIn("Dpkg::Use-Pty=0", cmd)
+        self.assertEqual(cmd[:2], ["apt-get", "install"])
+
+    @patch("subprocess.run", return_value=MagicMock(returncode=0))
+    def test_no_pty_option_for_commands_that_unpack_nothing(self, mock_run):
+        deploy_lib.apt_get(["update"])
+        self.assertEqual(mock_run.call_args.args[0], ["apt-get", "update"])
+
+
 class TestAptBatch(unittest.TestCase):
     def setUp(self):
         self.tui = MagicMock()
@@ -59,8 +74,12 @@ class TestAptBatch(unittest.TestCase):
         self.is_package_installed.side_effect = lambda p: p in self.installed
 
     def test_batch_success_shows_each_listed_package_once(self):
-        def fake_stream(cmd, on_line, timeout, env=None):
+        def fake_stream(cmd, on_line, timeout, env=None, stdin=None):
             self.assertNotIn("old", cmd)
+            # apt must not get the terminal: it puts it into raw mode while
+            # dpkg runs, which staircases this script's progress lines.
+            self.assertEqual(stdin, subprocess.DEVNULL)
+            self.assertIn("Dpkg::Use-Pty=0", cmd)
             for line in ("Setting up libdep:amd64 (1) ...\n",
                          "Setting up b (2) ...\n",
                          "Setting up a (1) ...\n"):
@@ -86,7 +105,7 @@ class TestAptBatch(unittest.TestCase):
         self.assertEqual(shown(self.tui), ["Installing Package 1/1: virtual-pkg"])
 
     def test_batch_failure_falls_back_per_package(self):
-        def fail(cmd, on_line, timeout, env=None):
+        def fail(cmd, on_line, timeout, env=None, stdin=None):
             on_line("Setting up a (1) ...\n")  # finished before the failure
             self.installed.add("a")
             raise subprocess.CalledProcessError(100, cmd)
