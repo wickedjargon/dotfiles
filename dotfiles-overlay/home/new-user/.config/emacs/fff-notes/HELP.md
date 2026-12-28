@@ -50,6 +50,27 @@ Commands I use often. Run them with `M-x`.
 |           | `agent-shell-restart`                     | Clear the conversation: restart the shell in the same project |
 |           | `agent-shell-resume-session`              | Resume an earlier session                       |
 
+## Code
+
+| Key       | Command                              | What it does                                               |
+|-----------|--------------------------------------|------------------------------------------------------------|
+| `K`       | `eldoc-doc-buffer`                   | Show the full documentation of the symbol under the cursor |
+|           | `eldoc`                              | Show its short documentation in the echo area              |
+| `C-h`     | `fff-corfu-documentation`            | Show the documentation of the selected completion          |
+| `g d`     | `xref-find-definitions`              | Go to the definition, in libraries too                     |
+| `g D`     | `xref-find-definitions-other-window` | Go to the definition, in another window                    |
+| `M-,`     | `xref-go-back`                       | Go back to where I was                                     |
+| `g r`     | `xref-find-references`               | List every use of the symbol                               |
+|           | `xref-find-apropos`                  | Find symbols of the project by name                        |
+|           | `eglot-find-typeDefinition`          | Go to the definition of the symbol's type                  |
+|           | `eglot-find-implementation`          | Go to the implementations of a trait or method             |
+| `SPC i m` | `consult-imenu`                      | Jump to a function or type in this file                    |
+|           | `eglot-code-actions`                 | List the fixes and refactorings offered here               |
+|           | `eglot-rename`                       | Rename the symbol everywhere                               |
+|           | `consult-flymake`                    | Pick an error or warning in this file                      |
+|           | `flymake-show-project-diagnostics`   | List the errors and warnings of the project                |
+| `SPC i p` | `fff-playground`                     | Open a file to write and run code in                       |
+
 ## Devdocs
 
 From anywhere:
