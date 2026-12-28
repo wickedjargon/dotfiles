@@ -273,6 +273,7 @@
   "t t" #'fff-switch-or-create-terminal
   "t T" #'fff-open-new-terminal
   "t p" #'terminal-here
+  "t P" #'fff-terminal-here-project-root
 
   ;; claude code
   "g g" #'fff-switch-or-create-claude

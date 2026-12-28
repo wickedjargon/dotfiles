@@ -215,6 +215,18 @@ Change it with `fff-set-terminal'.")
         (switch-to-buffer buffer)
       (fff-open-new-terminal))))
 
+(declare-function fff-project-root "fff-ui" (dir))
+(declare-function terminal-here "terminal-here" (&optional inner-command))
+
+(defun fff-terminal-here-project-root ()
+  "Launch the terminal program in the project root.
+Outside a project, launch it in the current directory, as
+`terminal-here' does."
+  (interactive)
+  (let ((default-directory (or (fff-project-root default-directory)
+                               default-directory)))
+    (terminal-here)))
+
 
 ;;;; Eshell
 
