@@ -54,7 +54,7 @@
 ;;; Code:
 
 (require 'seq)
-(require 'fff-ui)                       ; `fff-project-root' and the like
+(require 'fff-ui)                       ; `fff-short-path' and the like
 
 (defvar devdocs--stack)
 (declare-function devdocs--doc-metadata "devdocs")
@@ -144,15 +144,15 @@ redraw the page."
 
 (defun fff-home--path-label (name)
   "Return the file or directory NAME as the header line shows a path.
-From the root of its project, or else abbreviated (~/...), with the
-parts joined by \" › \".  Only the separator is the header line's: the
-text is plain, with no faces."
+That is `fff-short-path': from the root of its project, or else from
+the directory in `fff-base-directory' that holds it, or else abbreviated
+(~/...), with the parts joined by \" › \".  Only the separator is the
+header line's: the text is plain, with no faces."
   (let* ((name (directory-file-name (expand-file-name name)))
          (root (fff-project-root (if (file-directory-p name)
                                      name
                                    (file-name-directory name))))
-         (path (or (and root (fff-project-short-path name root))
-                   (abbreviate-file-name name)))
+         (path (fff-short-path name root))
          (parts (split-string path "/" t))
          ;; Keep the leading slash of an absolute path as its own part.
          (parts (if (string-prefix-p "/" path) (cons "/" parts) parts)))

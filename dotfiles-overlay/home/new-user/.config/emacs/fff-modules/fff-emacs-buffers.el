@@ -34,13 +34,13 @@
           (".*" "xdg-open")))
   :config
   (add-hook 'dired-mode-hook #'dired-hide-details-mode)
-  ;; Project helpers `fff-project-root' / `fff-project-short-path' live in
-  ;; fff-lisp/fff-ui.el; the header line for file buffers uses the same pair.
+  ;; `fff-project-root' and `fff-short-path' live in fff-lisp/fff-ui.el;
+  ;; the header line for file buffers uses the same pair.
   (defun fff-dired-apply-short-headers (&rest _)
     "Rewrite Dired directory headers to short labels.
-Project-relative inside a project, else relative to home with ~/, else
-the absolute path as it is: the same three forms as the header line of
-file buffers.  Only the display changes: the buffer text keeps the
+Project-relative inside a project, else from its directory in
+`fff-base-directory', else relative to home with ~/, else the absolute
+path as it is: the same forms as the header line of file buffers.  Only the display changes: the buffer text keeps the
 absolute path that Dired's subdir functions read."
     (when (derived-mode-p 'dired-mode)
       (let ((root (fff-project-root default-directory)))
@@ -50,8 +50,7 @@ absolute path that Dired's subdir functions read."
             ;; Same header pattern Dired uses, so names with colons work.
             (while (re-search-forward "^  \\(/.*\\):$" nil t)
               (let* ((dir (match-string-no-properties 1))
-                     (label (or (and root (fff-project-short-path dir root))
-                                (abbreviate-file-name dir))))
+                     (label (fff-short-path dir root)))
                 (unless (string= label dir)
                   (put-text-property (match-beginning 1) (match-end 0)
                                      'display (concat label ":"))))))))))
@@ -165,9 +164,10 @@ since the header line shows one path only."
         (devdocs "rust-book" "The Rust Programming Language")
         (devdocs "rust-by-example" "Rust by Example")
         (command "fff-switch-or-create-claude" "Claude")
-        (command "bookmark-jump" "Bookmarks")
         (mail "tag:inbox and tag:unread" "Email")
+        (command "bookmark-jump" "Bookmarks")
         (file "~/.config/emacs/fff-notes/HELP.md" "Help")))
+
 ;; The Bookmarks item asks for a bookmark and goes to it.
 (defvar bookmark-alist)
 (defvar bookmark-watch-bookmark-file)
@@ -182,9 +182,8 @@ since the header line shows one path only."
     (bookmark-maybe-load-default-file))
   (format "%d saved" (length bookmark-alist)))
 
-
-  (add-to-list 'fff-home-command-notes '("bookmark-jump" . fff-bookmarks-note))
 (with-eval-after-load 'fff-home
+  (add-to-list 'fff-home-command-notes '("bookmark-jump" . fff-bookmarks-note))
   (define-key fff-home-mode-map (kbd "n") #'fff-home-next)
   (define-key fff-home-mode-map (kbd "p") #'fff-home-previous)
   (define-key fff-home-mode-map (kbd "C-n") #'fff-home-next)

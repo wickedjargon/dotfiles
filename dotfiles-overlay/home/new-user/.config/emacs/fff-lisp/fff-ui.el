@@ -372,6 +372,24 @@ not under ROOT."
            (concat base "/" (substring p (1+ (length r)))))
           (t nil))))
 
+(defvar fff-base-directory "~/d/"
+  "Directory whose subdirectories count as projects when a path is shown.
+A path in one of them, but in no project, is shown from that
+subdirectory: ~/d/books/a.pdf as books/a.pdf.")
+
+(defun fff-short-path (path root)
+  "Return the short form of PATH that the header line shows.
+From ROOT, the root of its project (see `fff-project-short-path'); with
+ROOT nil, or PATH not under it, from the subdirectory of
+`fff-base-directory' that holds PATH; or else abbreviated (~/...).  The
+home page and Dired's directory headers show paths the same way."
+  (let ((path (directory-file-name (expand-file-name path)))
+        (base (expand-file-name (file-name-as-directory fff-base-directory))))
+    (or (and root (fff-project-short-path path root))
+        (and (string-prefix-p base path)
+             (substring path (length base)))
+        (abbreviate-file-name path))))
+
 ;;;; Header line (project-relative file path)
 
 (defvar-local fff-header-line--path nil
@@ -468,9 +486,8 @@ buffer by `fff-global-header-line-mode'."
              (remove-from-invisibility-spec 'fff-dired-top-header))
     (setq-local fff-header-line--path
                 (when-let* ((target (fff-header-line--target)))
-                  (or (when-let* ((root (fff-project-root default-directory)))
-                        (fff-project-short-path target root))
-                      (abbreviate-file-name target))))
+                  (fff-short-path target
+                                  (fff-project-root default-directory))))
     (setq-local fff-header-line--remap
                 (face-remap-add-relative 'header-line 'fff-header-line))
     ;; The header line names the buffer, so the modeline need not.
