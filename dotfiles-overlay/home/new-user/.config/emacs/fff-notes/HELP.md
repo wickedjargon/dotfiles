@@ -21,7 +21,7 @@ Commands I use often. Run them with `M-x`.
 | Key       | Command                         | What it does                                         |
 |-----------|---------------------------------|------------------------------------------------------|
 |           | `dictionary-search`             | Look up a word, the one under the cursor by default  |
-|           | `dictionary-lookup-definition`  | Look up the word under the cursor at once            |
+|           | `dictionary-lookup-definition`  | Show the definition of the word under the cursor     |
 |           | `dictionary-match-words`        | Find words by pattern, such as a prefix              |
 | `z=`      | `ispell-word`                   | Check the spelling of the word under the cursor      |
 |           | `ispell`                        | Check the spelling of the selection or the buffer    |
