@@ -39,10 +39,28 @@
   (add-hook 'prog-mode-hook #'hs-minor-mode)              ;; let me toggle shrink and expansion of code blocks
   (add-hook 'minibuffer-setup-hook #'cursor-intangible-mode)
 
-  ;; Code wraps long lines at word boundaries (so does Markdown, in
-  ;; fff-emacs-writing.el).  Everything else truncates: see
-  ;; `truncate-lines' below.
-  (add-hook 'prog-mode-hook #'visual-line-mode)
+  ;; Code and prose wrap long lines at word boundaries, and the wrapped
+  ;; part keeps the line's indentation, as in VS Code (`fff-wrap-lines', in
+  ;; fff-ui.el).  `text-mode' covers Markdown and writing email.
+  ;; Everything else truncates (see `truncate-lines' below), except modes
+  ;; that wrap by themselves, such as notmuch-show, and Devdocs
+  ;; (fff-emacs-docs.el).
+  (dolist (hook '(prog-mode-hook text-mode-hook conf-mode-hook help-mode-hook))
+    (add-hook hook #'fff-wrap-lines))
+  ;; These wrap too, with no indentation: ERC indents its own messages.
+  (dolist (hook '(messages-buffer-mode-hook erc-mode-hook))
+    (add-hook hook #'visual-line-mode))
+  ;; *Messages* exists before its hook is set.
+  (with-current-buffer (messages-buffer)
+    (visual-line-mode 1))
+  ;; So does *scratch*, which is in `fundamental-mode': that has no hook, and
+  ;; Emacs sets it again after loading the config.  The commands that make
+  ;; scratch buffers (fff-buffers.el) wrap theirs.
+  (add-hook 'emacs-startup-hook
+            (lambda ()
+              (when-let* ((buffer (get-buffer "*scratch*")))
+                (with-current-buffer buffer
+                  (fff-wrap-lines)))))
 
   ;; make elpa and straight files read-only
   (add-hook 'find-file-hook
@@ -122,7 +140,7 @@
   (setq inhibit-startup-message t)                        ;; no splash screen
   (setq use-short-answers t)                              ;; just type `y`, not `yes`
   (blink-cursor-mode -1)                                  ;; don't blink my cursor
-  (set-default 'truncate-lines t)                         ;; long lines run off the edge (Dired, lists, logs...); code and Markdown wrap instead
+  (set-default 'truncate-lines t)                         ;; long lines run off the edge (Dired, lists, logs...); code and prose wrap instead
   (setq custom-file (locate-user-emacs-file "custom.el")) ;; separate custom.el file
   (when (file-exists-p custom-file) (load custom-file))   ;; when it exists, load it
   (setq initial-scratch-message "")                       ;; no message on scratch buffer

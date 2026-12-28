@@ -37,6 +37,12 @@ overlap; the others are listed after it."
       (global-display-line-numbers-mode +1)
       (message "centered window mode off"))))
 
+(defun fff-wrap-lines ()
+  "Wrap the long lines of this buffer at word boundaries.
+The wrapped part of a line keeps the line's indentation."
+  (visual-line-mode 1)
+  (visual-wrap-prefix-mode 1))
+
 ;; Global font size: unlike `text-scale-increase' (one buffer only), these
 ;; change the `default' face itself, so every buffer, the modeline and the
 ;; minibuffer all follow.  SPC + / SPC _ / SPC ), next to the per-buffer

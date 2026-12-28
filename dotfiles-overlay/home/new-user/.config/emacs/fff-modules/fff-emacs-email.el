@@ -24,6 +24,9 @@
   :custom
   (message-send-mail-function #'smtpmail-send-it)
   (message-kill-buffer-on-exit t)
+  ;; No line breaks while typing: they are sent, and look ragged on phones.
+  ;; Long lines wrap on screen instead (`text-mode-hook').
+  (message-fill-column nil)
   :config
   (setq user-mail-address "email@mrff.io")
   ;; My name is not in the dotfiles: it is git's user.name, in

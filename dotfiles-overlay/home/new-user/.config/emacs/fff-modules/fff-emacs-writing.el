@@ -14,7 +14,6 @@
 ;; here and in fff-lisp/fff-text.el would need porting.
 (use-package markdown-mode
   :straight (:host github :repo "jrblevin/markdown-mode")
-  :hook (markdown-mode . visual-line-mode)
   :custom
   ;; No checkbox buttons: a button toggles on RET and on a click.
   ;; C-c C-c toggles instead.

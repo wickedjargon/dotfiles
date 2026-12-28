@@ -76,6 +76,8 @@ that one too, since the window has then shown two."
   (kill-new (buffer-name))
   (message "Buffer name '%s' copied to the kill ring." (buffer-name)))
 
+(declare-function fff-wrap-lines "fff-ui" ())
+
 (defun fff-tab-bar-new-tab (name)
   "Open a new tab named NAME, showing a new scratch buffer.
 An explicit name stays put; unnamed tabs are named after their buffer and
@@ -86,7 +88,8 @@ change as it does.  An empty NAME gives \"Tab N\"."
                 name)))
     (tab-new)
     (tab-bar-rename-tab name)
-    (switch-to-buffer (generate-new-buffer "*scratch*"))))
+    (switch-to-buffer (generate-new-buffer "*scratch*"))
+    (fff-wrap-lines)))
 
 (defun fff-tab-bar-left ()
   "Select the tab to the left; at the first tab, stay there."
@@ -153,12 +156,14 @@ a fixed name instead of following its buffer."
           (switch-to-buffer max-buffer)
         (progn
           (switch-to-buffer (get-buffer-create "*scratch*"))
-          (fundamental-mode))))))
+          (fundamental-mode)
+          (fff-wrap-lines))))))
 
 (defun fff-switch-to-new-scratch-buffer ()
   (interactive)
   (let ((new-buffer-name (generate-new-buffer-name "*scratch*")))
-    (switch-to-buffer new-buffer-name)))
+    (switch-to-buffer new-buffer-name)
+    (fff-wrap-lines)))
 
 
 ;;;; Window Management
