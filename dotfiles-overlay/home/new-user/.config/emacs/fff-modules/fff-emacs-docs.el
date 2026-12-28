@@ -287,6 +287,21 @@ examples need can be added to it.")
        (file-in-directory-p file (expand-file-name "src/bin/"
                                                    fff-rust-examples-dir))))
 
+(defun fff-rust-examples--make-project ()
+  "Make the scratch Cargo project if it, or a part of it, is missing."
+  (let* ((root (file-name-as-directory
+                (expand-file-name fff-rust-examples-dir)))
+         (manifest (expand-file-name "Cargo.toml" root))
+         ;; `project-vc-extra-root-markers' has this name: it makes the
+         ;; directory a project, which Eglot starts the server in.
+         (marker (expand-file-name ".project" root)))
+    (make-directory (expand-file-name "src/bin/" root) t)
+    (unless (file-exists-p manifest)
+      (write-region "[package]\nname = \"rust-examples\"\nversion = \"0.0.0\"\n\
+edition = \"2024\"\n\n[dependencies]\n" nil manifest nil 'silent))
+    (unless (file-exists-p marker)
+      (write-region "" nil marker nil 'silent))))
+
 (defun fff-rust-examples--file (name code)
   "Write CODE to the example file NAME.rs and return the file's name.
 Make the scratch project first if it is missing, and delete the
@@ -294,19 +309,12 @@ examples that no buffer visits."
   (let* ((root (file-name-as-directory
                 (expand-file-name fff-rust-examples-dir)))
          (bin (expand-file-name "src/bin/" root))
-         (manifest (expand-file-name "Cargo.toml" root))
-         ;; `project-vc-extra-root-markers' has this name: it makes the
-         ;; directory a project, which Eglot starts the server in.
-         (marker (expand-file-name ".project" root))
          (file (expand-file-name (concat name ".rs") bin)))
-    (make-directory bin t)
-    (unless (file-exists-p manifest)
-      (write-region "[package]\nname = \"rust-examples\"\nversion = \"0.0.0\"\n\
-edition = \"2024\"\n\n[dependencies]\n" nil manifest nil 'silent))
-    (unless (file-exists-p marker)
-      (write-region "" nil marker nil 'silent))
+    (fff-rust-examples--make-project)
+    ;; The playground is not an example: it stays (see `fff-playground').
     (dolist (old (directory-files bin t "\\.rs\\'"))
-      (unless (or (equal old file) (get-file-buffer old))
+      (unless (or (equal old file) (get-file-buffer old)
+                  (equal (file-name-base old) "playground"))
         (delete-file old)))
     ;; Start from the book's version: drop a copy that is still open.
     (when-let* ((buffer (get-file-buffer file)))
@@ -365,6 +373,106 @@ with no file."
       (setq-local make-backup-files nil)
       (fff-devdocs-example-mode 1))
     (pop-to-buffer buffer)))
+
+;; A playground: a file to try code of my own in, as an example from a
+;; book is tried in its copy.  SPC i p (fff-playground) goes to it; C-c
+;; C-c, C-c c and SPC c c run it with quickrun.  It is one file for each
+;; language, kept from one visit to the next, and saved like any file.
+;; The Rust one is in the scratch Cargo project, for Eglot.
+(defvar fff-playground-languages
+  `(("rust"
+     ,(expand-file-name "src/bin/playground.rs" fff-rust-examples-dir)
+     "fn main() {\n    $0\n}\n"
+     fff-rust-examples--make-project)
+    ("python" "~/.cache/playground/playground.py" "$0\n")
+    ("c" "~/.cache/playground/playground.c"
+     "#include <stdio.h>\n\nint main(void)\n{\n    $0\n    return 0;\n}\n"))
+  "The playground of each language, as (LANGUAGE FILE TEMPLATE [SETUP]).
+`fff-playground' visits FILE.  A new or empty FILE starts as TEMPLATE,
+with the cursor where it has $0.  SETUP, when given, is a function
+called with no arguments before FILE is visited, to make what the file
+needs around it.")
+
+(defvar fff-playground-history nil
+  "The languages given to `fff-playground', the latest first.")
+
+(defun fff-playground-file-p (file)
+  "Non-nil if FILE is a playground of `fff-playground-languages'."
+  (and file
+       ;; By name: the file may not exist yet, on the first visit.
+       (seq-some (lambda (entry)
+                   (equal (expand-file-name file)
+                          (expand-file-name (nth 1 entry))))
+                 fff-playground-languages)))
+
+(defvar-keymap fff-playground-mode-map
+  :doc "Keys for a playground file."
+  "C-c C-c" #'quickrun)
+
+(define-minor-mode fff-playground-mode
+  "Minor mode for a playground file: \\[quickrun] runs it."
+  :lighter " Playground")
+
+(fff-set-run-key 'fff-playground-mode fff-playground-mode-map #'quickrun)
+
+(defun fff-playground--turn-on ()
+  "Turn on `fff-playground-mode' if this buffer visits a playground."
+  (when (fff-playground-file-p buffer-file-name)
+    ;; No backup files beside it.
+    (setq-local make-backup-files nil)
+    (fff-playground-mode 1)))
+
+;; On every visit, not only through `fff-playground': the file is also
+;; reached by name, and from the list of recent files.
+(add-hook 'find-file-hook #'fff-playground--turn-on)
+
+(defun fff-playground--language (ask)
+  "The language for `fff-playground' to use.
+That of the devdocs document being read, when it has a playground; else
+the one used last.  Ask when there is neither, or when ASK is non-nil."
+  (let ((names (mapcar #'car fff-playground-languages))
+        (doc (and (derived-mode-p 'devdocs-mode)
+                  (car (bound-and-true-p devdocs-current-docs)))))
+    (or (and (not ask)
+             ;; A document is named for its language, with more after
+             ;; it or not: rust_book, python~3.13, c.  Not css for c.
+             (or (and doc (seq-find (lambda (name)
+                                      (string-match-p
+                                       (concat "\\`" (regexp-quote name)
+                                               "\\(?:[^a-z]\\|\\'\\)")
+                                       doc))
+                                    names))
+                 (car (member (car fff-playground-history) names))))
+        (completing-read "Playground language: " names nil t nil
+                         'fff-playground-history
+                         (car fff-playground-history)))))
+
+(defun fff-playground (language)
+  "Go to the playground of LANGUAGE: a file to write and run code in.
+Run it \\<fff-playground-mode-map>with \\[quickrun].  The file is kept: it is
+as it was left, and starts from a template only when new or empty.
+
+LANGUAGE is one of `fff-playground-languages'.  It is that of the
+devdocs document being read, when called from one; else the language
+used last.  With a prefix argument, or with neither to go by, ask."
+  (interactive (list (fff-playground--language current-prefix-arg)))
+  (pcase-let ((`(,_ ,file ,template ,setup)
+               (or (assoc language fff-playground-languages)
+                   (user-error "No playground for %s" language))))
+    (add-to-history 'fff-playground-history language)
+    (setq file (expand-file-name file))
+    (if setup
+        (funcall setup)
+      (make-directory (file-name-directory file) t))
+    (pop-to-buffer (find-file-noselect file))
+    (when (= (buffer-size) 0)
+      (insert template)
+      (goto-char (point-min))
+      (when (search-forward "$0" nil t)
+        (replace-match "" t t))
+      ;; Saved at once: a language server reads the file, not the buffer,
+      ;; when it first looks at the project.
+      (save-buffer))))
 
 (use-package quickrun :straight t :defer t
   :config
