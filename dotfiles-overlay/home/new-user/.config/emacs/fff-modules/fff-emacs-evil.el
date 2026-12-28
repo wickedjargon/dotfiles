@@ -263,14 +263,8 @@
   "i i" #'fff-switch-to-scratch-buffer
   "i I" #'fff-switch-to-new-scratch-buffer
 
-  ;; a file to write and run code in
-  "i p" #'fff-playground
-
   ;; imenu
   "i m" #'consult-imenu
-
-  ;; check the spelling of the word at point
-  "i w" #'ispell-word
 
   ;; terminal / shell
   "t t" #'fff-switch-or-create-terminal

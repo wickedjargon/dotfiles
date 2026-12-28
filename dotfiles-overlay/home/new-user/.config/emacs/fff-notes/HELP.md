@@ -23,7 +23,7 @@ Commands I use often. Run them with `M-x`.
 |           | `dictionary-search`             | Look up a word, the one under the cursor by default  |
 |           | `dictionary-lookup-definition`  | Look up the word under the cursor at once            |
 |           | `dictionary-match-words`        | Find words by pattern, such as a prefix              |
-| `SPC i w` | `ispell-word`                   | Check the spelling of the word under the cursor      |
+| `z=`      | `ispell-word`                   | Check the spelling of the word under the cursor      |
 |           | `ispell`                        | Check the spelling of the selection or the buffer    |
 |           | `flyspell-mode`                 | Mark misspelled words while typing                   |
 | `SPC s s` | `fff-speak`                     | Read the selection or paragraph aloud; again to stop |
@@ -84,7 +84,7 @@ Commands I use often. Run them with `M-x`.
 |           | `eglot-rename`                       | Rename the symbol everywhere                               |
 |           | `consult-flymake`                    | Pick an error or warning in this file                      |
 |           | `flymake-show-project-diagnostics`   | List the errors and warnings of the project                |
-| `SPC i p` | `fff-playground`                     | Open a file to write and run code in                       |
+|           | `fff-playground`                     | Open a file to write and run code in                       |
 
 ## Devdocs
 

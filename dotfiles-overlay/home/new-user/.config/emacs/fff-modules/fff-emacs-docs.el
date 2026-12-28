@@ -375,8 +375,8 @@ with no file."
     (pop-to-buffer buffer)))
 
 ;; A playground: a file to try code of my own in, as an example from a
-;; book is tried in its copy.  SPC i p (fff-playground) goes to it; C-c
-;; C-c, C-c c and SPC c c run it with quickrun.  It is one file for each
+;; book is tried in its copy.  M-x fff-playground goes to it;
+;; C-c C-c, C-c c and SPC c c run it with quickrun.  It is one file for each
 ;; language, kept from one visit to the next, and saved like any file.
 ;; The Rust one is in the scratch Cargo project, for Eglot.
 (defvar fff-playground-languages

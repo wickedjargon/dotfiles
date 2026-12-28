@@ -387,7 +387,7 @@ built-in `:vc` keyword (the `vc-use-package` add-on is only for Emacs
 
 ### Spell-check the parts of camelCase words
 
-Discussed 2026-12-25, not decided. `ispell-word` (`SPC i w`, `z=`)
+Discussed 2026-12-25, not decided. `ispell-word` (`z=`)
 already checks `word_count` and `word-count` part by part. A camelCase
 name is checked as one word, so a correct `wordCount` is flagged.
 Aspell can split it:
