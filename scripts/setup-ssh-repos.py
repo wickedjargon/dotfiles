@@ -157,6 +157,33 @@ def convert_repo(repo_path):
         return 'failed'
 
 
+# Where the clones live: (directory, how many levels below it to look).
+# Depth 0 is the directory itself.
+SEARCH_PATHS = [
+    (Path.home() / 'd' / 'projects', 2),   # projects and projects/archive
+    (Path.home() / '.local' / 'src', 1),
+    (Path.home() / 'dotfiles', 0),
+]
+
+
+def find_repos(search_paths=None):
+    """Return the git repos in the search paths, sorted, each once."""
+    repos = set()
+    for base, depth in (SEARCH_PATHS if search_paths is None else search_paths):
+        level = [base]
+        for _ in range(depth + 1):
+            below = []
+            for path in level:
+                if not path.is_dir() or path.is_symlink():
+                    continue
+                if (path / '.git').is_dir():
+                    repos.add(path)
+                else:
+                    below.extend(p for p in path.iterdir() if not p.name.startswith('.'))
+            level = below
+    return sorted(repos)
+
+
 def main():
     print_section("SSH Repository Setup Script")
     print()
@@ -198,29 +225,14 @@ def main():
     repos_skipped = 0
     repos_failed = 0
 
-    # Wickedjargon repos to look for
-    repo_names = ['.emacs.d']
-
-    # Search locations
-    search_paths = [
-        Path.home() / '.local' / 'src',
-        Path.home()
-    ]
-
-    for search_path in search_paths:
-        if not search_path.exists():
-            continue
-
-        for repo_name in repo_names:
-            repo_path = search_path / repo_name
-            if repo_path.is_dir():
-                result = convert_repo(repo_path)
-                if result == 'converted':
-                    repos_converted += 1
-                elif result == 'already_ssh':
-                    repos_skipped += 1
-                elif result == 'failed':
-                    repos_failed += 1
+    for repo_path in find_repos():
+        result = convert_repo(repo_path)
+        if result == 'converted':
+            repos_converted += 1
+        elif result == 'already_ssh':
+            repos_skipped += 1
+        elif result == 'failed':
+            repos_failed += 1
 
     # Summary
     print_section("Summary")
