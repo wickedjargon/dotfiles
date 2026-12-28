@@ -95,6 +95,49 @@ read as the default."
                                  (equal (alist-get 'name entry) name))
                                entries))))
 
+;; A bookmark (C-x r m) in a devdocs buffer holds the page, but not the
+;; place on it.  Save that too, and go there on a jump (C-x r b).
+(declare-function bookmark-prop-get "bookmark" (bookmark-name-or-record prop))
+
+(defun fff-devdocs-bookmark-add-place (record)
+  "Return the bookmark RECORD of a devdocs page with the cursor's place.
+That is the position, and the text there: lines break elsewhere when the
+window has another width, and then the position is off."
+  (append record
+          `((position . ,(point))
+            (fff-text . ,(buffer-substring-no-properties
+                          (point) (min (point-max) (+ (point) 80)))))))
+
+(defun fff-devdocs-go-to-place (position text)
+  "Go to TEXT on this page, where it is nearest to POSITION.
+To POSITION itself if TEXT is not on the page.  The home page uses this
+too, to open a book where I stopped reading it (fff-lisp/fff-home.el)."
+  (let* ((words (split-string (or text "")))
+         (case-fold-search nil)
+         (best nil))
+    (when words
+      (save-excursion
+        (goto-char (point-min))
+        (while (re-search-forward
+                (mapconcat #'regexp-quote words "[ \t\n]+") nil t)
+          (when (or (null best)
+                    (< (abs (- (match-beginning 0) position))
+                       (abs (- best position))))
+            (setq best (match-beginning 0))))))
+    (goto-char (or best (min position (point-max))))))
+
+(defun fff-devdocs-bookmark-go-to-place (bookmark)
+  "Go to the place on the page that BOOKMARK holds, if it has one.
+It is the saved text, where it is nearest to the saved position."
+  (when-let* ((position (bookmark-prop-get bookmark 'position)))
+    (fff-devdocs-go-to-place position (bookmark-prop-get bookmark 'fff-text))))
+
+(with-eval-after-load 'devdocs
+  (advice-add 'devdocs--make-bookmark :filter-return
+              #'fff-devdocs-bookmark-add-place)
+  (advice-add 'devdocs--bookmark-handler :after
+              #'fff-devdocs-bookmark-go-to-place))
+
 ;; Run the code examples of a Rust book from its devdocs page.  With
 ;; the cursor anywhere in an example, either
 ;;   C-c C-c  (fff-devdocs-run-block)   compile and run it as it is, or
