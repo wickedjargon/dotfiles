@@ -90,9 +90,6 @@
 
 (use-package elisp-mode
   :ensure nil
-  ;; Define your binding specifically for the interaction mode (scratch buffer)
-  :bind (:map lisp-interaction-mode-map
-              ("C-j" . fff-elisp-eval-and-print-last-sexp))
   :init
   (defun fff-emacs-lisp-mode-setup ()
     "Custom setup for `emacs-lisp-mode`."

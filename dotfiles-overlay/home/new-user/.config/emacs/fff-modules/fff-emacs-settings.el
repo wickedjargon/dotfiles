@@ -98,8 +98,7 @@
   (global-set-key (kbd "C-g")  #'fff-keyboard-quit-dwim)
   (global-set-key [remap list-buffers] #'ibuffer)                       ;; ibuffer is superior
   (global-set-key [remap beginning-of-line] #'beginning-of-visual-line) ;; use visual line for beginning and end of line
-  (global-set-key [remap end-of-line] #'end-of-visual-line)             ;; same here.
-  (global-set-key (kbd "C-j") #'fff-elisp-eval-and-print-last-sexp))
+  (global-set-key [remap end-of-line] #'end-of-visual-line))             ;; same here.
 
 ;; Make PREFIX ? list the prefix's bindings, like PREFIX C-h.
 (fff-configure
