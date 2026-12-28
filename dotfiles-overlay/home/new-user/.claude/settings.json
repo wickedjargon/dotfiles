@@ -5,5 +5,17 @@
   "model": "opus",
   "skipDangerousModePermissionPrompt": true,
   "theme": "auto",
-  "switchModelsOnFlag": true
+  "switchModelsOnFlag": true,
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/scripts/claude-container-note"
+          }
+        ]
+      }
+    ]
+  }
 }

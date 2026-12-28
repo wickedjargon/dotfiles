@@ -1,0 +1,14 @@
+#!/bin/sh
+# SessionStart hook of Claude Code (~/.claude/settings.json).  What it
+# prints is added to the start of the session.  It tells a Claude that
+# was started inside a distrobox container where it is: Emacs's
+# agent-shell starts it there, because the ACP bridge needs the
+# container's node.  On the host it prints nothing.
+[ -n "$CONTAINER_ID" ] || exit 0
+cat <<NOTE
+You are running inside the distrobox container "$CONTAINER_ID" (Arch Linux), not on the host (Debian).
+- Your shell sees the container's programs. The user's Emacs, emacsclient, rustc, cargo, rust-analyzer and most of what they use day to day are installed on the host only, so "command not found" here does not mean a program is missing.
+- Run a command on the host with: distrobox-host-exec bash -lc '<command>'
+- The home directory and /tmp are shared with the host; / is not, and you cannot read the host's processes in /proc.
+- Test changes to the Emacs configuration with the host's Emacs.
+NOTE
