@@ -407,5 +407,15 @@ With a prefix ARG always prompt for command to use."
         (denote-prompts nil))
     (denote-create-note title nil)))
 
+;;;; Saving
+
+(defun fff-make-parent-directory ()
+  "Make the directory of the current buffer's file, if it is missing.
+For `before-save-hook': saving then does not ask whether to make it."
+  (when buffer-file-name
+    (let ((directory (file-name-directory buffer-file-name)))
+      (unless (file-exists-p directory)
+        (make-directory directory t)))))
+
 (provide 'fff-files)
 ;;; fff-files.el ends here

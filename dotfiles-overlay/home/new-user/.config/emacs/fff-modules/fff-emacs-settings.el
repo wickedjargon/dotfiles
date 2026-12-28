@@ -38,6 +38,7 @@
   ;; (add-hook 'dired-mode-hook #'auto-revert-mode)          ;; revert dired buffers, but not buffer list buffers
   (add-hook 'prog-mode-hook #'hs-minor-mode)              ;; let me toggle shrink and expansion of code blocks
   (add-hook 'minibuffer-setup-hook #'cursor-intangible-mode)
+  (add-hook 'before-save-hook #'fff-make-parent-directory) ;; save into a new directory without being asked to make it
 
   ;; Code and prose wrap long lines at word boundaries, and the wrapped
   ;; part keeps the line's indentation, as in VS Code (`fff-wrap-lines', in
