@@ -120,6 +120,11 @@
 
 ;;; Reading
 
+;; A PDF opens at the page I closed it on: this makes `save-place-mode'
+;; (fff-emacs-essentials.el) keep a PDF's page, not a cursor position.
+(use-package saveplace-pdf-view :straight t
+  :after saveplace)
+
 (use-package pdf-tools :straight t :defer t
   :mode ("\\.pdf\\'" . pdf-view-mode)
   :init

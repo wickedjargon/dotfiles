@@ -29,8 +29,15 @@
 ;; is the name of a command to run; `fff-home-command-notes' can show
 ;; something after the label).  LABEL is the line shown.  A file needs
 ;; none: it is shown as the header line shows a path, from its
-;; project's root (notes › life) or else from the home directory (~ › d
-;; › projects).
+;; project's root (notes › life).  Outside a project, one in
+;; `fff-base-directory' is shown from there (books ›
+;; ultralearning.pdf), and any other from the home directory (~ ›
+;; .config › emacs).
+;;
+;; A `devdocs' item opens its book where I stopped reading it: at the
+;; page, and the place on it, where the cursor last was in that book.
+;; `fff-home-places-file' keeps those places.  (A PDF opens at its last page too, however it
+;; is opened: saveplace-pdf-view, in fff-emacs-apps.el.)
 ;;
 ;; The events come from the script `google-calendar', which runs in the
 ;; background when the page is shown.  Until it is done, or when it fails
@@ -60,6 +67,7 @@
 (declare-function devdocs--doc-metadata "devdocs")
 (declare-function devdocs-goto-page "devdocs")
 (declare-function fff-mail-fetch "fff-emacs-email")
+(declare-function fff-devdocs-go-to-place "fff-emacs-docs" (position text))
 
 (defvar fff-home-items nil
   "The home page's items, in the page's order.
@@ -403,6 +411,83 @@ Two fetches can't run at once: mbsync locks the mail directory."
     (while (process-live-p fff-home--mail-process)
       (accept-process-output fff-home--mail-process 0.1))))
 
+;;;; Places in devdocs books
+
+(defvar fff-home-places-file
+  (expand-file-name "fff-data/places.eld" user-emacs-directory)
+  "File that keeps the place I stopped reading each devdocs book at.")
+
+(defvar fff-home--places 'unread
+  "Where I stopped reading each devdocs book of the page.
+An alist of (SLUG PATH POSITION TEXT): the page's path in the document
+SLUG, the cursor's position on it and the text there.  The symbol `unread' before
+`fff-home-places-file' has been read.")
+
+(defvar fff-home--places-timer nil
+  "Timer that writes `fff-home-places-file', when there is a place to save.")
+
+(defun fff-home--places ()
+  "Return the places, reading `fff-home-places-file' the first time."
+  (when (eq fff-home--places 'unread)
+    (setq fff-home--places
+          (ignore-errors
+            (with-temp-buffer
+              (insert-file-contents fff-home-places-file)
+              (read (current-buffer))))))
+  fff-home--places)
+
+(defun fff-home--places-write ()
+  "Write the places to `fff-home-places-file', if any is not saved yet."
+  (when (timerp fff-home--places-timer)
+    (cancel-timer fff-home--places-timer)
+    (setq fff-home--places-timer nil)
+    (ignore-errors
+      (make-directory (file-name-directory fff-home-places-file) t)
+      (with-temp-file fff-home-places-file
+        (prin1 fff-home--places (current-buffer))))))
+
+(defun fff-home--place-record ()
+  "Remember the cursor's place in the devdocs book being read.
+Only for a book that is an item of the page.  For `post-command-hook'
+in devdocs buffers; the file is written a little later, when Emacs is
+idle, and when Emacs exits."
+  (let-alist (car devdocs--stack)
+    (when (and .doc.slug .path
+               (seq-some (lambda (item)
+                           (and (eq (car-safe item) 'devdocs)
+                                (equal (cadr item) .doc.slug)))
+                         fff-home-items))
+      (let ((place (list .path (point)
+                         (buffer-substring-no-properties
+                          (point) (min (point-max) (+ (point) 80)))))
+            (places (fff-home--places)))
+        (unless (equal place (cdr (assoc .doc.slug places)))
+          (setf (alist-get .doc.slug fff-home--places nil nil #'equal) place)
+          (unless fff-home--places-timer
+            (setq fff-home--places-timer
+                  (run-with-idle-timer 5 nil #'fff-home--places-write))))))))
+
+(defun fff-home--places-track ()
+  "Remember the cursor's place in this devdocs buffer after each command."
+  (add-hook 'post-command-hook #'fff-home--place-record nil t))
+
+(add-hook 'devdocs-mode-hook #'fff-home--places-track)
+(add-hook 'kill-emacs-hook #'fff-home--places-write)
+
+(defun fff-home--devdocs-open (slug)
+  "Show the devdocs document SLUG where I stopped reading it.
+That is its first page if it has no place yet, or if the page of its
+place is gone."
+  (require 'devdocs)
+  (pcase-let ((doc (devdocs--doc-metadata slug))
+              (`(,path ,position ,text) (cdr (assoc slug (fff-home--places)))))
+    (pop-to-buffer-same-window
+     (or (and path (ignore-errors (devdocs-goto-page doc path)))
+         (progn (setq position nil)
+                (devdocs-goto-page doc 0))))
+    (when (and position (fboundp 'fff-devdocs-go-to-place))
+      (fff-devdocs-go-to-place position text))))
+
 ;;;; Notes after the labels
 
 (defvar fff-home-command-notes nil
@@ -599,14 +684,11 @@ side.  (`emacsclient -c FILE' never asks.)"
 
 (defun fff-home--open (item)
   "Open ITEM.
-Visit the file, show the devdocs document's first page, fetch mail and
-open notmuch, or run the command."
+Visit the file, show the devdocs document where I stopped reading it,
+fetch mail and open notmuch, or run the command."
   (pcase item
     (`(file ,name . ,_) (find-file name))
-    (`(devdocs ,slug . ,_)
-     (require 'devdocs)
-     (pop-to-buffer-same-window
-      (devdocs-goto-page (devdocs--doc-metadata slug) 0)))
+    (`(devdocs ,slug . ,_) (fff-home--devdocs-open slug))
     (`(mail . ,_)
      (fff-mail-fetch)
      (setq fff-home--mail-failed nil
