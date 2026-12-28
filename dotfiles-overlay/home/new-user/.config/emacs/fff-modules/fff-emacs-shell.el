@@ -34,7 +34,10 @@
 (use-package eshell
   :ensure nil
   :hook ((eshell-mode . fff-eshell-clear-1-binding)
-         (eshell-mode . fff-eshell-osc-setup))
+         (eshell-mode . fff-eshell-osc-setup)
+         ;; file:line in command output is a link: a click or M-RET
+         ;; opens the file at that line.
+         (eshell-mode . compilation-shell-minor-mode))
   :init
   ;; C-c c and SPC c c clear here; elsewhere they run `compile'.
   (fff-leader-set-key-for-mode 'eshell-mode "c c" #'fff-eshell-clear-1)
