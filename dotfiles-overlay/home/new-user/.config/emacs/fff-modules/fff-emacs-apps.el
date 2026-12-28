@@ -129,14 +129,18 @@
   :config
   (pdf-tools-install :no-query)
 
-  (defun fff-pdf-refresh-theme ()
-    "Re-apply theme colors in all open PDF buffers."
+  (defun fff-pdf-refresh-theme (&rest _)
+    "Re-apply theme colors in open PDF buffers that have theming on.
+Errors become messages, so a broken PDF cannot interrupt a theme switch."
     (dolist (buf (buffer-list))
       (with-current-buffer buf
-        (when (derived-mode-p 'pdf-view-mode)
-          (pdf-view-themed-minor-mode 1)))))
+        (when (and (derived-mode-p 'pdf-view-mode)
+                   (bound-and-true-p pdf-view-themed-minor-mode))
+          (with-demoted-errors "PDF theme refresh: %S"
+            (pdf-view-themed-minor-mode 1))))))
 
-  (add-hook 'modus-themes-after-load-theme-hook #'fff-pdf-refresh-theme))
+  ;; Runs for every way of loading a theme, plain `load-theme' included.
+  (add-hook 'enable-theme-functions #'fff-pdf-refresh-theme))
 
 (use-package nov :straight t :defer t
   :init
