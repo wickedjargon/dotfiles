@@ -24,7 +24,7 @@
 
 ;; for youtube change it to 150
 ;; Not `defvar', which keeps the old value on `fff-reload-config'.
-(defconst fff-default-font-height 185
+(defconst fff-default-font-height 173
   "Height of the `default' face at startup, in 1/10 pt.
 `fff-reset-font-size' (SPC )) goes back to it.")
 
