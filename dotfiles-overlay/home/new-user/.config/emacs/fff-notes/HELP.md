@@ -16,6 +16,21 @@ Commands I use often. Run them with `M-x`.
 | `C-c C-a` | `mml-attach-file`           | Attach a file                     |
 | `C-c C-k` | `message-kill-buffer`       | Discard the email                 |
 
+## Writing
+
+| Key       | Command                         | What it does                                         |
+|-----------|---------------------------------|------------------------------------------------------|
+|           | `dictionary-search`             | Look up a word, the one under the cursor by default  |
+|           | `dictionary-lookup-definition`  | Look up the word under the cursor at once            |
+|           | `dictionary-match-words`        | Find words by pattern, such as a prefix              |
+| `SPC i w` | `ispell-word`                   | Check the spelling of the word under the cursor      |
+|           | `ispell`                        | Check the spelling of the selection or the buffer    |
+|           | `flyspell-mode`                 | Mark misspelled words while typing                   |
+| `SPC s s` | `fff-speak`                     | Read the selection or paragraph aloud; again to stop |
+|           | `count-words`                   | Count the words of the selection or the buffer       |
+|           | `fff-title-case-region-or-line` | Put the selection or line in title case              |
+|           | `fff-capitalize-sentences`      | Capitalize each sentence of the selection            |
+
 ## Search
 
 | Key | Command           | What it does                                                |

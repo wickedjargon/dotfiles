@@ -108,6 +108,12 @@ A block is text between blank lines; list items do not split it."
 
 ;;; Writing Aids
 
+;; Look words up offline: M-x dictionary-search asks dictd, which runs on
+;; this machine with the dictionaries of the apt packages dict-gcide and
+;; dict-wn.  By default Emacs offers dict.org when dictd does not answer.
+(use-package dictionary :ensure nil :defer t
+  :custom (dictionary-server "localhost"))
+
 ;; Loaded by the first denote command, or by the first visit to a note:
 ;; `denote-rename-buffer-mode' has to be on to rename that buffer.
 (use-package denote

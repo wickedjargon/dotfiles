@@ -134,6 +134,10 @@ thunderbird              # Email client
 notmuch                  # Email indexer, search and tagging
 elpa-notmuch             # Emacs interface for notmuch
 isync                    # IMAP mail sync (provides mbsync, fetches mail for notmuch)
+dictd                    # Offline dictionary server (this machine only)
+dict                     # Look up words in dictd from the shell
+dict-gcide               # Full English dictionary for dictd (Webster's 1913, extended)
+dict-wn                  # WordNet for dictd: short definitions and synonyms
 djview4                  # DjVu document viewer
 qtpass                   # GUI for pass
 seahorse                 # GUI for keyrings and GPG/SSH keys
