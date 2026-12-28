@@ -62,7 +62,33 @@
   ;; plus the 3 innermost.  The innermost count includes the window's top
   ;; line itself, which the overlay redraws under the context, hence 4.
   (window-stool-n-from-top 1)
-  (window-stool-n-from-bottom 4))
+  (window-stool-n-from-bottom 4)
+  :config
+  ;; The fork's version calls `outline-up-heading' until it signals an
+  ;; error, which it only does at a level 1 heading.  In a Markdown file
+  ;; whose first line is a "## " heading it stays there without one, and
+  ;; Emacs hung at the first scroll.  Stop when the level no longer drops.
+  ;; Remove this once the fork itself is fixed.
+  (defun fff--window-stool-outline-context (pos)
+    "Return the outline headings enclosing POS, outermost first.
+Replaces `window-stool-get-outline-context'."
+    (goto-char pos)
+    (when (ignore-errors (outline-back-to-heading t) t)
+      (font-lock-ensure (point) pos)
+      ;; `outline-level' reads the match data, which fontifying changed.
+      (outline-on-heading-p t)
+      (let* ((level (funcall outline-level))
+             (heading (lambda ()
+                        (concat (buffer-substring (point) (pos-eol)) "\n")))
+             (headings (list (funcall heading))))
+        (while (and (ignore-errors (outline-up-heading 1 t) t)
+                    (outline-on-heading-p t)
+                    (< (funcall outline-level) level))
+          (setq level (funcall outline-level))
+          (push (funcall heading) headings))
+        headings)))
+  (advice-add 'window-stool-get-outline-context :override
+              #'fff--window-stool-outline-context))
 
 ;; Show each file's project-relative path in the header line, so the modeline
 ;; can stay minimal (just the basename).  Built in-house from the same project
