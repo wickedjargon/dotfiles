@@ -27,6 +27,16 @@
       (switch-to-buffer (car buffers))
     (agent-shell-anthropic-start-claude-code)))
 
+(defun fff-claude-note ()
+  "Return how many agent-shell sessions are open, for the home page."
+  (format "%d open" (if (featurep 'agent-shell)
+                        (length (agent-shell-buffers))
+                      0)))
+
+(with-eval-after-load 'fff-home
+  (add-to-list 'fff-home-command-notes
+               '("fff-switch-or-create-claude" . fff-claude-note)))
+
 (use-package agent-shell
   :straight (agent-shell :type git :host github :repo "xenodium/agent-shell")
   :defer t

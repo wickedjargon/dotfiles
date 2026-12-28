@@ -284,3 +284,85 @@ def test_coming_back_keeps_the_item_and_a_killed_page_is_made_again(tmp_path):
       (fff-home)
       (princ (list (buffer-name) (line-number-at-pos) major-mode))""")
     assert out == "(*home* 2)(*home* 1 fff-home-mode)"
+
+
+MAIL_ITEMS = """((file "{dir}/book.txt")
+        (mail "tag:unread" "Email"))"""
+
+
+def test_mail_item_shows_the_count_and_fetches_in_the_background(tmp_path):
+    # A notmuch whose fetch adds a message, or fails once "offline" exists,
+    # and as gpg does without a passphrase once "locked" exists.
+    # The library only fetches when ~/.mail has an index.
+    (tmp_path / ".mail" / ".notmuch").mkdir(parents=True)
+    (tmp_path / "count").write_text("2\n")
+    notmuch = tmp_path / "notmuch"
+    notmuch.write_text(f"""#!/bin/sh
+cd {tmp_path} || exit 1
+case $1 in
+  count) echo "$2" > query; cat count ;;
+  new) echo "$PASSWORD_STORE_GPG_OPTS" > gpg-opts
+       if [ -e locked ]; then
+         echo "gpg: decryption failed: No pinentry" >&2; exit 1
+       fi
+       [ ! -e offline ] || exit 1
+       echo 3 > count ;;
+esac
+""")
+    notmuch.chmod(0o755)
+    out = run(tmp_path, f"""
+      (setenv "HOME" "{tmp_path}")
+      (setenv "PATH" (concat "{tmp_path}:" (getenv "PATH")))
+      (push "{tmp_path}" exec-path)
+      (setq fff-home-schedule-command nil
+            fff-home-mail-minutes -1)
+      (switch-to-buffer (fff-home-buffer))
+      (let ((show (lambda ()
+                    (princ (format "%s\n" (get-text-property
+                                           (pos-bol 2) 'display)))))
+            (fetch (lambda ()
+                     (let ((noninteractive nil)) (fff-home--mail-refresh))
+                     (fff-home-mail-wait)
+                     (accept-process-output nil 0.1))))
+        (funcall show)
+        (funcall fetch)
+        (funcall show)
+        (write-region "" nil "{tmp_path}/offline")
+        (funcall fetch)
+        (funcall show)
+        (write-region "" nil "{tmp_path}/locked")
+        (funcall fetch)
+        (funcall show)
+        (delete-file "{tmp_path}/locked")
+        (delete-file "{tmp_path}/offline")
+        (funcall fetch)
+        (funcall show))
+      (princ (car (last (split-string {PAGE_TEXT} "\n"))))""",
+              items=MAIL_ITEMS)
+    assert out.split("\n") == ["Email (2 new)", "Email (3 new)",
+                               "Email (3 new, could not fetch)",
+                               "Email (3 new, locked)", "Email (3 new)",
+                               "Email"]
+    assert (tmp_path / "query").read_text() == "tag:unread\n"
+    assert (tmp_path / "gpg-opts").read_text() == "--pinentry-mode error\n"
+
+
+def test_opening_the_mail_item_fetches_and_opens_mail(tmp_path):
+    out = run(tmp_path, """
+      (defun fff-mail-fetch () (princ "fetched"))
+      (switch-to-buffer (fff-home-buffer))
+      (fff-home-next)
+      (fff-home-open)""", items=MAIL_ITEMS)
+    assert out == "fetched"
+
+
+def test_command_item_shows_its_note_and_runs_the_command(tmp_path):
+    out = run(tmp_path, """
+      (defun my-command () (interactive) (princ "ran"))
+      (switch-to-buffer (fff-home-buffer))
+      (princ (get-text-property 1 'display))
+      (setq fff-home-command-notes '(("my-command" . (lambda () "2 open"))))
+      (fff-home--shown)
+      (princ (format " %s " (get-text-property 1 'display)))
+      (fff-home-open)""", items='((command "my-command" "Mine"))')
+    assert out == "nil Mine (2 open) ran"

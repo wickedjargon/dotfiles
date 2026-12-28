@@ -155,10 +155,14 @@ since the header line shows one path only."
 ;; fff-home-remove rewrite this form, here and in the dotfiles repository.
 (setq fff-home-items
       '((file "~/d/projects/tgtg-development-project/")
+        (file "~/d/projects/dotfiles/")
         (file "~/d/notes/life/")
         (file "~/d/books/ultralearning.pdf")
         (devdocs "rust-book" "The Rust Programming Language")
-        (devdocs "rust-by-example" "Rust by Example")))
+        (devdocs "rust-by-example" "Rust by Example")
+        (command "fff-switch-or-create-claude" "Claude")
+        (mail "tag:inbox and tag:unread" "Email")
+        (file "~/.config/emacs/fff-notes/HELP.md" "Help")))
 
 (with-eval-after-load 'fff-home
   (define-key fff-home-mode-map (kbd "n") #'fff-home-next)

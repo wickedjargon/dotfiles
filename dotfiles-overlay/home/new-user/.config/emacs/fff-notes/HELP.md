@@ -1,0 +1,95 @@
+# Help
+
+Commands I use often. Run them with `M-x`.
+
+## Email
+
+| Key       | Command                     | What it does                      |
+|-----------|-----------------------------|-----------------------------------|
+|           | `fff-mail`                  | Open notmuch                      |
+|           | `fff-mail-fetch`            | Fetch new mail, then open notmuch |
+|           | `notmuch-search`            | Search mail                       |
+| `C`       | `notmuch-mua-new-mail`      | Write a new email                 |
+| `c r`     | `notmuch-show-reply-sender` | Reply to the sender               |
+| `c R`     | `notmuch-show-reply`        | Reply to everyone                 |
+| `C-c C-c` | `message-send-and-exit`     | Send                              |
+| `C-c C-a` | `mml-attach-file`           | Attach a file                     |
+| `C-c C-k` | `message-kill-buffer`       | Discard the email                 |
+
+## Search
+
+| Key | Command           | What it does                                                |
+|-----|-------------------|-------------------------------------------------------------|
+|     | `rgrep`           | Search file contents for a regexp, in a directory and below |
+|     | `find-name-dired` | Find files by name pattern, in a directory and below        |
+|     | `occur`           | List the lines of this buffer that match a regexp           |
+
+## Files
+
+| Key       | Command                     | What it does                                      |
+|-----------|-----------------------------|---------------------------------------------------|
+| `SPC x f` | `find-file`                 | Open a file, starting from this directory         |
+| `SPC x p` | `fff-open-file-in-projects` | Pick a project in ~/d/projects, then a file in it |
+| `SPC p p` | `project-find-file`         | Open a file of the current project by name        |
+| `SPC x m` | `fff-access-home-dir`       | Open a file, starting from ~                      |
+| `SPC x n` | `fff-open-file-in-notes`    | Open a file, starting from ~/d/notes              |
+| `SPC x /` | `fff-open-file-in-root-dir` | Open a file, starting from /                      |
+| `SPC x t` | `fff-open-file-in-tmp`      | Open a file, starting from /tmp                   |
+|           | `fff-copy-file-path`        | Copy the current file's path to the clipboard     |
+
+## Claude
+
+| Key       | Command                                   | What it does                                    |
+|-----------|-------------------------------------------|-------------------------------------------------|
+| `SPC g g` | `fff-switch-or-create-claude`             | Switch to the most recent Claude buffer, or start one |
+| `SPC g G` | `agent-shell-anthropic-start-claude-code` | Start a new Claude Code shell                   |
+|           | `agent-shell`                             | Start an agent shell, or reuse an existing one  |
+|           | `agent-shell-interrupt`                   | Stop what the agent is doing                    |
+|           | `agent-shell-set-session-model`           | Change the model of this session                |
+|           | `agent-shell-restart`                     | Clear the conversation: restart the shell in the same project |
+|           | `agent-shell-resume-session`              | Resume an earlier session                       |
+
+## Devdocs
+
+From anywhere:
+
+| Key | Command              | What it does                                |
+|-----|----------------------|---------------------------------------------|
+|     | `devdocs-lookup`     | Look up an entry in an installed book       |
+|     | `devdocs-peruse`     | Read a book from its first page             |
+|     | `fff-devdocs-grep`   | Search the full text of an installed book   |
+|     | `devdocs-install`    | Download and install a book                 |
+|     | `devdocs-update-all` | Reinstall every book that has a new version |
+
+In a devdocs buffer:
+
+| Key       | Command                  | What it does                                         |
+|-----------|--------------------------|------------------------------------------------------|
+| `TAB`     | `fff-devdocs-contents`   | Jump to an entry from this book's table of contents  |
+| `C-j`     | `devdocs-next-page`      | Next page                                            |
+| `C-k`     | `devdocs-previous-page`  | Previous page                                        |
+| `g t`     | `devdocs-first-page`     | Go to the book's first page                          |
+| `SPC c c` | `fff-devdocs-run-block`  | Compile and run the code block under the cursor      |
+| `SPC c '` | `fff-devdocs-edit-block` | Copy the code block under the cursor to a new buffer |
+
+## Config
+
+| Key | Command             | What it does                                                     |
+|-----|---------------------|------------------------------------------------------------------|
+|     | `fff-reload-config` | Load init.el and every fff-lisp and fff-modules file again       |
+|     | `fff-usage-report`  | Show which keys, functions and packages of my config I use       |
+|     | `fff-home-add`      | Add the current file, directory or devdocs book to the home page |
+|     | `fff-home-remove`   | Remove an item from the home page                                |
+
+## Help
+
+| Key     | Command                 | What it does                                             |
+|---------|-------------------------|----------------------------------------------------------|
+|         | `apropos`               | Find any symbol (function, command, variable) by name    |
+|         | `apropos-function`      | Find functions by name                                   |
+|         | `apropos-variable`      | Find variables by name                                   |
+| `C-h d` | `apropos-documentation` | Find symbols by what their documentation says            |
+|         | `apropos-value`         | Find variables by their current value                    |
+|         | `info-apropos`          | Search the indexes of all Info manuals                   |
+|         | `describe-keymap`       | List every binding in a keymap, such as `fff-leader-map` |
+| `C-h b` | `embark-bindings`       | Search all keys active right now                         |

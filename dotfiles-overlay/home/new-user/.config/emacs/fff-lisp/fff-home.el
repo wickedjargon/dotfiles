@@ -22,16 +22,24 @@
 ;; configuration (see `fff-home-config-files'): commit the change.
 ;;
 ;; Each item is (TYPE TARGET) or (TYPE TARGET LABEL).  TYPE is `file'
-;; (TARGET is a file or directory name) or `devdocs' (TARGET is the slug
+;; (TARGET is a file or directory name), `devdocs' (TARGET is the slug
 ;; of an installed devdocs document, the name of its directory in
-;; `devdocs-data-dir').  LABEL is the line shown.  A file needs none: it
-;; is shown as the header line shows a path, from its project's root
-;; (notes › life) or else from the home directory (~ › d › projects).
+;; `devdocs-data-dir'), `mail' (TARGET is a notmuch search; the number
+;; of messages it finds is shown after the label) or `command' (TARGET
+;; is the name of a command to run; `fff-home-command-notes' can show
+;; something after the label).  LABEL is the line shown.  A file needs
+;; none: it is shown as the header line shows a path, from its
+;; project's root (notes › life) or else from the home directory (~ › d
+;; › projects).
 ;;
 ;; The events come from the script `google-calendar', which runs in the
 ;; background when the page is shown.  Until it is done, or when it fails
 ;; (no network...), the page shows the events of the last time, which are
 ;; kept in `fff-home-schedule-file'.
+;;
+;; With a `mail' item, showing the page also fetches mail in the
+;; background, and opening the item fetches mail and opens notmuch (see
+;; fff-emacs-email.el).
 ;;
 ;; Commands:
 ;;   M-x fff-home         show the page
@@ -51,6 +59,7 @@
 (defvar devdocs--stack)
 (declare-function devdocs--doc-metadata "devdocs")
 (declare-function devdocs-goto-page "devdocs")
+(declare-function fff-mail-fetch "fff-emacs-email")
 
 (defvar fff-home-items nil
   "The home page's items, in the page's order.
@@ -87,12 +96,12 @@ my own libraries write.  Git ignores that directory.")
                (seq-every-p
                 (lambda (item)
                   (pcase item
-                    ((or `(,(or 'file 'devdocs) ,(pred stringp))
-                         `(,(or 'file 'devdocs) ,(pred stringp)
+                    ((or `(,(or 'file 'devdocs 'mail 'command) ,(pred stringp))
+                         `(,(or 'file 'devdocs 'mail 'command) ,(pred stringp)
                            ,(pred stringp)))
                      t)))
                 items))
-    (error "Each item must be (file|devdocs \"TARGET\" [\"LABEL\"])"))
+    (error "Each item must be (file|devdocs|mail|command \"TARGET\" [\"LABEL\"])"))
   items)
 
 (defun fff-home-items ()
@@ -308,6 +317,124 @@ listed under today."
                (funcall comment "No schedule: %s"
                         fff-home--schedule-error)))))))
 
+;;;; Mail
+
+(defvar fff-home-mail-command '("notmuch" "new")
+  "Command that fetches and indexes mail.  Nil to not fetch it.")
+
+(defvar fff-home-mail-minutes 15
+  "Fetch mail again when the last fetch was more than this many minutes ago.")
+
+(defvar fff-home--mail-tried 0
+  "Unix time of the last background fetch, failed or not.")
+
+(defvar fff-home--mail-failed nil
+  "Why the last fetch failed, or nil if it did not.
+`locked' if it needed the password store's passphrase, or else t.")
+
+(defvar fff-home--mail-process nil
+  "The process that is fetching mail.")
+
+(defun fff-home--mail-count (query)
+  "Return the number of messages QUERY finds, or nil if notmuch fails."
+  (let ((default-directory temporary-file-directory))
+    (ignore-errors
+      (string-to-number (car (process-lines "notmuch" "count" query))))))
+
+(defun fff-home--mail-note (query)
+  "Return the note of a `mail' item: how many messages QUERY finds."
+  (let ((count (fff-home--mail-count query)))
+    (concat (if count (format "%d new" count) "no mail index")
+            (pcase fff-home--mail-failed
+              ('nil "")
+              ('locked ", locked")
+              (_ ", could not fetch")))))
+
+(defun fff-home--mail-done (process _event)
+  "Show the new number of messages when PROCESS has fetched mail."
+  (unless (process-live-p process)
+    (let ((buffer (process-buffer process)))
+      (setq fff-home--mail-failed
+            (cond ((eq 0 (process-exit-status process)) nil)
+                  ;; What gpg says when it may not ask for the passphrase.
+                  ((and (buffer-live-p buffer)
+                        (with-current-buffer buffer
+                          (goto-char (point-min))
+                          (search-forward "No pinentry" nil t)))
+                   'locked)
+                  (t t)))
+      (when (buffer-live-p buffer)
+        (kill-buffer buffer)))
+    (fff-home--notes-show)))
+
+(defun fff-home--mail-refresh ()
+  "Fetch mail in the background if the page has a `mail' item.
+Do nothing if the last fetch was recent, or before the first fetch,
+which M-x fff-mail does.  This never asks for the password store's
+passphrase: if that is needed, the fetch fails and the item's note says
+\"locked\"."
+  (let ((default-directory temporary-file-directory)
+        (now (float-time)))
+    (when (and (not noninteractive)
+               fff-home-mail-command
+               (seq-some (lambda (item) (eq (car-safe item) 'mail))
+                         fff-home-items)
+               (not (process-live-p fff-home--mail-process))
+               (> (- now fff-home--mail-tried) (* 60 fff-home-mail-minutes))
+               (file-directory-p "~/.mail/.notmuch")
+               (executable-find (car fff-home-mail-command)))
+      (setq fff-home--mail-tried now)
+      (let ((process-environment
+             (cons "PASSWORD_STORE_GPG_OPTS=--pinentry-mode error"
+                   process-environment)))
+        (setq fff-home--mail-process
+              (make-process :name "fff-home-mail"
+                            :buffer (generate-new-buffer " *fff-home-mail*")
+                            :command fff-home-mail-command
+                            :connection-type 'pipe
+                            :noquery t
+                            :sentinel #'fff-home--mail-done))))))
+
+(defun fff-home-mail-wait ()
+  "Wait for the background fetch, if there is one.
+Two fetches can't run at once: mbsync locks the mail directory."
+  (when (process-live-p fff-home--mail-process)
+    (message "Waiting for the mail fetch that is running...")
+    (while (process-live-p fff-home--mail-process)
+      (accept-process-output fff-home--mail-process 0.1))))
+
+;;;; Notes after the labels
+
+(defvar fff-home-command-notes nil
+  "What to show after the labels of `command' items.
+An alist of (COMMAND . FUNCTION).  COMMAND is a command's name, a
+string; FUNCTION takes no arguments and returns a string, or nil to show
+nothing.  It is called each time the page is shown, so it must be fast.")
+
+(defun fff-home--note (item)
+  "Return the text to show in parentheses after ITEM's label, or nil."
+  (pcase item
+    (`(mail ,query . ,_) (fff-home--mail-note query))
+    (`(command ,name . ,_)
+     (when-let* ((function (cdr (assoc name fff-home-command-notes))))
+       (ignore-errors (funcall function))))))
+
+(defun fff-home--notes-show ()
+  "Show the current note of each item of the page that has one.
+The note is a display property: the text stays the item's label."
+  (when-let* ((buffer (get-buffer fff-home-buffer-name)))
+    (with-current-buffer buffer
+      (save-excursion
+        (goto-char (point-min))
+        (while (not (eobp))
+          (when-let* ((item (get-text-property (point) 'fff-home-item)))
+            (let ((note (fff-home--note item)))
+              (with-silent-modifications
+                (put-text-property
+                 (point) (line-end-position) 'display
+                 (and note (format "%s (%s)" (fff-home--label item) note))))))
+          (forward-line 1))))))
+
 ;;;; The page
 
 (defvar-local fff-home--top-space nil
@@ -371,9 +498,12 @@ buffer text either."
           'line-prefix line-prefix))))))
 
 (defun fff-home--shown (&rest _)
-  "Draw the schedule for the current time, and fetch it if it is old."
+  "Draw the schedule and the items' notes as of now.
+Fetch the schedule and mail if the last fetch is old."
+  (fff-home--notes-show)
   (fff-home--center)
-  (fff-home--schedule-refresh))
+  (fff-home--schedule-refresh)
+  (fff-home--mail-refresh))
 
 (defun fff-home--snap ()
   "Keep the cursor at the start of an item's line.
@@ -415,6 +545,7 @@ See the commentary of fff-home.el."
         (goto-char (point-min))
         (forward-line (1- line))
         (beginning-of-line))
+      (fff-home--notes-show)
       (fff-home--schedule-load)
       (fff-home--center))
     buffer))
@@ -467,13 +598,20 @@ side.  (`emacsclient -c FILE' never asks.)"
   (forward-line -1))
 
 (defun fff-home--open (item)
-  "Open ITEM: visit the file, or show the devdocs document's first page."
+  "Open ITEM.
+Visit the file, show the devdocs document's first page, fetch mail and
+open notmuch, or run the command."
   (pcase item
     (`(file ,name . ,_) (find-file name))
     (`(devdocs ,slug . ,_)
      (require 'devdocs)
      (pop-to-buffer-same-window
-      (devdocs-goto-page (devdocs--doc-metadata slug) 0)))))
+      (devdocs-goto-page (devdocs--doc-metadata slug) 0)))
+    (`(mail . ,_)
+     (fff-mail-fetch)
+     (setq fff-home--mail-failed nil
+           fff-home--mail-tried (float-time)))
+    (`(command ,name . ,_) (call-interactively (intern name)))))
 
 (defun fff-home-open ()
   "Open the item under the cursor in the home page."

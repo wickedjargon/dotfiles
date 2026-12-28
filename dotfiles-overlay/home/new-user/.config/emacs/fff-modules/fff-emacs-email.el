@@ -6,8 +6,12 @@
 ;;
 ;; - Fetching: `notmuch new' runs mbsync first (~/.config/isyncrc and
 ;;   ~/.config/notmuch/default/hooks/pre-new).
+;;   The home page does that in the background, and shows the number of
+;;   new messages (fff-lisp/fff-home.el).
 ;; - Sending: the built-in smtpmail.
 ;; - Password: the pass entry mail.mrff.io, for both.
+;; - Commands: no keys are bound; they are listed in fff-notes/HELP.md,
+;;   which the home page links to.
 ;;
 ;; notmuch is an apt package, not a straight one: its Emacs code must
 ;; match the version of the notmuch program.
@@ -48,6 +52,9 @@
   (unless (file-directory-p "~/.mail")
     (with-file-modes #o700
       (make-directory "~/.mail")))
+  ;; The home page fetches mail in the background.
+  (when (fboundp 'fff-home-mail-wait)
+    (fff-home-mail-wait))
   (notmuch-poll))
 
 (defun fff-mail ()
@@ -71,10 +78,6 @@ The first time, fetch before that: notmuch can't open without an index."
 
   (use-package notmuch :ensure nil :defer t
     :commands (notmuch notmuch-mua-new-mail notmuch-poll)
-    :init
-    (keymap-set fff-leader-map "e m" #'fff-mail)
-    (keymap-set fff-leader-map "e f" #'fff-mail-fetch)
-    (keymap-set fff-leader-map "e c" #'notmuch-mua-new-mail)
     :custom
     (notmuch-show-logo nil)
     (notmuch-search-oldest-first nil)
