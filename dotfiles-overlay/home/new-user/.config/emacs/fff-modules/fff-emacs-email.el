@@ -21,8 +21,15 @@
   (message-send-mail-function #'smtpmail-send-it)
   (message-kill-buffer-on-exit t)
   :config
-  (setq user-full-name "Farzin Firouzi"
-        user-mail-address "email@mrff.io"))
+  (setq user-mail-address "email@mrff.io")
+  ;; My name is not in the dotfiles: it is git's user.name, in
+  ;; ~/.gitconfig, which `secrets pull' restores.  notmuch (the From of
+  ;; new mail and of replies) takes it from NAME.
+  (when-let* ((name (ignore-errors
+                      (car (process-lines "git" "config" "--global"
+                                          "user.name")))))
+    (setq user-full-name name)
+    (setenv "NAME" name)))
 
 (use-package smtpmail :ensure nil :defer t
   :custom

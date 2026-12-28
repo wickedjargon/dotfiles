@@ -39,6 +39,11 @@ def home(tmp_path, monkeypatch):
     for f in secrets.SIGNING_KEYS.values():
         (home / f).parent.mkdir(parents=True)
         (home / f).write_text(f)
+    (home / ".config/google-calendar").mkdir()
+    (home / ".config/google-calendar/credentials.json").write_text("CLIENT")
+    (home / ".config/google-calendar/token.json").write_text("TOKEN")
+    os.chmod(home / ".config/google-calendar/token.json", 0o644)
+    (home / ".gitconfig").write_text("[user]\n\tname = Me\n")
     monkeypatch.setattr(secrets, "HOME", home)
     # No gpg calls and no systemd in tests.
     monkeypatch.setattr(secrets, "which", lambda tool: None)
@@ -50,6 +55,7 @@ def wipe(home):
     import shutil
     for d in (".ssh", ".local", ".config", "d", "tgtg-apk"):
         shutil.rmtree(home / d)
+    (home / ".gitconfig").unlink()
 
 
 class TestCollect:
@@ -57,7 +63,8 @@ class TestCollect:
         stage = tmp_path / "stage"
         stage.mkdir()
         assert secrets.collect(stage) == [
-            "ssh", "syncthing", "rclone", "mullvad", "signing"]
+            "ssh", "syncthing", "rclone", "mullvad", "signing",
+            "google-calendar", "git"]
         assert sorted(p.name for p in (stage / "ssh").iterdir()) == [
             "id_ed25519", "id_ed25519.pub", "known_hosts"]
         assert sorted(p.name for p in (stage / "syncthing").iterdir()) == [
@@ -80,7 +87,8 @@ class TestRestore:
         secrets.collect(stage)
         wipe(home)
         assert secrets.restore(stage) == [
-            "ssh", "syncthing", "rclone", "mullvad", "signing"]
+            "ssh", "syncthing", "rclone", "mullvad", "signing",
+            "google-calendar", "git"]
         assert (home / ".ssh/id_ed25519").read_text() == "PRIVATE"
         assert mode(home / ".ssh") == 0o700
         assert mode(home / ".ssh/id_ed25519") == 0o600
@@ -95,6 +103,27 @@ class TestRestore:
         for f in secrets.SIGNING_KEYS.values():
             assert (home / f).read_text() == f
             assert mode(home / f) == 0o600
+
+    def test_google_calendar_and_git_identity_come_back(self, home, tmp_path):
+        stage = tmp_path / "stage"
+        stage.mkdir()
+        secrets.collect(stage)
+        wipe(home)
+        secrets.restore(stage)
+        gcal = home / ".config/google-calendar"
+        assert (gcal / "credentials.json").read_text() == "CLIENT"
+        assert (gcal / "token.json").read_text() == "TOKEN"
+        assert mode(gcal) == 0o700 and mode(gcal / "token.json") == 0o600
+        assert (home / ".gitconfig").read_text() == "[user]\n\tname = Me\n"
+
+    def test_refreshed_calendar_token_is_not_a_change(self, home):
+        # google-calendar rewrites the token about hourly; that alone must
+        # not make every push ask for the passphrase.
+        before = secrets.keys_fingerprint()
+        (home / ".config/google-calendar/token.json").write_text("REFRESHED")
+        assert secrets.keys_fingerprint() == before
+        (home / ".config/google-calendar/credentials.json").write_text("NEW")
+        assert secrets.keys_fingerprint() != before
 
     def test_changed_signing_key_changes_the_fingerprint(self, home):
         before = secrets.keys_fingerprint()

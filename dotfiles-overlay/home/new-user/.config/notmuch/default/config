@@ -5,7 +5,8 @@
 path=.mail
 
 [user]
-name=Farzin Firouzi
+# No name here: notmuch takes it from $NAME, which Emacs sets from git's
+# user.name (fff-emacs-email.el), so it stays out of the dotfiles.
 primary_email=email@mrff.io
 
 [new]

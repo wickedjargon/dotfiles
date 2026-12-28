@@ -88,7 +88,7 @@ update
 
 ### 3. Restore Keys
 
-Log in to GitHub (choose **Skip** for the SSH key), then restore the SSH and GPG keys, syncthing's identity, rclone's config, the Mullvad key and the app signing keys, and clone the password store and `~/d/notes`:
+Log in to GitHub (choose **Skip** for the SSH key), then restore the SSH and GPG keys, syncthing's identity, rclone's config, the Mullvad key, the app signing keys, Google Calendar's login and the git identity, and clone the password store and `~/d/notes`:
 
 ```bash
 gh auth login
@@ -111,14 +111,7 @@ If prompted for a keyring password, delete stale keyrings and log in again:
 rm -rf ~/.local/share/keyrings/*
 ```
 
-### 5. Git & GitHub
-
-```bash
-git config --global user.name "Farzin Firouzi"
-git config --global user.email "farzineff@gmail.com"
-```
-
-### 6. Claude Code
+### 5. Claude Code
 
 Log in on first run:
 
@@ -126,7 +119,7 @@ Log in on first run:
 claude
 ```
 
-### 7. SSH Remotes
+### 6. SSH Remotes
 
 Convert the cloned repos from HTTPS to SSH remotes:
 
@@ -134,7 +127,7 @@ Convert the cloned repos from HTTPS to SSH remotes:
 ~/d/projects/dotfiles/scripts/setup-ssh-repos.py
 ```
 
-### 8. Android Password Sync
+### 7. Android Password Sync
 
 Install [Password Store](https://f-droid.org/packages/dev.msfjarvis.aps/) from F-Droid.
 
@@ -159,7 +152,7 @@ ssh -p 8022 pixel-8 'rm storage/downloads/private-key.asc storage/downloads/id_e
 shred -u /tmp/private-key.asc
 ```
 
-### 9. Tailscale & psync
+### 8. Tailscale & psync
 
 Join the tailnet on the laptop:
 
@@ -184,7 +177,7 @@ ssh-copy-id -p 8022 pixel-8
 psync status
 ```
 
-### 10. Bluetooth Setup
+### 9. Bluetooth Setup
 
 Pair (and trust) your Bluetooth devices with `bt`:
 
@@ -195,7 +188,7 @@ bt pair XX:XX:XX:XX:XX:XX
 bt connect XX:XX:XX:XX:XX:XX
 ```
 
-### 11. Vimium Key Mappings
+### 10. Vimium Key Mappings
 
 I set `Custom key mappings` in the Vimium extension to the below so that i only have a small subset of the keybindings the extension uses.
 
@@ -217,14 +210,14 @@ map H goBack
 map L goForward
 ```
 
-### 12. Install Offline Speech Models
+### 11. Install Offline Speech Models
 
 ```bash
 kokoro --install   # ~380 MB
 stt --install      # ~200 MB
 ```
 
-### 13. Prefetch Emacs Packages
+### 12. Prefetch Emacs Packages
 
 Pre-clone all straight.el packages so Emacs's first launch is instant:
 
