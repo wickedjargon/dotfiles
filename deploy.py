@@ -368,6 +368,13 @@ def dry_run_preview(args, script_dir):
     )
     steps.append(
         {
+            "step": "timezone",
+            "action": "configure",
+            "detail": "Set the timezone from the machine's location (IP geolocation)",
+        }
+    )
+    steps.append(
+        {
             "step": "syncthing",
             "action": "configure",
             "detail": "Enable syncthing user service (starts at login)",
@@ -918,6 +925,16 @@ def main(argv=None):
         json_result["warnings"].append(f"session units: {error}")
         if not args.json:
             print(f"\033[33m  Warning: {error}\033[0m")
+        row += 1
+
+    # ── Timezone from the machine's location ───────────────────────
+
+    cli.show_progress(row, "Detecting timezone...", success=None)
+    zone = deploy_lib.detect_timezone()
+    cli.show_progress(row, "Detecting timezone...", success=True)
+    row += 1
+    if zone and not args.json:
+        print(f"  Timezone: {zone}")
         row += 1
 
     # ── Enable syncthing (user service) ────────────────────────────

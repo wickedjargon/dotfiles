@@ -1536,6 +1536,37 @@ def configure_syncthing(username):
     return True, None
 
 
+AUTO_TIMEZONE_HOOK = Path("/etc/NetworkManager/dispatcher.d/50-auto-timezone")
+
+
+def detect_timezone():
+    """Set the timezone from the machine's location, once, now.
+
+    The overlay's NetworkManager hook does this on every network event, but
+    none has happened since it was installed, so a fresh install would stay
+    on the installer's UTC until the network next changes. The hook does
+    nothing when it can't tell (offline, VPN, no answer).
+
+    Returns the timezone now in effect, or None if it can't be read.
+    """
+    if AUTO_TIMEZONE_HOOK.is_file():
+        try:
+            subprocess.run(
+                [str(AUTO_TIMEZONE_HOOK), "deploy", "connectivity-change"],
+                capture_output=True, stdin=subprocess.DEVNULL, timeout=120,
+            )
+        except (subprocess.TimeoutExpired, OSError) as e:
+            log_error("Timezone detection failed", e)
+    try:
+        zone = subprocess.run(
+            ["timedatectl", "show", "-p", "Timezone", "--value"],
+            capture_output=True, text=True, timeout=30,
+        ).stdout.strip()
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    return zone or None
+
+
 SESSION_UNITS = ("pipewire.socket", "pipewire-pulse.socket", "wireplumber.service",
                  "gcr-ssh-agent.socket")
 

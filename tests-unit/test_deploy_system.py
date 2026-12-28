@@ -254,3 +254,39 @@ class TestStartSessionUnits(unittest.TestCase):
             ok, err = deploy_lib.start_session_units("u")
         self.assertFalse(ok)
         self.assertIn("audio", err)
+
+
+class TestDetectTimezone(unittest.TestCase):
+    """detect_timezone runs the overlay's NetworkManager hook once and
+    reports the timezone in effect."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+        self.hook = self.tmp / "50-auto-timezone"
+        p = patch.object(deploy_lib, "AUTO_TIMEZONE_HOOK", self.hook)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp)
+
+    @patch("subprocess.run", return_value=MagicMock(stdout="America/Vancouver\n"))
+    def test_runs_the_hook_as_a_connectivity_change(self, mock_run):
+        self.hook.write_text("#!/bin/sh\n")
+        self.assertEqual(deploy_lib.detect_timezone(), "America/Vancouver")
+        cmds = [c.args[0] for c in mock_run.call_args_list]
+        self.assertEqual(cmds[0], [str(self.hook), "deploy", "connectivity-change"])
+        self.assertEqual(cmds[1][0], "timedatectl")
+
+    @patch("subprocess.run", return_value=MagicMock(stdout="Etc/UTC\n"))
+    def test_without_the_hook_only_reports(self, mock_run):
+        self.assertEqual(deploy_lib.detect_timezone(), "Etc/UTC")
+        self.assertEqual(mock_run.call_count, 1)
+
+    @patch.object(deploy_lib, "log_error")
+    @patch("subprocess.run", side_effect=subprocess.TimeoutExpired("hook", 120))
+    def test_a_hung_hook_does_not_fail_the_deploy(self, _run, _log):
+        self.hook.write_text("#!/bin/sh\n")
+        self.assertIsNone(deploy_lib.detect_timezone())
