@@ -195,6 +195,70 @@ class TestConfigureSyncthing(unittest.TestCase):
         self.assertIn("runuser", cmds[-1])
 
 
+class TestConfigureGrub(unittest.TestCase):
+    """configure_grub runs update-grub only when GRUB's settings are newer than grub.cfg."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+        self.defaults = self.tmp / "grub"
+        self.dropins = self.tmp / "grub.d"
+        self.dropins.mkdir()
+        self.cfg = self.tmp / "grub.cfg"
+        self.defaults.write_text("")
+        self.cfg.write_text("")
+        os.utime(self.defaults, (100, 100))
+        os.utime(self.cfg, (200, 200))
+        patches = [
+            patch.object(deploy_lib, "GRUB_DEFAULTS", self.defaults),
+            patch.object(deploy_lib, "GRUB_DEFAULTS_DIR", self.dropins),
+            patch.object(deploy_lib, "GRUB_CFG", self.cfg),
+            patch("shutil.which", return_value="/usr/sbin/update-grub"),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp)
+
+    def _dropin(self, mtime):
+        f = self.dropins / "console-font.cfg"
+        f.write_text("")
+        os.utime(f, (mtime, mtime))
+
+    @patch("subprocess.run")
+    def test_up_to_date_is_noop(self, mock_run):
+        self._dropin(150)
+        self.assertEqual(deploy_lib.configure_grub(), (True, None))
+        mock_run.assert_not_called()
+
+    @patch("subprocess.run")
+    def test_newer_dropin_regenerates(self, mock_run):
+        self._dropin(300)
+        self.assertEqual(deploy_lib.configure_grub(), (True, None))
+        self.assertEqual(mock_run.call_args.args[0], ["update-grub"])
+
+    @patch("subprocess.run")
+    def test_no_grub_is_noop(self, mock_run):
+        self._dropin(300)
+        self.cfg.unlink()
+        self.assertEqual(deploy_lib.configure_grub(), (True, None))
+        with patch("shutil.which", return_value=None):
+            self.assertEqual(deploy_lib.configure_grub(), (True, None))
+        mock_run.assert_not_called()
+
+    @patch("subprocess.run",
+           side_effect=subprocess.CalledProcessError(1, ["update-grub"]))
+    @patch.object(deploy_lib, "log_error")
+    def test_failure_is_reported(self, mock_log, mock_run):
+        self._dropin(300)
+        ok, err = deploy_lib.configure_grub()
+        self.assertFalse(ok)
+        self.assertIn("grub.cfg", err)
+
+
 class TestStartSessionUnits(unittest.TestCase):
     """start_session_units starts PipeWire and the SSH agent only in an already running user
     session; otherwise login starts it."""

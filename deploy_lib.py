@@ -1478,6 +1478,34 @@ def configure_keyd():
         return False, error_msg
 
 
+GRUB_DEFAULTS = Path("/etc/default/grub")
+GRUB_DEFAULTS_DIR = Path("/etc/default/grub.d")
+GRUB_CFG = Path("/boot/grub/grub.cfg")
+
+
+def configure_grub():
+    """Regenerate grub.cfg when GRUB's settings are newer than it.
+
+    Called after deploy_patches_to_system, whose /etc/default/grub.d files
+    take effect only once update-grub has run.
+    Returns: (success, error_message)
+    """
+    if not shutil.which("update-grub") or not GRUB_CFG.exists():
+        return True, None  # Not a GRUB system
+
+    sources = [GRUB_DEFAULTS, *GRUB_DEFAULTS_DIR.glob("*.cfg")]
+    built = GRUB_CFG.stat().st_mtime
+    if not any(src.exists() and src.stat().st_mtime > built for src in sources):
+        return True, None
+
+    try:
+        subprocess.run(["update-grub"], check=True, capture_output=True, timeout=300)
+        return True, None
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        log_error("Failed to regenerate grub.cfg", e)
+        return False, f"Failed to regenerate grub.cfg: {str(e)}"
+
+
 SYNCTHING_UNIT = "syncthing.service"
 SYSTEMD_USER_UNIT_DIR = Path("/usr/lib/systemd/user")
 SYNCTHING_UNIT_FILE = SYSTEMD_USER_UNIT_DIR / SYNCTHING_UNIT

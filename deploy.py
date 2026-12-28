@@ -354,6 +354,13 @@ def dry_run_preview(args, script_dir):
     # Services
     steps.append(
         {
+            "step": "grub",
+            "action": "configure",
+            "detail": "Regenerate grub.cfg if GRUB's settings changed",
+        }
+    )
+    steps.append(
+        {
             "step": "keyd",
             "action": "configure",
             "detail": "Enable and restart keyd service",
@@ -907,6 +914,15 @@ def main(argv=None):
         row += 4
     else:
         cli.show_progress(row, "Applying system patches...", success=True)
+        row += 1
+
+    # ── Regenerate grub.cfg ────────────────────────────────────────
+
+    success, error = deploy_lib.configure_grub()
+    if not success:
+        json_result["warnings"].append(f"grub: {error}")
+        if not args.json:
+            print(f"\033[33m  Warning: {error}\033[0m")
         row += 1
 
     # ── Configure keyd ─────────────────────────────────────────────

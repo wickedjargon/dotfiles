@@ -21,7 +21,6 @@
     - when between functions, topsy shouldn't show anything
     - don't show anything unless you are WITHIN that very function
     - use claude to fix bugs and stuff you know
-- make TTY font/face size larger
 - update emacs monochrome theme so erc buffers look the same as others
     - also, get dirs to be a different color in dired
     - update region color to be more visible. maybe make it the same as my last theme.

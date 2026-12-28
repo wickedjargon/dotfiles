@@ -3,4 +3,4 @@
 # console-setup.service regenerates its font cache at the next boot because
 # this file is newer than /etc/console-setup/cached_setup_terminal.sh.
 FONTFACE="Terminus"
-FONTSIZE="16x32"
+FONTSIZE="12x24"
