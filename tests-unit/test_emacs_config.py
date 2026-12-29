@@ -105,6 +105,39 @@ CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
                      (t (equal (lookup-key map (kbd tty)) want)))))
       (unless ok
         (message "TTY-KEY-MISSING %s -> %S" tty (or var want))))))
+  ;; rustc and cargo errors in a compilation buffer are links.
+  (require 'compile)
+  (with-temp-buffer
+    (insert "Compilation started\n\n"
+            "error[E0308]: mismatched types\n"
+            "  --> src/main.rs:11:34\n"
+            "   |\n"
+            "note: function defined here\n"
+            "  --> src/main.rs:1:4\n"
+            "\n"
+            "warning: unused variable: `unused`\n"
+            " --> src/main.rs:2:9\n"
+            "\n"
+            "thread 'main' (51) panicked at src/main.rs:4:21:\n"
+            "index out of bounds\n"
+            ;; The line that says error or warning was not seen with it.
+            "\n"
+            "  --> src/lib.rs:7:1\n")
+    (compilation-mode)
+    (compilation--ensure-parse (point-max))
+    (let ((pos (point-min)) seen found)
+      (while (setq pos (next-single-property-change pos 'compilation-message))
+        (when-let* ((m (get-text-property pos 'compilation-message))
+                    ((not (memq m seen))))
+          (push m seen)
+          (let ((loc (compilation--message->loc m)))
+            (push (list (compilation--message->type m)
+                        (car (compilation--file-struct->file-spec
+                              (compilation--loc->file-struct loc)))
+                        (compilation--loc->line loc)
+                        (compilation--loc->col loc))
+                  found))))
+      (message "RUST-ERRORS %S" (nreverse found))))
   ;; A devdocs code block right after its caption, as in the Rust book.
   (require 'devdocs)
   (with-temp-buffer
@@ -207,4 +240,12 @@ def test_rust_examples_go_to_a_scratch_cargo_project(startup_output):
 
 def test_devdocs_code_is_copied_without_its_caption(startup_output):
     assert 'DEVDOCS-CODE "(one)\n(two)"\n' in startup_output.stderr, (
+        startup_output.stderr[-4000:])
+
+
+def test_rust_errors_are_links_in_a_compilation_buffer(startup_output):
+    # (type file line column); type 2 is an error, 1 a warning, 0 a note.
+    assert ('RUST-ERRORS ((2 "src/main.rs" 11 34) (0 "src/main.rs" 1 4)'
+            ' (1 "src/main.rs" 2 9) (2 "src/main.rs" 4 21)'
+            ' (2 "src/lib.rs" 7 1))') in startup_output.stderr, (
         startup_output.stderr[-4000:])

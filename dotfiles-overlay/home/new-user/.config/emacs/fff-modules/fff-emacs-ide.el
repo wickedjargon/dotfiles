@@ -26,6 +26,68 @@
           (lambda ()
             (remove-hook 'flymake-diagnostic-functions #'rust-ts-flymake t)))
 
+;; rustc and cargo errors in a compilation buffer link to the code.
+;; They print "error[E0308]: ..." and the place on the next line, as
+;; "  --> src/main.rs:11:34"; a panic prints "thread 'main' panicked at
+;; src/main.rs:4:21:".  Emacs 30 has no pattern for either (rust-mode
+;; adds its own, but this config uses the built-in rust-ts-mode).
+;; These two are copied from Emacs's development version, and are not
+;; added where Emacs has them already.
+;;
+;; The first matches two lines.  Emacs reads a build's output in pieces
+;; and may look for errors between two of them: when a piece ends
+;; between the two lines, that error gets no link.  The third pattern is
+;; for those: the "-->" line alone, as an error, since its first line,
+;; which says error, warning or note, was not seen with it.  A pattern
+;; skips text an earlier one has matched, so it does nothing otherwise.
+(with-eval-after-load 'compile
+  (unless (assq 'rust compilation-error-regexp-alist-alist)
+    (add-to-list
+     'compilation-error-regexp-alist-alist
+     `(rust
+       ,(rx bol
+            (* " ")
+            (or (group-n 1 "error") (group-n 2 "warning") (group-n 3 "note"))
+            (? "[" (+ (in "A-Z" "0-9")) "]") ":" (* nonl)
+            "\n" (+ " ") "-->"
+            " " (group-n 4 (+ nonl))        ; file
+            ":" (group-n 5 (+ (in "0-9")))  ; line
+            ":" (group-n 6 (+ (in "0-9")))) ; column
+       4 5 6 (2 . 3)
+       nil
+       (1 compilation-error-face)
+       (2 compilation-warning-face)
+       (3 compilation-info-face)))
+    ;; In front of the `gnu' pattern, which would match these lines first.
+    (add-to-list 'compilation-error-regexp-alist 'rust))
+  (unless (assq 'rust-panic compilation-error-regexp-alist-alist)
+    (add-to-list
+     'compilation-error-regexp-alist-alist
+     `(rust-panic
+       ,(rx bol
+            (opt "    ")                ; cargo-nextest indents its output
+            "thread '" (+ nonl) "' " (? "(" (+ digit) ") ")
+            (group-n 1 "panicked" ) " at"
+            " " (group-n 2 (+ nonl))  ; file
+            ":" (group-n 3 (+ digit)) ; line
+            ":" (group-n 4 (+ digit)) ; column
+            ":" eol)
+       2 3 4 nil
+       nil
+       (1 compilation-error-face)))
+    (add-to-list 'compilation-error-regexp-alist 'rust-panic))
+  (add-to-list
+   'compilation-error-regexp-alist-alist
+   `(fff-rust-arrow
+     ,(rx bol (+ " ") "-->"
+          " " (group-n 1 (+ nonl))        ; file
+          ":" (group-n 2 (+ (in "0-9")))  ; line
+          ":" (group-n 3 (+ (in "0-9")))  ; column
+          eol)
+     1 2 3))
+  ;; After `rust', so in the list after it: at the end.
+  (add-to-list 'compilation-error-regexp-alist 'fff-rust-arrow t))
+
 (use-package eglot
   :ensure nil
   :hook ((rust-ts-mode
