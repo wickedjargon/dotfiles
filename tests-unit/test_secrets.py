@@ -43,6 +43,10 @@ def home(tmp_path, monkeypatch):
     (home / ".config/google-calendar/credentials.json").write_text("CLIENT")
     (home / ".config/google-calendar/token.json").write_text("TOKEN")
     os.chmod(home / ".config/google-calendar/token.json", 0o644)
+    for name, f in secrets.API_KEYS.items():
+        (home / f).parent.mkdir(parents=True)
+        (home / f).write_text(name.upper())
+        os.chmod(home / f, 0o644)
     (home / ".gitconfig").write_text("[user]\n\tname = Me\n")
     monkeypatch.setattr(secrets, "HOME", home)
     # No gpg calls and no systemd in tests.
@@ -64,7 +68,7 @@ class TestCollect:
         stage.mkdir()
         assert secrets.collect(stage) == [
             "ssh", "syncthing", "rclone", "mullvad", "signing",
-            "google-calendar", "git"]
+            "google-calendar", "api-keys", "git"]
         assert sorted(p.name for p in (stage / "ssh").iterdir()) == [
             "id_ed25519", "id_ed25519.pub", "known_hosts"]
         assert sorted(p.name for p in (stage / "syncthing").iterdir()) == [
@@ -88,7 +92,7 @@ class TestRestore:
         wipe(home)
         assert secrets.restore(stage) == [
             "ssh", "syncthing", "rclone", "mullvad", "signing",
-            "google-calendar", "git"]
+            "google-calendar", "api-keys", "git"]
         assert (home / ".ssh/id_ed25519").read_text() == "PRIVATE"
         assert mode(home / ".ssh") == 0o700
         assert mode(home / ".ssh/id_ed25519") == 0o600
@@ -115,6 +119,21 @@ class TestRestore:
         assert (gcal / "token.json").read_text() == "TOKEN"
         assert mode(gcal) == 0o700 and mode(gcal / "token.json") == 0o600
         assert (home / ".gitconfig").read_text() == "[user]\n\tname = Me\n"
+
+    def test_api_keys_come_back_private(self, home, tmp_path):
+        stage = tmp_path / "stage"
+        stage.mkdir()
+        secrets.collect(stage)
+        wipe(home)
+        secrets.restore(stage)
+        for name, f in secrets.API_KEYS.items():
+            assert (home / f).read_text() == name.upper()
+            assert mode(home / f) == 0o600 and mode((home / f).parent) == 0o700
+
+    def test_changed_api_key_changes_the_fingerprint(self, home):
+        before = secrets.keys_fingerprint()
+        (home / secrets.API_KEYS["u"]).write_text("NEW")
+        assert secrets.keys_fingerprint() != before
 
     def test_refreshed_calendar_token_is_not_a_change(self, home):
         # google-calendar rewrites the token about hourly; that alone must
