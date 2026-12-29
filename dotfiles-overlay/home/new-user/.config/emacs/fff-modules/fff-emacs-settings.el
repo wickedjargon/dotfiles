@@ -86,6 +86,9 @@
   (global-unset-key (kbd "C-h C-h")) ;; so C-h ? (translated to C-h C-h, see below) gets prefix help too
   (global-unset-key (kbd "M-ESC ESC"))
 
+  ;; My Help page, instead of the HELLO file (`view-hello-file').
+  (global-set-key (kbd "C-h h") #'fff-access-help)
+
   ;; adding a few back that I actually might use:
   (global-set-key (kbd "C-x o") #'other-window)
   (global-set-key (kbd "C-x u") #'undo)

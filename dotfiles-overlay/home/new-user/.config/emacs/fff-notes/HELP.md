@@ -135,6 +135,7 @@ In a devdocs buffer:
 
 | Key     | Command                 | What it does                                             |
 |---------|-------------------------|----------------------------------------------------------|
+| `C-h h` | `fff-access-help`       | Open this page                                           |
 |         | `apropos`               | Find any symbol (function, command, variable) by name    |
 |         | `apropos-function`      | Find functions by name                                   |
 |         | `apropos-variable`      | Find variables by name                                   |

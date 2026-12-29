@@ -69,6 +69,11 @@ The projects directory itself (\".\") is always the first candidate."
   (interactive)
   (find-file (expand-file-name "init.el" user-emacs-directory)))
 
+(defun fff-access-help ()
+  "Open my Help page, the list of commands I use often."
+  (interactive)
+  (find-file (expand-file-name "fff-notes/HELP.md" user-emacs-directory)))
+
 (defun fff-access-functions-file ()
   (interactive)
   (find-file (expand-file-name "fff-lisp" user-emacs-directory)))
