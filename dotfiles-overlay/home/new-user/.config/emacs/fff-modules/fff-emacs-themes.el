@@ -34,30 +34,41 @@
                               "dark"))
           'light 'dark))
 
+    (defun fff--frame-shows-themes-p (frame)
+      "Non-nil if FRAME can show the regular theme.
+That is a graphical frame, or a terminal with at least 256 colors, such
+as kmscon or Alacritty.  The Linux kernel console has 8, and gets
+tty-dark.  This goes by what the terminal can do, not by which virtual
+terminal it is on."
+      (or (display-graphic-p frame)
+          (>= (display-color-cells frame) 256)))
+
     (defun fff--apply-theme-to-frame (frame)
       "Load the correct theme for FRAME.
-GUI frames get the ef-tritanopia variant that matches ~/.config/theme-mode.
-TTY frames (standalone non-daemon only) get tty-dark."
+Frames that can show it (see `fff--frame-shows-themes-p') get the
+ef-tritanopia variant that matches ~/.config/theme-mode.
+Other terminal frames (standalone non-daemon only) get tty-dark."
       (with-selected-frame frame
-        (if (display-graphic-p frame)
+        (if (fff--frame-shows-themes-p frame)
             (if (eq (fff--read-sys-theme) 'light)
                 (modus-themes-load-theme 'ef-tritanopia-light)
               (modus-themes-load-theme 'ef-tritanopia-dark))
           (unless (daemonp)
             (load-theme 'tty-dark t)))))
 
-    ;; Daemon: apply theme to new GUI frames only.
+    ;; Daemon: apply theme to new frames that can show it only.
     ;; Non-daemon: apply immediately to the starting frame.
     (if (daemonp)
         (add-hook 'after-make-frame-functions
                   (defun fff--daemon-apply-theme (frame)
-                    (when (display-graphic-p frame)
+                    (when (fff--frame-shows-themes-p frame)
                       (fff--apply-theme-to-frame frame))))
       (fff--apply-theme-to-frame (selected-frame)))
 
     ;; File watcher: react to `theme --toggle` writing ~/.config/theme-mode.
-    ;; Switches between ef-tritanopia-dark and ef-tritanopia-light on GUI frames.
-    ;; A standalone terminal Emacs keeps tty-dark: the watcher does nothing there.
+    ;; Switches between ef-tritanopia-dark and ef-tritanopia-light on frames
+    ;; that can show them.  A standalone Emacs on the Linux console keeps
+    ;; tty-dark: the watcher does nothing there.
     (require 'filenotify)
     (when (file-exists-p (expand-file-name "~/.config/theme-mode"))
       (file-notify-add-watch
@@ -68,7 +79,7 @@ TTY frames (standalone non-daemon only) get tty-dark."
            ;; Update default-frame-alist so new emacsclient frames
            ;; are born with the correct bg color (no flash)
            (fff-update-default-frame-colors)
-           (when (or (daemonp) (display-graphic-p))
+           (when (or (daemonp) (fff--frame-shows-themes-p (selected-frame)))
              (if (eq sys-theme 'light)
                  (modus-themes-load-theme 'ef-tritanopia-light)
                (modus-themes-load-theme 'ef-tritanopia-dark))))))))
