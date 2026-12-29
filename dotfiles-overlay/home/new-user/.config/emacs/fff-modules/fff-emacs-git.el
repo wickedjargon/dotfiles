@@ -16,6 +16,28 @@
           ([file unstaged status] . show)
           ([hunk file unstaged status] . hide))))
 
+;; A commit message wraps at 72 columns, the Git convention, not at
+;; the 100 of `fill-column'.
+(defun fff-git-commit-fill-column ()
+  "Wrap this commit message at 72 columns."
+  (setq-local fill-column 72))
+
+;; A new commit message is ready to type into.  One that already has
+;; text (an amend, a merge, a revert) opens in normal state as before.
+(defun fff-git-commit-insert-state-when-empty ()
+  "Start an empty commit message in evil's insert state."
+  (when (and (bound-and-true-p evil-local-mode)
+             (not (evil-emacs-state-p))
+             (bobp) (eolp))
+    (evil-insert-state)))
+
+;; Added once git-commit is loaded, and after its own functions.  Adding
+;; to the hook earlier would define it, and git-commit would then leave
+;; out its defaults (saving the message, auto-fill, the diff...).
+(with-eval-after-load 'git-commit
+  (add-hook 'git-commit-setup-hook #'fff-git-commit-fill-column t)
+  (add-hook 'git-commit-setup-hook #'fff-git-commit-insert-state-when-empty t))
+
 (use-package git-timemachine :defer t
   ;; MELPA's recipe still names the old account, pidu, which redirects here.
   :straight (:host codeberg :repo "nthcdr/git-timemachine"))
