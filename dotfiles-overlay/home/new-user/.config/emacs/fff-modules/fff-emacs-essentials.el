@@ -56,7 +56,7 @@
   :ensure nil
   :init
   (setq recentf-max-menu-items 25)
-  (setq recentf-max-saved-items 25)
+  (setq recentf-max-saved-items 200)
   ;; On before the first file, and for the first `SPC x r'.
   :hook ((fff-first-file fff-first-input) . recentf-mode))
 
