@@ -72,19 +72,19 @@ def test_list_is_centered_in_its_window(tmp_path):
     out = run(tmp_path, f"""
       (switch-to-buffer (fff-home-buffer))
       (fff-home--center)
-      (princ (list (length (overlay-get fff-home--top-space 'before-string))
-                   (= (* 2 (length (overlay-get fff-home--top-space
-                                                'before-string)))
-                      (let ((free (- (window-body-height) 3)))
-                        (- free (% free 2))))
+      (princ (list (let ((space (overlay-get fff-home--top-space
+                                             'before-string)))
+                     ;; One line, as tall as half the window's free space:
+                     ;; the page has three items.
+                     (and (equal (substring-no-properties space) " \n")
+                          (equal (get-text-property 0 'display space)
+                                 '(space :height (0.5 . (- text 3))))))
                    (overlay-start fff-home--top-space)
                    (car line-prefix) (cadr line-prefix)
                    (car (nth 2 line-prefix)) (cadr (nth 2 line-prefix))
                    (= (nth 2 (nth 2 line-prefix))
                       (/ (string-width "{tmp_path.name} › book.txt") 2.0))))""")
-    count, rest = out[1:-1].split(" ", 1)
-    assert int(count) > 0
-    assert rest == "t 1 space :align-to - center t"
+    assert out == "(t 1 space :align-to - center t)"
 
 
 def test_startup_time_is_under_the_list_and_not_buffer_text(tmp_path):

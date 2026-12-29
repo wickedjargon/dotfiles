@@ -523,7 +523,7 @@ The note is a display property: the text stays the item's label."
 ;;;; The page
 
 (defvar-local fff-home--top-space nil
-  "Overlay whose blank lines put the list in the middle of the window.")
+  "Overlay whose blank space puts the list in the middle of the window.")
 
 (defvar-local fff-home--footer nil
   "Overlay that shows the schedule and the startup time under the list.")
@@ -537,14 +537,19 @@ Nil before Emacs has finished loading its init file."
 (defun fff-home--center (&rest _)
   "Put the list in the middle of its window, both ways.
 Sideways, every line starts half the longest line's width left of the
-window's center.  Downwards, blank lines that are not buffer text (the
-cursor cannot go there) fill the top of the window.
+window's center.  Downwards, one blank line that is not buffer text (the
+cursor cannot go there) fills the top of the window.  Its height is a
+display specification, half of what the window has left over, which
+Emacs works out for each window as it draws it.  So the list is in the
+middle the first time a window shows it, whatever the window's height:
+blank lines counted here, for one window, were wrong in a new daemon's
+first frame until this function ran again, and the list was drawn too
+high for a moment.
 
 The schedule goes one blank line under the list, and the startup time
 one blank line under that, starting where the items start.  They are not
 buffer text either."
-  (when-let* ((buffer (get-buffer fff-home-buffer-name))
-              (window (get-buffer-window buffer)))
+  (when-let* ((buffer (get-buffer fff-home-buffer-name)))
     (with-current-buffer buffer
       (let* ((schedule (fff-home--schedule-lines))
              (lines (+ (count-lines (point-min) (point-max))
@@ -562,11 +567,13 @@ buffer text either."
         (unless (overlayp fff-home--top-space)
           (setq fff-home--top-space (make-overlay 1 1)))
         (move-overlay fff-home--top-space (point-min) (point-min))
+        ;; `text' is the height of the window's text area and a number
+        ;; is that many lines; (0.5 . X) is half of X.
         (overlay-put fff-home--top-space 'before-string
-                     (make-string (max 0 (/ (- (window-body-height window)
-                                               lines)
-                                            2))
-                                  ?\n))
+                     (concat (propertize
+                              " " 'display
+                              `(space :height (0.5 . (- text ,lines))))
+                             "\n"))
         (unless (overlayp fff-home--footer)
           (setq fff-home--footer (make-overlay 1 1)))
         (move-overlay fff-home--footer (point-max) (point-max))
