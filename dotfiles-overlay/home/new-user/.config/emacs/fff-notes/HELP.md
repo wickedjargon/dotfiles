@@ -26,7 +26,7 @@ Commands I use often. Run them with `M-x`.
 | `z=`      | `ispell-word`                   | Check the spelling of the word under the cursor      |
 |           | `ispell`                        | Check the spelling of the selection or the buffer    |
 |           | `flyspell-mode`                 | Mark misspelled words while typing                   |
-| `SPC s s` | `fff-speak`                     | Read the selection or paragraph aloud; again to stop |
+| `SPC s s` | `fff-speak`                     | Read the selection, paragraph or PDF page aloud; again to stop |
 |           | `count-words`                   | Count the words of the selection or the buffer       |
 |           | `fff-title-case-region-or-line` | Put the selection or line in title case              |
 |           | `fff-capitalize-sentences`      | Capitalize each sentence of the selection            |

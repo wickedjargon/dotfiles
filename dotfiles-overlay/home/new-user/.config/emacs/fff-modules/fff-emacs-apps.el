@@ -134,6 +134,10 @@
   :config
   (pdf-tools-install :no-query)
 
+  ;; Super+s speaks what is selected in a PDF, as in other programs.
+  (dolist (command '(pdf-view-mouse-set-region pdf-view-mark-whole-page))
+    (advice-add command :after #'fff-pdf-set-primary))
+
   (defun fff-pdf-refresh-theme (&rest _)
     "Re-apply theme colors in open PDF buffers that have theming on.
 Errors become messages, so a broken PDF cannot interrupt a theme switch."

@@ -688,6 +688,37 @@ begin with a minus or a star."
         (skip-chars-backward " \t\n")
         (cons start (max start (point)))))))
 
+;; The text of a PDF buffer is the PDF file itself; pdf-tools gets the
+;; words on a page from its server.
+(defvar pdf-view-active-region)
+(declare-function pdf-info-gettext "pdf-info")
+(declare-function pdf-info-number-of-pages "pdf-info")
+(declare-function pdf-view-active-region-text "pdf-view")
+(declare-function pdf-view-current-page "pdf-view")
+
+(defun fff--pdf-selection-text ()
+  "Return the text selected in this PDF buffer, or nil without any."
+  ;; A click without a drag leaves a region with a page and no edges.
+  (when (cdr pdf-view-active-region)
+    (let ((text (string-trim
+                 (string-join (pdf-view-active-region-text) "\n"))))
+      (unless (string-empty-p text) text))))
+
+(defun fff--pdf-pages-text (count)
+  "Return the text of COUNT PDF pages, from the current one."
+  (let* ((page (pdf-view-current-page))
+         (last (min (+ page count -1) (pdf-info-number-of-pages))))
+    (string-trim
+     (mapconcat (lambda (n) (pdf-info-gettext n '(0 0 1 1)))
+                (number-sequence page last) "\n"))))
+
+(defun fff-pdf-set-primary (&rest _)
+  "Make the text selected in this PDF buffer the X PRIMARY selection.
+Other programs do so for what is selected in them, but pdf-tools does
+not.  Super+s speaks that selection, and a middle click pastes it."
+  (when-let* ((text (fff--pdf-selection-text)))
+    (gui-set-selection 'PRIMARY text)))
+
 (defun fff-speak (&optional arg)
   "Speak the selection aloud, or the paragraph at point without one.
 On a comment-only line, in a programming buffer or in a code block
@@ -695,8 +726,10 @@ of rendered documentation, speak the comment lines around point and
 none of the code.  In an ERC buffer, speak the message at point,
 with the name of its sender.  With a numeric prefix ARG, speak that
 many whole paragraphs, or ERC messages, starting with the one at
-point: the count is the total, as in Vim.  While something is being spoken, stop it instead.  Uses
-the `speak' script, like Super+s outside Emacs.  The text that it
+point: the count is the total, as in Vim.  In a PDF, speak the
+selection, or the current page without one; ARG counts pages.  While
+something is being spoken, stop it instead.  Uses the `speak' script,
+like Super+s outside Emacs.  The text that it
 starts to speak is flashed, unless it is a selection, to show what
 was picked."
   (interactive "P")
@@ -704,29 +737,34 @@ was picked."
          ;; In shells, output and input are different fields.  A line
          ;; would seem to end where one begins.
          (inhibit-field-text-motion t)
+         (pdf (derived-mode-p 'pdf-view-mode))
          (visual (eq (bound-and-true-p evil-state) 'visual))
          (selection (or visual (use-region-p)))
          (messages (and (not selection)
                         (derived-mode-p 'erc-mode)
                         (fff--erc-messages (or count 1))))
-         (bounds (cond (messages (car messages))
+         (bounds (cond (pdf nil)
+                       (messages (car messages))
                        (visual (cons evil-visual-beginning evil-visual-end))
                        (selection (cons (region-beginning) (region-end)))
                        ;; The comment at point, without the code near it.
                        ((and (not count) (fff--comment-lines-bounds)))
                        ;; The paragraphs, without the blank lines around them.
                        (t (fff--paragraph-bounds (or count 1)))))
-         (text (if messages
-                   (cdr messages)
-                 (string-trim
-                  (buffer-substring-no-properties (car bounds) (cdr bounds))))))
+         (text (cond (pdf (or (and (not count) (fff--pdf-selection-text))
+                              (fff--pdf-pages-text (or count 1))))
+                     (messages (cdr messages))
+                     (t (string-trim
+                         (buffer-substring-no-properties
+                          (car bounds) (cdr bounds)))))))
     (when (string-empty-p text)
       (user-error "Nothing to speak here"))
     (unless (executable-find "speak")
       (user-error "The speak script is not installed"))
     ;; Not a selection, which shows already, and not when this press
     ;; stops the playback: speak keeps a pidfile while it is speaking.
-    (when (and (not selection)
+    (when (and bounds
+               (not selection)
                (not (file-exists-p
                      (expand-file-name "speak.pid"
                                        (or (getenv "XDG_RUNTIME_DIR") "/tmp"))))

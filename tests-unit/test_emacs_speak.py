@@ -140,3 +140,27 @@ def test_each_list_item_is_a_paragraph_but_not_in_code():
         f"{mark} one, 2-3\n  more\n  {mark} nested|end - of it\nlast|\n"
         for mark in ("•", "-", "*", "12."))
     assert out == expected * 2 + "(+ 1\n- 2)|"
+
+
+def test_pdf_speaks_the_selection_or_the_page():
+    # The buffer of a PDF holds the file; pdf-tools gives the words.
+    out = run("""
+      (define-derived-mode pdf-view-mode fundamental-mode "PDF")
+      (defvar-local pdf-view-active-region nil)
+      (defun pdf-view-current-page () 2)
+      (defun pdf-info-number-of-pages () 3)
+      (defun pdf-info-gettext (page _edges) (format "page %d\\n" page))
+      (defun pdf-view-active-region-text () '("picked" "words"))
+      (switch-to-buffer "pdf")
+      (insert "%PDF-1.5")
+      (pdf-view-mode)
+      (spoken "%PDF") (spoken "%PDF" 9)
+      (setq pdf-view-active-region '(2))
+      (spoken "%PDF")
+      (setq pdf-view-active-region '(2 (0 0 1 1)))
+      (spoken "%PDF") (spoken "%PDF" 1)
+      (cl-letf (((symbol-function 'gui-set-selection)
+                 (lambda (type text) (princ (list type text)))))
+        (fff-pdf-set-primary))""")
+    assert out == ("page 2|page 2\n\npage 3|page 2|picked\nwords|page 2|"
+                   "(PRIMARY picked\nwords)")
