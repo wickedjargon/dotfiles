@@ -424,6 +424,58 @@ With a prefix ARG always prompt for command to use."
 
 ;;;; Saving
 
+(defun fff-script-mode ()
+  "Return the major mode for the #! line of this buffer, or nil.
+The lookup `set-auto-mode' makes, without changing anything.  Like
+`set-auto-mode', it looks at the start of the accessible part of the
+buffer, so both give the same answer in a narrowed buffer."
+  (save-excursion
+    (goto-char (point-min))
+    (when (looking-at auto-mode-interpreter-regexp)
+      (assoc-default (file-name-nondirectory (match-string 2))
+                     (mapcar (lambda (entry)
+                               (cons (format "\\`%s\\'" (car entry))
+                                     (cdr entry)))
+                             interpreter-mode-alist)
+                     #'string-match-p))))
+
+(defvar-local fff--script-mode-tried nil
+  "The mode `fff-set-script-mode-after-save' last tried in this buffer.")
+;; Kept when the major mode is set, or it could not do its job.
+(put 'fff--script-mode-tried 'permanent-local t)
+
+(defun fff-set-script-mode-after-save ()
+  "Give a new script its major mode when it is saved.
+A new file with no extension opens in Fundamental mode, and stays in
+it after its #! line is written and saved.  For `after-save-hook':
+when the buffer is still in Fundamental mode and its #! line names
+a known interpreter, set the mode up as opening the file would.
+
+Nothing happens in any other buffer.  A Fundamental mode buffer with
+no #! line, or with an unknown interpreter, is left alone: setting its
+mode again would remove its buffer-local settings at every save.  For
+the same reason a mode is tried once: if it fails to start, later
+saves do not try it again."
+  (when (and (eq major-mode 'fundamental-mode)
+             buffer-file-name
+             (not (buffer-base-buffer))
+             (eq (current-buffer) (window-buffer)))
+    (when-let* ((mode (fff-script-mode))
+                ((not (eq mode fff--script-mode-tried))))
+      (setq fff--script-mode-tried mode)
+      (let ((scale (and (bound-and-true-p text-scale-mode)
+                        text-scale-mode-amount))
+            (state (and (bound-and-true-p evil-local-mode) evil-state)))
+        (normal-mode t)
+        (when scale
+          (text-scale-set scale))
+        ;; The new mode starts in its own evil state: stay in the one
+        ;; the file was saved from.
+        (when (and state
+                   (bound-and-true-p evil-local-mode)
+                   (not (eq evil-state state)))
+          (evil-change-state state))))))
+
 (defun fff-make-parent-directory ()
   "Make the directory of the current buffer's file, if it is missing.
 For `before-save-hook': saving then does not ask whether to make it."
