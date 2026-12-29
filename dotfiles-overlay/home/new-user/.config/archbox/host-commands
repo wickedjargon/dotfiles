@@ -61,7 +61,6 @@ dc
 hugo
 mdbook
 ocrmypdf
-ollama
 pigz
 sshpass
 unpigz

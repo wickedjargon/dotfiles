@@ -36,7 +36,6 @@ nodejs
 npm
 nss-mdns
 obsidian
-ollama
 openssh
 pacman-contrib
 pdfarranger
