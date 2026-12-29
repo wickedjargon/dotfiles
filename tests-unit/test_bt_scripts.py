@@ -1,84 +1,141 @@
+"""Tests for the generic Bluetooth bar module and menu (poly-bluetooth,
+rofi-bluetooth). Neither may know about any particular device."""
 
-import unittest
-from unittest.mock import patch, MagicMock
 import os
-import importlib.util
-import importlib.machinery
+import re
+import unittest
+from unittest.mock import patch
 
-# Helper to import script without .py extension
-def import_script(path):
-    name = os.path.basename(path)
-    loader = importlib.machinery.SourceFileLoader(name, path)
-    spec = importlib.util.spec_from_loader(name, loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
+from helpers import import_script, get_script_path
 
-# Paths to scripts
-BIN_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '../dotfiles-overlay/home/new-user/.local/scripts'))
-BT_CONNECT_PATH = os.path.join(BIN_DIR, 'bluetooth-connect')
-BT_DISCONNECT_PATH = os.path.join(BIN_DIR, 'bluetooth-disconnect')
+POLY_PATH = get_script_path('poly-bluetooth')
+ROFI_PATH = get_script_path('rofi-bluetooth')
+SCRIPTS_DIR = os.path.dirname(POLY_PATH)
 
-class TestBtConnect(unittest.TestCase):
+SPEAKER = "AA:BB:CC:00:00:01"
+KEYBOARD = "AA:BB:CC:00:00:02"
+
+INFO = {
+    SPEAKER: f"""Device {SPEAKER} (public)
+\tName: Speaker
+\tIcon: audio-card
+\tPaired: yes
+\tConnected: yes
+\tBattery Percentage: 0x50 (80)
+""",
+    KEYBOARD: f"""Device {KEYBOARD} (random)
+\tName: Keys
+\tIcon: input-keyboard
+\tPaired: yes
+\tConnected: yes
+""",
+}
+
+
+def device(mac, name, connected, icon="audio-card", battery=None):
+    return {"mac": mac, "name": name, "connected": connected, "paired": True,
+            "trusted": True, "icon": icon, "battery": battery, "profile": ""}
+
+
+class TestPolyBluetooth(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if not os.path.exists(BT_CONNECT_PATH):
-            raise unittest.SkipTest(f"Script not found: {BT_CONNECT_PATH}")
-        cls.script = import_script(BT_CONNECT_PATH)
+        cls.script = import_script(POLY_PATH)
 
-    @patch('subprocess.run')
-    @patch('time.sleep')
-    def test_check_connected(self, mock_sleep, mock_run):
-        mock_proc = MagicMock()
-        mock_proc.returncode = 0
-        mock_proc.stdout = """Device 3C:B0:ED:A7:6A:88 (public)
-	Name: Nothing Headphone (1)
-	Alias: Nothing Headphone (1)
-	Class: 0x00240404
-	Icon: audio-card
-	Paired: yes
-	Bonded: yes
-	Trusted: yes
-	Blocked: no
-	Connected: yes
-	LegacyPairing: no
-"""
-        mock_run.return_value = mock_proc
+    def output(self, connected):
+        def fake(*args):
+            if args == ("devices", "Connected"):
+                return "".join(f"Device {mac} x\n" for mac in connected)
+            return INFO[args[1]]
+        with patch.object(self.script, "bluetoothctl", fake), \
+                patch("builtins.print") as mock_print:
+            self.script.main()
+        return mock_print.call_args[0][0]
 
-        result = self.script.check_connected("3C:B0:ED:A7:6A:88")
-        self.assertTrue(result)
+    def test_nothing_connected_prints_nothing(self):
+        self.assertEqual(self.output([]), "")
 
-    @patch('subprocess.run')
-    @patch('time.sleep')
-    def test_find_sink(self, mock_sleep, mock_run):
-        mock_proc = MagicMock()
-        mock_proc.returncode = 0
-        # pactl list short sinks output
-        mock_proc.stdout = "44	bluez_output.3C_B0_ED_A7_6A_88.1	module-bluez5-device.c	s16le 2ch 44100Hz	SUSPENDED\n"
-        mock_run.return_value = mock_proc
+    def test_battery_is_shown_when_reported(self):
+        self.assertEqual(self.output([SPEAKER]), "🔊 80%")
 
-        result = self.script.find_sink("3C:B0:ED:A7:6A:88")
-        self.assertEqual(result, "bluez_output.3C_B0_ED_A7_6A_88.1")
+    def test_no_battery_shows_only_the_icon(self):
+        self.assertEqual(self.output([KEYBOARD]), "⌨")
 
-class TestBtDisconnect(unittest.TestCase):
+    def test_every_connected_device_is_shown(self):
+        self.assertEqual(self.output([SPEAKER, KEYBOARD]), "🔊 80%  ⌨")
+
+    def test_unknown_device_type_falls_back(self):
+        self.assertEqual(self.script.device_label("\tConnected: yes\n"),
+                         self.script.FALLBACK_ICON)
+
+    def test_bluetoothctl_timeout_is_empty(self):
+        import subprocess
+        with patch("subprocess.run",
+                   side_effect=subprocess.TimeoutExpired("bluetoothctl", 1)):
+            self.assertEqual(self.script.bluetoothctl("show"), "")
+
+
+class TestRofiBluetooth(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if not os.path.exists(BT_DISCONNECT_PATH):
-            raise unittest.SkipTest(f"Script not found: {BT_DISCONNECT_PATH}")
-        cls.script = import_script(BT_DISCONNECT_PATH)
+        cls.script = import_script(ROFI_PATH)
 
-    @patch('subprocess.run')
-    @patch('time.sleep')
-    def test_check_disconnected(self, mock_sleep, mock_run):
-        mock_proc = MagicMock()
-        mock_proc.returncode = 0
-        mock_proc.stdout = """Device 3C:B0:ED:A7:6A:88
-	Connected: no
-"""
-        mock_run.return_value = mock_proc
+    def test_powered_off_offers_only_power_on(self):
+        self.assertEqual(self.script.build_entries(False, [], {}),
+                         [("Bluetooth On", ["bt", "toggle"])])
 
-        result = self.script.check_disconnected("3C:B0:ED:A7:6A:88")
-        self.assertTrue(result)
+    def test_disconnected_device_can_be_connected(self):
+        entries = dict(self.script.build_entries(
+            True, [device(SPEAKER, "Speaker", False)], {}))
+        self.assertEqual(entries["Connect Speaker"], ["bt", "connect", SPEAKER])
+        self.assertNotIn("Disconnect Speaker", entries)
+
+    def test_connected_device_entries(self):
+        entries = dict(self.script.build_entries(
+            True, [device(SPEAKER, "Speaker", True, battery=80)],
+            {SPEAKER: [("off", "Off"), ("a2dp-sink", "High Fidelity Playback"),
+                       ("headset-head-unit", "Headset Head Unit")]}))
+        self.assertEqual(entries["Disconnect Speaker (80%)"],
+                         ["bt", "disconnect", SPEAKER])
+        self.assertEqual(entries["Reconnect Speaker"], ["bt", "reconnect", SPEAKER])
+        self.assertEqual(entries["Profile Speaker: a2dp-sink"],
+                         ["bt", "profile", "a2dp-sink", SPEAKER])
+        self.assertNotIn("Profile Speaker: off", entries)
+        self.assertNotIn("Connect Speaker", entries)
+
+    def test_connected_devices_come_first_and_power_off_last(self):
+        labels = [label for label, _ in self.script.build_entries(
+            True, [device(SPEAKER, "Speaker", False),
+                   device(KEYBOARD, "Keys", True, icon="input-keyboard")], {})]
+        self.assertEqual(labels, ["Disconnect Keys", "Reconnect Keys",
+                                  "Connect Speaker", "Bluetooth Off"])
+
+    def test_same_name_devices_get_distinct_labels(self):
+        entries = self.script.build_entries(
+            True, [device(SPEAKER, "Twin", False), device(KEYBOARD, "Twin", False)], {})
+        labels = [label for label, _ in entries]
+        self.assertEqual(len(labels), len(set(labels)))
+        self.assertIn(f"Connect Twin ({SPEAKER})", labels)
+
+    def test_last_line_strips_colors_and_mark(self):
+        self.assertEqual(self.script.last_line(
+            "\033[0;36m▸\033[0m Connecting...\n\033[0;32m✓\033[0m Connected to Speaker\n\n"),
+            "Connected to Speaker")
+        self.assertEqual(self.script.last_line(""), "")
+
+    def test_loads_the_bt_script(self):
+        self.assertTrue(hasattr(self.script.load_bt(), "get_devices"))
+
+
+class TestNoHardcodedDevices(unittest.TestCase):
+    def test_no_mac_addresses_in_bluetooth_scripts(self):
+        mac = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b")
+        for name in os.listdir(SCRIPTS_DIR):
+            if "bluetooth" not in name:
+                continue
+            with open(os.path.join(SCRIPTS_DIR, name)) as f:
+                self.assertIsNone(mac.search(f.read()), name)
+
 
 if __name__ == '__main__':
     unittest.main()

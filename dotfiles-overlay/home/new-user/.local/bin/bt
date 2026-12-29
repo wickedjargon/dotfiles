@@ -56,31 +56,37 @@ def bluetoothctl(*args, timeout=5):
 
 
 def refresh_polybar():
-    """Trigger Polybar updates for bluetooth modules."""
-    modules = ["headphones", "miniroll", "musicozy"]
-    for module in modules:
-        run(["polybar-msg", "action", module, "hook", "0"])
+    """Redraw Polybar's bluetooth module (see poly-bluetooth)."""
+    run(["polybar-msg", "action", "bluetooth", "hook", "0"])
 
 
 # ── bluetoothctl Parsing ───────────────────────────────────────────
+def list_devices(*filters):
+    """(mac, name) of the devices bluez knows, in its order.
+
+    With no filter that is every device: the paired ones and the ones
+    seen by a recent scan. Pass "Paired" or "Connected" to narrow it.
+    """
+    result = bluetoothctl("devices", *filters)
+    if result.returncode != 0:
+        return []
+    return re.findall(r"^Device\s+([0-9A-F:]{17})\s+(.+)$", result.stdout, re.M)
+
+
+def is_named(mac, name):
+    """False for a device that broadcasts no name: bluez then shows its
+    address with dashes instead."""
+    return name.replace("-", ":").upper() != mac
+
+
 def get_devices():
-    """Get all paired/known devices.
+    """Get the paired devices.
 
     Returns a list of dicts with keys:
       mac, name, connected, paired, trusted, icon, battery
     """
-    result = bluetoothctl("devices")
-    if result.returncode != 0:
-        return []
-
     devices = []
-    for line in result.stdout.strip().splitlines():
-        m = re.match(r"Device\s+([0-9A-F:]{17})\s+(.+)", line)
-        if not m:
-            continue
-
-        mac = m.group(1)
-        name = m.group(2)
+    for mac, name in list_devices("Paired"):
         device_info = _get_device_info(mac)
         device_info["mac"] = mac
         device_info["name"] = name
@@ -102,6 +108,7 @@ def _get_device_info(mac):
     info_dict = {
         "connected": False,
         "paired": False,
+        "bonded": None,     # None: this bluez does not report it
         "trusted": False,
         "icon": "",
         "battery": None,
@@ -116,6 +123,8 @@ def _get_device_info(mac):
             info_dict["connected"] = "yes" in line.lower()
         elif line.startswith("Paired:"):
             info_dict["paired"] = "yes" in line.lower()
+        elif line.startswith("Bonded:"):
+            info_dict["bonded"] = "yes" in line.lower()
         elif line.startswith("Trusted:"):
             info_dict["trusted"] = "yes" in line.lower()
         elif line.startswith("Icon:"):
@@ -142,6 +151,13 @@ def is_bluetooth_powered():
         if "Powered:" in line:
             return "yes" in line.lower()
     return False
+
+
+def is_adapter_pairable():
+    """Whether the controller is pairable (bondable). True if unknown."""
+    result = bluetoothctl("show")
+    m = re.search(r"^\s*Pairable:\s*(\w+)", result.stdout, re.M)
+    return m.group(1).lower() == "yes" if m else True
 
 
 def resolve_device(devices, name=None, want_connected=None):
@@ -326,12 +342,24 @@ def cmd_list(devices):
 
 
 def cmd_connect(devices, args):
-    """Connect to a paired Bluetooth device."""
+    """Connect to a Bluetooth device, pairing with it first if it is new."""
     if not is_bluetooth_powered():
         die("Bluetooth is off. Run 'bt toggle' to enable.")
 
     device_name = " ".join(args) if args else None
-    device = resolve_device(devices, device_name, want_connected=False)
+    if device_name and not any(matches_device(d, device_name) for d in devices):
+        # Not a paired device: pair with it first, as `bt pair` would.
+        if re.match(r"^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$", device_name):
+            device = pair_device(device_name.upper())
+        else:
+            device = pair_device(resolve_pair_target(device_name))
+    else:
+        matching = [d for d in devices
+                    if device_name and matches_device(d, device_name)]
+        if matching and all(d["connected"] for d in matching):
+            ok(f"{matching[0]['name']} is already connected")
+            return
+        device = resolve_device(devices, device_name, want_connected=False)
 
     mac = device["mac"]
     name = device["name"]
@@ -604,70 +632,126 @@ def cmd_toggle():
         info("Turning Bluetooth on...")
         bluetoothctl("power", "on")
         ok("Bluetooth enabled")
+    refresh_polybar()
 
 
-def cmd_scan():
+def scan(seconds=5):
+    """Look for nearby devices for a few seconds. bluez remembers what it
+    saw for a while afterwards, so they can be listed and paired."""
+    info(f"Scanning for {seconds} seconds...")
+    run(["bluetoothctl", "--timeout", str(seconds), "scan", "on"],
+        timeout=seconds + 5)
+
+
+def cmd_scan(args):
     """Scan for nearby discoverable devices."""
+    if args not in ([], ["all"]):
+        die("Usage: bt scan [all]")
     if not is_bluetooth_powered():
         die("Bluetooth is off. Run 'bt toggle' to enable.")
 
-    info("Scanning for 5 seconds...")
+    scan()
+    discovered = list_devices()
+    paired_macs = {mac for mac, _ in list_devices("Paired")}
+    if not args:
+        shown = [(mac, name) for mac, name in discovered if is_named(mac, name)]
+    else:
+        shown = discovered
+    hidden = len(discovered) - len(shown)
 
-    # Start scan
-    proc = subprocess.Popen(
-        ["bluetoothctl", "--timeout", "5", "scan", "on"],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-    )
-    proc.wait()
-
-    # Now list all devices (including newly discovered)
-    result = bluetoothctl("devices")
-    if result.returncode != 0:
-        die("Failed to list devices")
-
-    discovered = []
-    for line in result.stdout.strip().splitlines():
-        m = re.match(r"Device\s+([0-9A-F:]{17})\s+(.+)", line)
-        if m:
-            discovered.append({"mac": m.group(1), "name": m.group(2)})
-
-    if not discovered:
+    if shown:
+        print(f"\n{BOLD}Discovered devices{RESET}")
+        for mac, name in shown:
+            tag = f"  {GREEN}(paired){RESET}" if mac in paired_macs else ""
+            print(f"  {mac}  {name}{tag}")
+    else:
         print("No devices found.")
-        return
+    if hidden:
+        print(f"{DIM}{hidden} without a name hidden: bt scan all{RESET}")
 
-    print(f"\n{BOLD}Discovered devices{RESET}")
-    paired = get_devices()
-    paired_macs = {d["mac"] for d in paired}
 
-    for d in discovered:
-        tag = f"  {GREEN}(paired){RESET}" if d["mac"] in paired_macs else ""
-        print(f"  {d['mac']}  {d['name']}{tag}")
+def match_unpaired(query, known, paired_macs):
+    """Named, unpaired devices in known matching query by name: the ones
+    with exactly that name if any, otherwise the ones containing it.
+    Case is ignored. Returns a list of (mac, name)."""
+    query = query.lower()
+    candidates = [(mac, name) for mac, name in known
+                  if mac not in paired_macs and is_named(mac, name)]
+    exact = [c for c in candidates if c[1].lower() == query]
+    return exact or [c for c in candidates if query in c[1].lower()]
+
+
+def resolve_pair_target(query):
+    """MAC address of the unpaired device called query. Uses what bluez
+    already knows from a recent scan, and scans once if that has no match."""
+    for attempt in range(2):
+        matches = match_unpaired(query, list_devices(),
+                                 {mac for mac, _ in list_devices("Paired")})
+        if len(matches) == 1:
+            return matches[0][0]
+        if len(matches) > 1:
+            print("Multiple matches:", file=sys.stderr)
+            for mac, name in matches:
+                print(f"  {mac}  {name}", file=sys.stderr)
+            print(f"\nBe more specific, or use the address: bt pair {matches[0][0]}",
+                  file=sys.stderr)
+            sys.exit(1)
+        if attempt == 0:
+            scan()
+    die(f"No unpaired device named '{query}' nearby. "
+        "Put it in pairing mode, then check with 'bt scan'.")
 
 
 def cmd_pair(devices, args):
-    """Pair with a device by MAC address."""
+    """Pair with a device by name or MAC address."""
     if not args:
-        die("Specify a MAC address.\nUsage: bt pair XX:XX:XX:XX:XX:XX")
+        die("Specify a device.\nUsage: bt pair <NAME|MAC>")
+    if not is_bluetooth_powered():
+        die("Bluetooth is off. Run 'bt toggle' to enable.")
 
-    mac = args[0].upper()
-    if not re.match(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$", mac):
-        die(f"Invalid MAC address: {mac}")
+    target = " ".join(args)
+    if re.match(r"^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$", target):
+        mac = target.upper()
+    else:
+        already = [d for d in devices if d["name"].lower() == target.lower()]
+        if already:
+            die(f"{already[0]['name']} is already paired. "
+                f"Connect it with: bt connect \"{already[0]['name']}\"")
+        mac = resolve_pair_target(target)
+
+    pair_device(mac)
+
+
+def pair_device(mac):
+    """Pair with and trust the device at mac. Returns it as a device dict
+    (see get_devices); exits if the pairing fails."""
+    # An adapter that is not pairable asks the device for "no bonding": the
+    # pairing then works but its key is not saved, and it is gone as soon as
+    # the device disconnects.
+    if not is_adapter_pairable():
+        bluetoothctl("pairable", "on")
 
     info(f"Pairing with {BOLD}{mac}{RESET}...")
     bluetoothctl("pair", mac, timeout=15)
     bluetoothctl("trust", mac)
 
-    device_info = _get_device_info(mac)
-    if device_info["paired"]:
-        # Get the name
-        result = bluetoothctl("info", mac)
-        name = mac
-        m = re.search(r"Name:\s+(.+)", result.stdout)
-        if m:
-            name = m.group(1)
-        ok(f"Paired with {name}")
-    else:
-        die(f"Failed to pair with {mac}")
+    device = _get_device_info(mac)
+    if not device["paired"]:
+        die(f"Failed to pair with {mac}. Is it in pairing mode?")
+    if device["bonded"] is False:
+        die(f"Paired with {mac}, but the pairing was not saved and will be "
+            "lost when it disconnects. Check 'bluetoothctl show' for "
+            "'Pairable: yes'.")
+    m = re.search(r"Name:\s+(.+)", bluetoothctl("info", mac).stdout)
+    device.update(mac=mac, name=m.group(1) if m else mac, profile="")
+    ok(f"Paired with {device['name']}")
+    return device
+
+
+def matches_device(device, query):
+    """True if query is (part of) the device's name or address."""
+    query = query.lower()
+    return query in device["name"].lower() or query in device["mac"].lower()
 
 
 def cmd_remove(devices, args):
@@ -696,15 +780,15 @@ Manage Bluetooth devices from the command line.
 
 commands:
   (none)                        show status of all paired devices
-  connect [DEVICE]              connect to a paired device
+  connect [DEVICE]              connect to a device (pairs with it first if new)
   disconnect [DEVICE]           disconnect a device
   reconnect [DEVICE]            disconnect + reconnect (fixes audio glitches)
   profile PROFILE [DEVICE]      set audio profile
   profiles [DEVICE]             list available audio profiles
   battery [DEVICE]              show battery level
   toggle                        toggle bluetooth power on/off
-  scan                          scan for nearby discoverable devices
-  pair MAC                      pair with a new device by MAC address
+  scan [all]                    scan for nearby devices (all: also unnamed ones)
+  pair NAME|MAC                 pair with a new device seen by a scan
   remove DEVICE                 unpair a device
   list                          list paired devices (verbose)
 
@@ -715,15 +799,17 @@ selected automatically.
 examples:
   bt                            show what's connected
   bt connect                    connect the only paired device
-  bt connect Nothing            connect the Nothing headphones
+  bt connect Miniroll           connect the Miniroll speaker
   bt disconnect                 disconnect the only connected device
-  bt reconnect Nothing          fix a glitchy connection
+  bt reconnect Miniroll         fix a glitchy connection
   bt profiles                   see available profiles
   bt profile a2dp-sink          switch to high-quality audio
   bt profile headset-head-unit  switch to mic+audio mode
   bt battery                    show battery for all connected
   bt scan                       find new devices nearby
-  bt pair 3C:B0:ED:A7:6A:88     pair with a device
+  bt connect miniroll           new device: scan if needed, pair, connect
+  bt pair miniroll              pair with a device by name, without connecting
+  bt pair AA:BB:CC:DD:EE:FF     pair with a device by address
   bt remove Miniroll            unpair a device"""
 
 
@@ -751,7 +837,7 @@ def main():
         return
 
     if command == "scan":
-        cmd_scan()
+        cmd_scan(args)
         return
 
     devices = get_devices()

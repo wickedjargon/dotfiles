@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""poly-bluetooth — Polybar text for the connected Bluetooth devices.
+
+One icon per connected device, with its battery level when the device
+reports one: "🎧 80%  ⌨". Prints an empty line when nothing is connected,
+so the module takes no room. Works for any device: nothing is hardcoded.
+"""
+
+import re
+import subprocess
+
+ICONS = (
+    ("audio-headset", "🎧"),
+    ("audio-headphones", "🎧"),
+    ("audio", "🔊"),
+    ("input-keyboard", "⌨"),
+    ("input-mouse", "🖱"),
+    ("input-tablet", "🖱"),
+    ("input-gaming", "🎮"),
+    ("phone", "📱"),
+)
+FALLBACK_ICON = "BT"
+
+
+def bluetoothctl(*args):
+    """Output of a bluetoothctl command, "" if it fails or hangs (it hangs
+    when bluetoothd is not running)."""
+    try:
+        proc = subprocess.run(["bluetoothctl", *args], capture_output=True,
+                              text=True, timeout=1)
+    except (subprocess.TimeoutExpired, OSError):
+        return ""
+    return proc.stdout if proc.returncode == 0 else ""
+
+
+def connected_macs():
+    return re.findall(r"^Device\s+([0-9A-F:]{17})\b",
+                      bluetoothctl("devices", "Connected"), re.M)
+
+
+def icon_for(bluez_icon):
+    for key, icon in ICONS:
+        if key in bluez_icon:
+            return icon
+    return FALLBACK_ICON
+
+
+def device_label(info):
+    """Bar text for one device, from its `bluetoothctl info` output."""
+    icon = re.search(r"^\s*Icon:\s*(\S+)", info, re.M)
+    label = icon_for(icon.group(1) if icon else "")
+    battery = re.search(r"Battery Percentage:.*\((\d+)\)", info)
+    if battery:
+        label += f" {battery.group(1)}%"
+    return label
+
+
+def main():
+    print("  ".join(device_label(bluetoothctl("info", mac))
+                    for mac in connected_macs()))
+
+
+if __name__ == "__main__":
+    main()

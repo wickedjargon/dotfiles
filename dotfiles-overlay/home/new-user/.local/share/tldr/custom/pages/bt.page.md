@@ -13,9 +13,9 @@
 
 `bt connect`
 
-- Connect to a specific device by name:
+- Connect to a specific device by name (a new device is paired with first):
 
-`bt connect {{Nothing}}`
+`bt connect {{Miniroll}}`
 
 - Disconnect a device:
 
@@ -23,7 +23,7 @@
 
 - Reconnect a device (fixes audio glitches):
 
-`bt reconnect {{Nothing}}`
+`bt reconnect {{Miniroll}}`
 
 - List available audio profiles for a device:
 
@@ -45,13 +45,17 @@
 
 `bt toggle`
 
-- Scan for nearby discoverable devices:
+- Scan for nearby devices (add `all` to include the ones without a name):
 
 `bt scan`
 
+- Pair with a new device by name (scans first if it has not been seen):
+
+`bt pair {{miniroll}}`
+
 - Pair with a new device by MAC address:
 
-`bt pair {{3C:B0:ED:A7:6A:88}}`
+`bt pair {{AA:BB:CC:DD:EE:FF}}`
 
 - Remove (unpair) a device:
 

@@ -14,11 +14,17 @@ _bt() {
     local cmd="${COMP_WORDS[1]}"
 
     case "$cmd" in
-        connect)
-            # Suggest paired but disconnected device names
+        connect|pair)
+            # Suggest the names bluez knows (paired, or seen by a recent
+            # scan: connect pairs with a new device first), minus the ones that
+            # are only an address with dashes (devices without a name)
             local devs
-            devs=$(bluetoothctl devices 2>/dev/null | sed 's/^Device [0-9A-F:]* //')
+            devs=$(bluetoothctl devices 2>/dev/null | sed 's/^Device [0-9A-F:]* //' \
+                   | grep -Ev '^([0-9A-F]{2}-){5}[0-9A-F]{2}$')
             _bt_complete_names "$devs"
+            ;;
+        scan)
+            [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "all" -- "$cur") )
             ;;
         disconnect|reconnect|battery)
             # Suggest connected device names
@@ -29,7 +35,7 @@ _bt() {
         remove)
             # Suggest all paired device names
             local devs
-            devs=$(bluetoothctl devices 2>/dev/null | sed 's/^Device [0-9A-F:]* //')
+            devs=$(bluetoothctl devices Paired 2>/dev/null | sed 's/^Device [0-9A-F:]* //')
             _bt_complete_names "$devs"
             ;;
         profile)

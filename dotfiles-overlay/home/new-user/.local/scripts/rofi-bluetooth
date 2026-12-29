@@ -1,32 +1,111 @@
-#!/bin/sh
-# rofi-bluetooth — Bluetooth device management with Alt+c to copy command.
+#!/usr/bin/env python3
+"""rofi-bluetooth — Bluetooth menu built from the paired devices.
 
-selection=$(printf "Connect Nothing\nDisconnect Nothing\nReconnect Nothing\nNothing Noise Cancelling\nNothing Transparency\nNothing Adaptive ANC\nNothing ANC Off\nProfile Nothing Hands Free Unit\nProfile Nothing A2DP Sink\nConnect Musicozy\nDisconnect Musicozy\nConnect Miniroll\nDisconnect Miniroll" | rofi -dmenu -i -p "Bluetooth" -kb-custom-1 "Alt+c")
-exit_code=$?
+A front end to `bt`: the entries are made from the devices that are paired
+right now, so pairing or removing a device changes the menu and nothing is
+hardcoded here. Alt+c copies the command instead of running it.
+"""
 
-[ $exit_code -eq 1 ] && exit 0
-[ -z "$selection" ] && exit 0
+import importlib.machinery
+import importlib.util
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
 
-case "$selection" in
-    'Nothing Noise Cancelling') cmd='nothing-anc anc' ;;
-    'Nothing Transparency') cmd='nothing-anc transparency' ;;
-    'Nothing Adaptive ANC') cmd='nothing-anc adaptive' ;;
-    'Nothing ANC Off') cmd='nothing-anc off' ;;
-    'Connect Nothing') cmd='bluetooth-connect "3C:B0:ED:A7:6A:88" "Nothing Headphone (1)"' ;;
-    'Disconnect Nothing') cmd='bluetooth-disconnect "3C:B0:ED:A7:6A:88" "Nothing Headphone (1)"' ;;
-    'Reconnect Nothing') cmd='bluetooth-nothing-reconnect' ;;
-    'Profile Nothing Hands Free Unit') cmd='bluetooth-set-profile "3C:B0:ED:A7:6A:88" handsfree_head_unit' ;;
-    'Profile Nothing A2DP Sink') cmd='bluetooth-set-profile "3C:B0:ED:A7:6A:88" a2dp_sink' ;;
-    'Connect Musicozy') cmd='bluetooth-connect "41:42:AB:DD:51:37" "Musicozy"' ;;
-    'Disconnect Musicozy') cmd='bluetooth-disconnect "41:42:AB:DD:51:37" "Musicozy"' ;;
-    'Connect Miniroll') cmd='bluetooth-connect "10:94:97:3C:C4:41" "Miniroll"' ;;
-    'Disconnect Miniroll') cmd='bluetooth-disconnect "10:94:97:3C:C4:41" "Miniroll"' ;;
-    *) exit 1 ;;
-esac
+ANSI = re.compile(r"\033\[[0-9;]*m")
 
-if [ $exit_code -eq 10 ]; then
-    printf '%s' "$cmd" | xclip -selection clipboard
-    notify-send "Copied Command" "$cmd"
-else
-    eval "$cmd"
-fi
+
+def load_bt():
+    """The `bt` script as a module, for its device and profile parsing."""
+    path = shutil.which("bt") or os.path.join(
+        os.path.dirname(os.path.realpath(__file__)), "..", "bin", "bt")
+    loader = importlib.machinery.SourceFileLoader("bt", path)
+    spec = importlib.util.spec_from_loader("bt", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def display_names(devices):
+    """mac → name for the menu; the MAC is added when two share a name."""
+    names = [d["name"] for d in devices]
+    return {d["mac"]: d["name"] if names.count(d["name"]) == 1
+            else f"{d['name']} ({d['mac']})" for d in devices}
+
+
+def build_entries(powered, devices, profiles):
+    """Menu as a list of (label, command). Commands are argument lists.
+
+    devices: paired devices as returned by bt's get_devices().
+    profiles: mac → [(profile, description)] for connected audio devices.
+    """
+    if not powered:
+        return [("Bluetooth On", ["bt", "toggle"])]
+
+    names = display_names(devices)
+    entries = []
+    for d in devices:
+        if not d["connected"]:
+            continue
+        name, mac = names[d["mac"]], d["mac"]
+        battery = f" ({d['battery']}%)" if d.get("battery") is not None else ""
+        entries.append((f"Disconnect {name}{battery}", ["bt", "disconnect", mac]))
+        entries.append((f"Reconnect {name}", ["bt", "reconnect", mac]))
+        for profile, _desc in profiles.get(mac, []):
+            if profile != "off":
+                entries.append((f"Profile {name}: {profile}",
+                                ["bt", "profile", profile, mac]))
+    for d in devices:
+        if not d["connected"]:
+            entries.append((f"Connect {names[d['mac']]}", ["bt", "connect", d["mac"]]))
+    entries.append(("Bluetooth Off", ["bt", "toggle"]))
+    return entries
+
+
+def last_line(text):
+    """Last non-empty line of a command's output, without colors or the
+    leading status mark."""
+    lines = [ANSI.sub("", line).strip() for line in text.splitlines()]
+    lines = [line for line in lines if line]
+    return re.sub(r"^[▸✓✗!]\s*", "", lines[-1]) if lines else ""
+
+
+def notify(title, body, critical=False):
+    cmd = ["notify-send"] + (["-u", "critical"] if critical else []) + [title, body]
+    subprocess.run(cmd, check=False)
+
+
+def main():
+    bt = load_bt()
+    powered = bt.is_bluetooth_powered()
+    devices = [d for d in bt.get_devices() if d["paired"]] if powered else []
+    profiles = {d["mac"]: bt._get_card_profiles(d["mac"])
+                for d in devices if d["connected"] and "audio" in d["icon"]}
+    entries = build_entries(powered, devices, profiles)
+
+    rofi = subprocess.run(
+        ["rofi", "-dmenu", "-i", "-p", "Bluetooth", "-kb-custom-1", "Alt+c"],
+        input="\n".join(label for label, _ in entries),
+        capture_output=True, text=True)
+    command = dict(entries).get(rofi.stdout.strip())
+    if rofi.returncode not in (0, 10) or command is None:
+        return 0
+
+    if rofi.returncode == 10:
+        text = shlex.join(command)
+        subprocess.run(["xclip", "-selection", "clipboard"], input=text, text=True)
+        notify("Copied Command", text)
+        return 0
+
+    result = subprocess.run(command, capture_output=True, text=True)
+    failed = result.returncode != 0
+    message = last_line(result.stderr if failed else result.stdout)
+    notify("Bluetooth", message or shlex.join(command), critical=failed)
+    return result.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())
