@@ -143,6 +143,15 @@ CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
                         (compilation--loc->col loc))
                   found))))
       (message "RUST-ERRORS %S" (nreverse found))))
+  ;; A build started below a Cargo.toml also looks for files from there.
+  (let* ((root (file-name-as-directory (make-temp-file "fff-cargo" t)))
+         (default-directory (expand-file-name "src/bin/" root)))
+    (make-directory default-directory t)
+    (write-region "" nil (expand-file-name "Cargo.toml" root))
+    (with-temp-buffer
+      (compilation-mode)
+      (message "CARGO-SEARCH %S"
+               (equal compilation-search-path (list nil root)))))
   ;; A devdocs code block right after its caption, as in the Rust book.
   (require 'devdocs)
   (with-temp-buffer
@@ -254,4 +263,9 @@ def test_rust_errors_are_links_in_a_compilation_buffer(startup_output):
             ' (1 "src/main.rs" 2 9) (2 "src/main.rs" 4 21)'
             ' (2 "src/lib.rs" 7 1) (0 "src/other.rs" 1 1)'
             ' (0 "./src/run.rs" 2 66) (0 "src/run.rs" 2 21))') in startup_output.stderr, (
+        startup_output.stderr[-4000:])
+
+
+def test_a_build_below_cargo_toml_finds_files_from_there(startup_output):
+    assert "CARGO-SEARCH t" in startup_output.stderr.splitlines(), (
         startup_output.stderr[-4000:])

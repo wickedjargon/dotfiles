@@ -104,6 +104,24 @@
   ;; After `rust', so in the list after it: at the end.
   (add-to-list 'compilation-error-regexp-alist 'fff-rust-arrow t))
 
+;; cargo names files from the directory of Cargo.toml (of the
+;; workspace's, in a workspace), wherever it is run.  A build started
+;; from src/ would link to src/src/main.rs.  So a file not found from
+;; the build's directory is also looked for from each directory above
+;; that has a Cargo.toml, the nearest first.
+(defun fff-compilation-search-cargo-roots ()
+  "Add the Cargo.toml directories above to `compilation-search-path'."
+  (unless (file-remote-p default-directory)
+    (let ((dir default-directory) roots)
+      (while (and dir (setq dir (locate-dominating-file dir "Cargo.toml")))
+        (push (expand-file-name dir) roots)
+        (let ((parent (file-name-directory (directory-file-name dir))))
+          (setq dir (and (not (equal parent dir)) parent))))
+      (when roots
+        (setq-local compilation-search-path
+                    (append compilation-search-path (nreverse roots)))))))
+(add-hook 'compilation-mode-hook #'fff-compilation-search-cargo-roots)
+
 (use-package eglot
   :ensure nil
   :hook ((rust-ts-mode
