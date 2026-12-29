@@ -165,6 +165,7 @@ since the header line shows one path only."
         (devdocs "rust-by-example" "Rust by Example")
         (command "fff-switch-or-create-claude" "Claude")
         (mail "tag:inbox and tag:unread" "Email")
+        (command "fff-erc" "ERC")
         (command "bookmark-jump" "Bookmarks")
         (file "~/.config/emacs/fff-notes/HELP.md" "Help")))
 

@@ -118,6 +118,18 @@
   :straight (consult-erc :type git :host github :repo "wickedjargon/consult-erc")
   :commands (consult-erc))
 
+(declare-function erc-buffer-list "erc")
+(declare-function erc-open-server-buffer-p "erc")
+
+(defun fff-erc ()
+  "Pick an ERC buffer, or connect if ERC is not connected.
+Connecting asks for the server, port, nick and password, as
+\\[erc-tls] does; `consult-erc-dwim' would connect without asking."
+  (interactive)
+  (if (and (featurep 'erc) (erc-buffer-list #'erc-open-server-buffer-p))
+      (consult-erc)
+    (call-interactively #'erc-tls)))
+
 ;;; Reading
 
 ;; A PDF opens at the page I closed it on: this makes `save-place-mode'

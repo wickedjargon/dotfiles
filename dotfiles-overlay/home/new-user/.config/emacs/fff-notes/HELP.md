@@ -16,6 +16,12 @@ Commands I use often. Run them with `M-x`.
 | `C-c C-a` | `mml-attach-file`           | Attach a file                     |
 | `C-c C-k` | `message-kill-buffer`       | Discard the email                 |
 
+## Chat
+
+| Key | Command   | What it does                                                              |
+|-----|-----------|---------------------------------------------------------------------------|
+|     | `fff-erc` | Connect to IRC, or pick an ERC buffer if connected; also on the home page |
+
 ## Writing
 
 | Key       | Command                         | What it does                                         |
