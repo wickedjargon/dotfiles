@@ -525,6 +525,10 @@ The note is a display property: the text stays the item's label."
 (defvar-local fff-home--top-space nil
   "Overlay whose blank space puts the list in the middle of the window.")
 
+(defvar-local fff-home--terminal-space nil
+  "Overlays that put the list in the middle of its windows in a terminal.
+One for each window of a text frame that shows the page.")
+
 (defvar-local fff-home--footer nil
   "Overlay that shows the schedule and the startup time under the list.")
 
@@ -545,6 +549,10 @@ middle the first time a window shows it, whatever the window's height:
 blank lines counted here, for one window, were wrong in a new daemon's
 first frame until this function ran again, and the list was drawn too
 high for a moment.
+
+A terminal cannot draw a line of another height: there that line is one
+row.  Each window of a text frame gets the rest as blank lines of its
+own, counted from that window's height.
 
 The schedule goes one blank line under the list, and the startup time
 one blank line under that, starting where the items start.  They are not
@@ -574,6 +582,21 @@ buffer text either."
                               " " 'display
                               `(space :height (0.5 . (- text ,lines))))
                              "\n"))
+        (mapc #'delete-overlay fff-home--terminal-space)
+        (setq fff-home--terminal-space nil)
+        (dolist (window (get-buffer-window-list buffer nil t))
+          (unless (display-graphic-p (window-frame window))
+            (let ((overlay (make-overlay (point-min) (point-min))))
+              ;; Shown in this window only.  One row less: the line
+              ;; above is one row here.
+              (overlay-put overlay 'window window)
+              (overlay-put overlay 'before-string
+                           (make-string
+                            (max 0 (1- (/ (- (window-body-height window)
+                                             lines)
+                                          2)))
+                            ?\n))
+              (push overlay fff-home--terminal-space))))
         (unless (overlayp fff-home--footer)
           (setq fff-home--footer (make-overlay 1 1)))
         (move-overlay fff-home--footer (point-max) (point-max))

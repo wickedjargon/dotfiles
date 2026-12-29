@@ -87,6 +87,29 @@ def test_list_is_centered_in_its_window(tmp_path):
     assert out == "(t 1 space :align-to - center t)"
 
 
+def test_list_is_centered_in_a_terminal_window_too(tmp_path):
+    """A terminal ignores the height of the top line, so it is one row:
+    blank lines for that window make up the rest.  (A batch Emacs has a
+    text frame.)"""
+    out = run(tmp_path, f"""
+      (switch-to-buffer (fff-home-buffer))
+      (fff-home--center)
+      (fff-home--center)   ; again: the overlays are replaced, not added to
+      (let* ((window (selected-window))
+             (overlays fff-home--terminal-space)
+             (rows (length (overlay-get (car overlays) 'before-string))))
+        (princ (list (length overlays)
+                     (eq (overlay-get (car overlays) 'window) window)
+                     (overlay-start (car overlays))
+                     ;; With the one row of the top line: half of what the
+                     ;; window has left over after the three items.
+                     (= (1+ rows) (/ (- (window-body-height window) 3) 2))
+                     (> rows 0)
+                     (length (seq-filter (lambda (o) (overlay-get o 'window))
+                                         (overlays-in 1 2))))))""")
+    assert out == "(1 t 1 t t 1)"
+
+
 def test_startup_time_is_under_the_list_and_not_buffer_text(tmp_path):
     out = run(tmp_path, f"""
       (switch-to-buffer (fff-home-buffer))
