@@ -66,10 +66,15 @@
 (declare-function devdocs--index "devdocs")
 (declare-function devdocs--render "devdocs")
 
+;; Vertico's own state, used to start the list on the page being read.
+(defvar vertico--input)
+(declare-function vertico--update "vertico")
+(declare-function vertico--goto "vertico")
+
 (defun fff-devdocs-contents ()
   "Pick an entry from the contents of this devdocs document and go to it.
-The entries are listed in the document's own order, with the page being
-read as the default."
+The entries are always listed in the document's own order, whatever was
+picked before, and the list starts on the page being read."
   (interactive)
   (let* ((current (or (car devdocs--stack)
                       (user-error "Not reading a devdocs document")))
@@ -77,20 +82,27 @@ read as the default."
                           nil))
          (names (mapcar (lambda (entry) (alist-get 'name entry)) entries))
          (page (car (split-string (or (alist-get 'path current) "") "#")))
-         (default (alist-get 'name
-                             (seq-find (lambda (entry)
-                                         (equal (alist-get 'path entry) page))
-                                       entries)))
-         (name (completing-read
-                (format-prompt "Contents" default)
-                ;; Keep the document's order: no sorting by the
-                ;; completion UI.
-                (lambda (string predicate action)
-                  (if (eq action 'metadata)
-                      '(metadata (display-sort-function . identity)
-                                 (cycle-sort-function . identity))
-                    (complete-with-action action names string predicate)))
-                nil t nil nil default)))
+         (here (seq-position entries page
+                             (lambda (entry page)
+                               (equal (alist-get 'path entry) page))))
+         (name (minibuffer-with-setup-hook
+                   (lambda ()
+                     ;; Start on the page being read.  It is not given as
+                     ;; the default: Vertico moves a default to the top
+                     ;; of the list, out of the document's order.
+                     (when (and here (boundp 'vertico--input) vertico--input)
+                       (vertico--update)
+                       (vertico--goto here)))
+                 (completing-read
+                  "Contents: "
+                  ;; Keep the document's order: no sorting by the
+                  ;; completion UI.
+                  (lambda (string predicate action)
+                    (if (eq action 'metadata)
+                        '(metadata (display-sort-function . identity)
+                                   (cycle-sort-function . identity))
+                      (complete-with-action action names string predicate)))
+                  nil t))))
     (devdocs--render (seq-find (lambda (entry)
                                  (equal (alist-get 'name entry) name))
                                entries))))
