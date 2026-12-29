@@ -1478,6 +1478,61 @@ def configure_keyd():
         return False, error_msg
 
 
+# The focus console: kmscon on one virtual terminal, for working with no
+# graphical session (and so no web browser).  kmscon draws with the system
+# fonts, so characters the kernel console's 512-glyph font lacks still show.
+# Only this one terminal gets it: tty1 and the rest keep the plain kernel
+# console, which works whatever happens to kmscon.
+FOCUS_CONSOLE_TTY = "tty2"
+FOCUS_CONSOLE_UNIT = f"kmsconvt@{FOCUS_CONSOLE_TTY}.service"
+BACKPORTS_LIST = Path("/etc/apt/sources.list.d/backports.list")
+
+
+def backports_line(codename):
+    """The apt source line for the backports of the Debian release CODENAME."""
+    return f"deb http://deb.debian.org/debian {codename}-backports main"
+
+
+def configure_focus_console():
+    """Install kmscon and put it on FOCUS_CONSOLE_TTY.
+
+    kmscon is not in Debian stable itself, only in its backports, so this
+    adds that source (apt never upgrades other packages from it by itself)
+    and installs kmscon from it.  The unit is enabled, not started: it
+    takes over the terminal the next time it is switched to or at the next
+    boot, so a login in progress there is not cut off.
+    Returns: (success, error_message)
+    """
+    if not shutil.which("systemctl"):
+        return True, None  # Not a systemd system
+
+    try:
+        if not is_package_installed("kmscon"):
+            codename = get_debian_codename()
+            if not codename:
+                return False, "kmscon: could not determine the Debian codename"
+            line = backports_line(codename) + "\n"
+            if not BACKPORTS_LIST.exists() or BACKPORTS_LIST.read_text() != line:
+                BACKPORTS_LIST.write_text(line)
+            apt_get(["update"], check=False, timeout=600)
+            apt_get(
+                ["install", "-y", "-t", f"{codename}-backports", "kmscon"],
+                check=True,
+                timeout=600,
+            )
+
+        subprocess.run(
+            ["systemctl", "enable", FOCUS_CONSOLE_UNIT],
+            check=True,
+            capture_output=True,
+            timeout=10,
+        )
+        return True, None
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+        log_error("Failed to set up the focus console (kmscon)", e)
+        return False, f"Failed to set up kmscon on {FOCUS_CONSOLE_TTY}: {e}"
+
+
 GRUB_DEFAULTS = Path("/etc/default/grub")
 GRUB_DEFAULTS_DIR = Path("/etc/default/grub.d")
 GRUB_CFG = Path("/boot/grub/grub.cfg")

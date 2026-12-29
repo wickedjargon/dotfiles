@@ -368,6 +368,14 @@ def dry_run_preview(args, script_dir):
     )
     steps.append(
         {
+            "step": "focus-console",
+            "action": "configure",
+            "detail": "Install kmscon from backports and enable it on "
+            f"{deploy_lib.FOCUS_CONSOLE_TTY}",
+        }
+    )
+    steps.append(
+        {
             "step": "session-units",
             "action": "configure",
             "detail": "Start PipeWire and the SSH agent in the user's session, if one is running",
@@ -930,6 +938,15 @@ def main(argv=None):
     success, error = deploy_lib.configure_keyd()
     if not success:
         json_result["warnings"].append(f"keyd: {error}")
+        if not args.json:
+            print(f"\033[33m  Warning: {error}\033[0m")
+        row += 1
+
+    # ── Focus console: kmscon on one virtual terminal ──────────────
+
+    success, error = deploy_lib.configure_focus_console()
+    if not success:
+        json_result["warnings"].append(f"focus console: {error}")
         if not args.json:
             print(f"\033[33m  Warning: {error}\033[0m")
         row += 1

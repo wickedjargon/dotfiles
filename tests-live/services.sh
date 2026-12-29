@@ -60,6 +60,19 @@ if command -v systemctl >/dev/null 2>&1 && systemctl is-system-running >/dev/nul
         fi
     fi
 
+    # Focus console: kmscon on tty2 only, tty1 left to the plain console
+    if ! dpkg-query -W -f='${Status}' kmscon 2>/dev/null | grep -q "install ok installed"; then
+        echo "  [FAIL] kmscon not installed"
+        FAILED=1
+    elif ! systemctl is-enabled kmsconvt@tty2.service >/dev/null 2>&1; then
+        echo "  [FAIL] kmsconvt@tty2.service not enabled"
+        FAILED=1
+    fi
+    if systemctl is-enabled kmsconvt@tty1.service >/dev/null 2>&1; then
+        echo "  [FAIL] kmscon is enabled on tty1, which must stay a plain console"
+        FAILED=1
+    fi
+
 fi
 
 # ── syncthing (user service) ────────────────────────────────────
