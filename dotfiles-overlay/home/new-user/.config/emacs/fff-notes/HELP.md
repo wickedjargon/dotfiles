@@ -147,6 +147,13 @@ In a devdocs buffer:
 | `SPC c c` | `fff-devdocs-run-block`  | Compile and run the code block under the cursor      |
 | `SPC c '` | `fff-devdocs-edit-block` | Copy the code block under the cursor to a new buffer |
 
+## Finding things
+
+| Key | Command               | What it does                      |
+|-----|-----------------------|-----------------------------------|
+|     | `fff-ring-keys-start` | Make the Chipolo on the keys ring |
+|     | `fff-ring-keys-stop`  | Stop it                           |
+
 ## Music
 
 | Key | Command | What it does            |

@@ -165,6 +165,39 @@ The URL is copied to the kill ring and displayed in the minibuffer."
        nil t t))))
 
 
+;;;; Finding Things
+
+(defun fff-ring--run (&rest args)
+  "Run the `ring' script with ARGS, and show what it says when done.
+It asks the network, so Emacs does not wait for it."
+  (unless (executable-find "ring")
+    (user-error "The ring script is not installed"))
+  (require 'ansi-color)
+  (message "Ringing...")
+  (make-process
+   :name "fff-ring" :command (cons "ring" args)
+   :buffer (generate-new-buffer " *fff-ring*") :noquery t
+   :sentinel
+   (lambda (process _event)
+     (unless (process-live-p process)
+       (let ((buffer (process-buffer process)))
+         (when (buffer-live-p buffer)
+           (message "%s" (string-trim
+                          (ansi-color-filter-apply
+                           (with-current-buffer buffer (buffer-string)))))
+           (kill-buffer buffer)))))))
+
+(defun fff-ring-keys-start ()
+  "Make the tracker on my keys ring, to find them."
+  (interactive)
+  (fff-ring--run "start"))
+
+(defun fff-ring-keys-stop ()
+  "Stop the sound of the tracker on my keys."
+  (interactive)
+  (fff-ring--run "stop"))
+
+
 ;;;; Terminal
 
 (defvar fff-terminal-backends

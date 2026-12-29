@@ -1,0 +1,397 @@
+#!/usr/bin/env python3
+"""ring — make my keys play a sound, to find them.
+
+The keys carry a Chipolo tracker, which rings through Google's Find Hub.  It
+must be near my phone, which passes the request on over Bluetooth.  To ring
+the phone itself, use https://www.google.com/android/find.
+
+Google has no official API for Find Hub.  This sends the requests its Android
+app does, as worked out by github.com/leonboe1/GoogleFindMyTools, so it can
+stop working any day.  The login in LOGIN_FILE is a master token: it can open
+far more of the Google account than Find Hub.  Never share or back it up in
+the clear.
+"""
+
+import getpass
+import json
+import os
+import secrets
+import ssl
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+# ── Colors ──────────────────────────────────────────────────────────
+RED    = "\033[0;31m"
+GREEN  = "\033[0;32m"
+YELLOW = "\033[0;33m"
+CYAN   = "\033[0;36m"
+BOLD   = "\033[1m"
+DIM    = "\033[2m"
+RESET  = "\033[0m"
+
+
+# ── Helpers ─────────────────────────────────────────────────────────
+def info(msg):  print(f"{CYAN}▸{RESET} {msg}")
+def ok(msg):    print(f"{GREEN}✓{RESET} {msg}")
+def warn(msg):  print(f"{YELLOW}!{RESET} {msg}")
+def die(msg):
+    print(f"{RED}✗{RESET} {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+# ── Config ──────────────────────────────────────────────────────────
+LOGIN_FILE = Path.home() / ".config" / "ring" / "google.json"
+LOGIN_URL = "https://accounts.google.com/EmbeddedSetup"
+AUTH_URL = "https://android.clients.google.com/auth"
+NOVA_URL = "https://android.googleapis.com/nova/"
+FIND_HUB_APP = "com.google.android.apps.adm"
+APP_SIGNATURE = "38918a453d07199354f8b19af05ec6562ced5788"
+TIMEOUT = 20  # seconds, for each request
+
+
+def load_login():
+    """Return the saved login (a dict), or None without one."""
+    try:
+        return json.loads(LOGIN_FILE.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+
+
+def save_login(login):
+    """Write LOGIN so that only this user can ever read the file."""
+    LOGIN_FILE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    new = LOGIN_FILE.with_suffix(".new")
+    new.unlink(missing_ok=True)
+    fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(login, f)
+    new.replace(LOGIN_FILE)
+
+
+# ── Choosing ────────────────────────────────────────────────────────
+def pick(kind, items, name, hint):
+    """Return the one of ITEMS that NAME fits, or the only one."""
+    if name:
+        exact = [i for i in items if i["name"].lower() == name.lower()]
+        items = exact or [i for i in items if name.lower() in i["name"].lower()]
+    if len(items) == 1:
+        return items[0]
+    if not items:
+        die(f"no {kind}{f' named {name}' if name else ''} found{hint}")
+    print(f"Multiple {kind}s found:")
+    for i in items:
+        print(f"  {DIM}○{RESET} {i['name']}")
+    print("\nSpecify one by its name.")
+    sys.exit(1)
+
+
+# ── Protocol buffers ────────────────────────────────────────────────
+# The few messages needed here, by field number, as in GoogleFindMyTools'
+# DeviceUpdate.proto.  A message is a list of (FIELD, VALUE) pairs.
+def varint(n):
+    out = bytearray()
+    while n > 0x7f:
+        out.append(n & 0x7f | 0x80)
+        n >>= 7
+    out.append(n)
+    return bytes(out)
+
+
+def encode(fields):
+    """Encode FIELDS; a value is an int, a str, or a list (a message)."""
+    out = b""
+    for number, value in fields:
+        if isinstance(value, int):
+            out += varint(number << 3) + varint(value)
+        else:
+            data = value.encode() if isinstance(value, str) else encode(value)
+            out += varint(number << 3 | 2) + varint(len(data)) + data
+    return out
+
+
+def decode(data):
+    """Decode one message to {FIELD: [VALUES]}; nested ones stay bytes."""
+    fields, pos = {}, 0
+
+    def read_varint():
+        nonlocal pos
+        n = shift = 0
+        while True:
+            byte = data[pos]
+            pos += 1
+            n |= (byte & 0x7f) << shift
+            shift += 7
+            if not byte & 0x80:
+                return n
+
+    while pos < len(data):
+        tag = read_varint()
+        kind = tag & 7
+        if kind == 0:
+            value = read_varint()
+        elif kind in (1, 2, 5):
+            size = read_varint() if kind == 2 else {1: 8, 5: 4}[kind]
+            value = data[pos:pos + size]
+            if len(value) != size:
+                raise ValueError("message cut short")
+            pos += size
+        else:
+            raise ValueError(f"unknown wire type {kind}")
+        fields.setdefault(tag >> 3, []).append(value)
+    return fields
+
+
+def inside(data, *path):
+    """Return the values at PATH, a series of field numbers, in message DATA."""
+    values = [data]
+    for number in path:
+        values = [v for message in values for v in decode(message).get(number, [])]
+    return values
+
+
+SPOT_DEVICE = 2  # a tracker, not a phone
+
+
+def list_request():
+    return encode([(1, [(1, SPOT_DEVICE), (3, str(uuid.uuid4()))])])
+
+
+def sound_request(tracker_id, start):
+    """The request that starts, or stops, the sound of a tracker."""
+    return encode([
+        (1, [(2, SPOT_DEVICE), (3, [(1, [(1, tracker_id)])])]),
+        (2, [(31 if start else 32, [(1, 0)])]),
+        # 4 is where to push the tracker's answer.  Nothing here listens.
+        (3, [(1, SPOT_DEVICE), (2, str(uuid.uuid4())), (3, str(uuid.uuid4())),
+             (4, [(1, "none")]), (6, 1)]),
+    ])
+
+
+def parse_trackers(data):
+    """Return the trackers in a device list as dicts with a name and an id."""
+    found = []
+    for device in inside(data, 2):
+        ids = inside(device, 1, 3, 1, 1)
+        names = inside(device, 5)
+        if ids:
+            found.append({"name": names[0].decode() if names else "tracker",
+                          "id": ids[0].decode()})
+    return found
+
+
+# ── Google ──────────────────────────────────────────────────────────
+def post(url, data, headers):
+    """POST DATA and return (STATUS, BODY)."""
+    # An explicit context: without one, Python offers ALPN in the TLS
+    # handshake, and Google's login server then refuses every login.
+    request = urllib.request.Request(url, data=data, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT,
+                                    context=ssl.create_default_context()) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except OSError as e:
+        die(f"cannot reach Google: {getattr(e, 'reason', e)}")
+
+
+def auth_request(login, **fields):
+    """Ask Google's Android login server; return its answer as a dict."""
+    form = {
+        "accountType": "HOSTED_OR_GOOGLE", "Email": login["email"],
+        "has_permission": 1, "source": "android",
+        "androidId": login["android_id"], "client_sig": APP_SIGNATURE,
+        "device_country": "us", "operatorCountry": "us", "lang": "en",
+        "sdk_version": 17, "google_play_services_version": 240913000, **fields,
+    }
+    _, body = post(AUTH_URL, urllib.parse.urlencode(form).encode(), {
+        "Accept-Encoding": "identity", "User-Agent": "GoogleAuth/1.4",
+        "Content-Type": "application/x-www-form-urlencoded"})
+    lines = body.decode(errors="replace").splitlines()
+    return dict(line.split("=", 1) for line in lines if "=" in line)
+
+
+def nova(login, action, payload):
+    """Send PAYLOAD to Find Hub and return the answer (bytes)."""
+    answer = auth_request(
+        login, EncryptedPasswd=login["token"], app=FIND_HUB_APP,
+        service="oauth2:https://www.googleapis.com/auth/android_device_manager")
+    if "Auth" not in answer:
+        die(f"Google refused the login ({answer.get('Error', 'no reason given')}); "
+            "run: ring login")
+    status, body = post(NOVA_URL + action, payload, {
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "Authorization": "Bearer " + answer["Auth"],
+        "Accept-Language": "en-US", "User-Agent": "fmd/20006320; gzip"})
+    if status != 200:
+        die(f"Find Hub refused the request (HTTP {status})")
+    return body
+
+
+def need_login():
+    login = load_login()
+    if not login:
+        die("not logged in to Google; run: ring login")
+    return login
+
+
+def fetch_trackers(login):
+    """Return the account's trackers, and remember them in the login file."""
+    try:
+        login["trackers"] = parse_trackers(nova(login, "nbe_list_devices",
+                                                list_request()))
+    except (ValueError, IndexError):
+        die("Find Hub sent a device list this script cannot read")
+    save_login(login)
+    return login["trackers"]
+
+
+def tracker(login, name):
+    trackers = login.get("trackers") or fetch_trackers(login)
+    # Not one that is known: it may be new, or renamed.
+    if name and not any(name.lower() in t["name"].lower() for t in trackers):
+        trackers = fetch_trackers(login)
+    # Find Hub lists earbuds and such too: without a name, mean the keys.
+    if not name:
+        trackers = [t for t in trackers if "key" in t["name"].lower()] or trackers
+    return pick("tracker", trackers, name, "; is it in the Find Hub app?")
+
+
+# ── Commands ────────────────────────────────────────────────────────
+def cmd_status():
+    print(f"{BOLD}keys{RESET}  {DIM}Google Find Hub{RESET}")
+    login = load_login()
+    if not login:
+        print(f"  {DIM}○ not logged in → ring login{RESET}")
+        return
+    print(f"  {GREEN}●{RESET} logged in as {login['email']}")
+    for t in login.get("trackers", []):
+        print(f"  {GREEN}●{RESET} {t['name']}")
+
+
+def cmd_sound(name, start):
+    login = need_login()
+    keys = tracker(login, name)
+    nova(login, "nbe_execute_action", sound_request(keys["id"], start))
+    if start:
+        ok(f"asked Google to ring {keys['name']}; it can take a few seconds")
+    else:
+        ok(f"asked Google to stop {keys['name']}")
+
+
+def cmd_list():
+    """Print a line per tracker: its id and name, separated by a tab."""
+    for t in fetch_trackers(need_login()):
+        print(f"{t['id']}\t{t['name']}")
+
+
+LOGIN_STEPS = f"""\
+{BOLD}Log in to Google for Find Hub{RESET}
+
+{YELLOW}!{RESET} This saves a master token on this computer, readable only by you. Whoever
+  copies it can get into much of your Google account, not only Find Hub.
+  Undo it with `ring logout`.
+
+  1. Open a private Firefox window and go to:
+       {LOGIN_URL}
+  2. Log in and press "I agree". The page may then load forever: that is fine.
+  3. Press F12, then Storage → Cookies → https://accounts.google.com
+  4. Copy the value of the cookie `oauth_token` (it starts with oauth2_4/).
+     It works once, and only for a few minutes.
+  5. Close the private window after this command is done.
+"""
+
+
+def cmd_login():
+    if not sys.stdin.isatty():
+        die("run this in a terminal: it asks for a secret")
+    print(LOGIN_STEPS)
+    email = input("Google email: ").strip()
+    token = getpass.getpass("oauth_token (not shown): ").strip()
+    if not email or not token:
+        die("both are needed")
+    login = {"email": email, "android_id": secrets.token_hex(8)}
+    answer = auth_request(login, add_account=1, ACCESS_TOKEN=1, Token=token,
+                          service="ac2dm", callerSig=APP_SIGNATURE,
+                          droidguard_results="dummy123")
+    if "Token" not in answer:
+        die(f"Google refused it ({answer.get('Error', 'no reason given')}); "
+            "get a fresh cookie and try again")
+    login["token"] = answer["Token"]
+    login["email"] = answer.get("Email", email)
+    save_login(login)
+    ok(f"logged in as {login['email']}")
+    found = fetch_trackers(login)
+    for t in found:
+        print(f"  {GREEN}●{RESET} {t['name']}")
+    if not found:
+        warn("this account has no trackers in Find Hub")
+
+
+def cmd_logout():
+    if not LOGIN_FILE.exists():
+        ok("not logged in")
+        return
+    LOGIN_FILE.unlink()
+    ok("deleted the login from this computer")
+    info("to end it at Google too, sign out the extra Android device at "
+         "https://myaccount.google.com/device-activity")
+
+
+# ── Help + Main ─────────────────────────────────────────────────────
+HELP_TEXT = """\
+usage: ring [command] [name]
+
+Make my keys play a sound, to find them.  They must be near my phone.
+
+commands:
+  (none)            show what can be rung
+  start [NAME]      ring the keys' tracker (Google Find Hub)
+  stop [NAME]       stop the tracker's sound
+  list              list the trackers: id and name, tab-separated
+  login             log in to Google, for the tracker
+  logout            delete the Google login from this computer
+
+Without NAME: the tracker with "key" in its name, or the only one.
+A part of the name will do.
+
+examples:
+  ring start
+  ring stop
+
+config: ~/.config/ring/google.json   the Google login: keep it secret"""
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] in ("-h", "--help", "help"):
+        print(HELP_TEXT)
+        return
+    if not args:
+        cmd_status()
+        return
+    command, name = args[0], " ".join(args[1:])
+    named = {
+        "start": lambda: cmd_sound(name, True),
+        "stop": lambda: cmd_sound(name, False),
+    }
+    plain = {"list": cmd_list, "login": cmd_login, "logout": cmd_logout}
+    if command in plain and name:
+        die(f"usage: ring {command}")
+    if command not in named and command not in plain:
+        print(f"Error: unknown command '{command}'", file=sys.stderr)
+        print("Run 'ring --help' for usage.", file=sys.stderr)
+        sys.exit(1)
+    (named.get(command) or plain[command])()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        print(f"\n{YELLOW}!{RESET} interrupted", file=sys.stderr)
+        sys.exit(130)

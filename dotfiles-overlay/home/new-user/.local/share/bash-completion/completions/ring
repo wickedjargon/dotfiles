@@ -1,0 +1,12 @@
+# bash completion for ring
+_ring() {
+    local cur
+    COMPREPLY=()
+    cur="${COMP_WORDS[COMP_CWORD]}"
+
+    if [ "$COMP_CWORD" -eq 1 ]; then
+        COMPREPLY=( $(compgen -W "start stop list login logout help --help" -- "$cur") )
+    fi
+}
+
+complete -F _ring ring
