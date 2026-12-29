@@ -267,7 +267,9 @@
 ;;   :value    non-nil: bind to the value of :command, not the symbol
 ;;   :desc     text shown instead of :command
 
-(defvar fff-tty-keys
+;; A constant, so that `fff-reload-config' takes the table as it now is:
+;; `defvar' keeps the value a variable already has.
+(defconst fff-tty-keys
   '((:gui "C-;" :tty "M-;" :command iedit-mode)
     (:gui "C-'" :tty "M-'" :command hippie-expand
      :map evil-insert-state-map :after evil)
@@ -327,13 +329,17 @@ See the comment above this variable for the entry format.")
           (define-key map (kbd tty) def))))))
 
 ;; Applied after init, so that entries for a mode run after the
-;; bindings evil-collection makes when that mode loads.
-(add-hook 'after-init-hook
-          (lambda ()
-            (dolist (entry fff-tty-keys)
-              (if-let* ((feature (plist-get entry :after)))
-                  (with-eval-after-load feature (fff-tty-keys--apply entry))
-                (fff-tty-keys--apply entry)))))
+;; bindings evil-collection makes when that mode loads.  That hook does
+;; not run again on a reload: `fff-reload-config' calls this itself,
+;; after every file is loaded.
+(defun fff-tty-keys--apply-all ()
+  "Bind or set every tty alternative in `fff-tty-keys'."
+  (dolist (entry fff-tty-keys)
+    (if-let* ((feature (plist-get entry :after)))
+        (with-eval-after-load feature (fff-tty-keys--apply entry))
+      (fff-tty-keys--apply entry))))
+
+(add-hook 'after-init-hook #'fff-tty-keys--apply-all)
 
 (defun fff-tty-keys--where (entry)
   "Describe where ENTRY is bound, for `fff-tty-keys-show'."

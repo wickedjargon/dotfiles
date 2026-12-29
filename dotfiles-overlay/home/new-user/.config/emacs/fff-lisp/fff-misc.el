@@ -160,6 +160,9 @@ hooks added as lambdas run once more for each reload."
   ;; init.el removes this advice from `after-init-hook', which does not
   ;; run again.
   (advice-remove 'straight-use-package #'fff--straight-no-clone-args)
+  ;; The tty alternatives are bound from `after-init-hook' too.
+  (when (fboundp 'fff-tty-keys--apply-all)
+    (fff-tty-keys--apply-all))
   (message "Reloaded %s" (abbreviate-file-name user-init-file)))
 
 (defun fff-keyboard-quit-dwim ()
