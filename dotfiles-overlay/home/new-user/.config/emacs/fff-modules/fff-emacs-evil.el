@@ -57,6 +57,9 @@
   (setq evil-emacs-state-message nil)
   (setq evil-search-wrap nil)
   (setq evil-kill-on-visual-paste nil)
+  ;; h or l at the edge of a line does not stop a keyboard macro, while
+  ;; it is recorded or run.  j and k at the edge of the buffer still do.
+  (setq evil-kbd-macro-suppress-motion-error t)
 
   :config
   (progn
