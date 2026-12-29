@@ -271,13 +271,39 @@ Prompt for PACKAGE-NAME with completion."
   (setf (alist-get 'fff-project ibuffer-filtering-alist)
         (list "project" #'fff-ibuffer--in-project-p)))
 
-(defun fff-project-ibuffer-for-current-project ()
-  "Open an IBuffer window showing all buffers in the current project."
-  (interactive)
-  (if-let* ((proj (project-current)))
-      (ibuffer nil "*project-ibuffer*"
-               `((fff-project . ,(abbreviate-file-name (project-root proj)))))
-    (message "Not in a project.")))
+(declare-function ibuffer-current-buffer "ibuffer" (&optional must-be-live))
+(declare-function ibuffer-push-filter "ibuf-ext" (filter-specification))
+(declare-function ibuffer-update "ibuffer" (arg &optional silent))
+
+(defun fff-ibuffer--project-root (buffer)
+  "Return the root of BUFFER's project, abbreviated, or nil without one.
+Remote directories are not looked at: that could wait for a network."
+  (let ((directory (buffer-local-value 'default-directory buffer)))
+    (when-let* (((and directory (not (file-remote-p directory))))
+                (project (project-current nil directory)))
+      (abbreviate-file-name (project-root project)))))
+
+(defun fff-ibuffer-filter-by-project (root)
+  "In Ibuffer, show only the buffers of the project at ROOT.
+Ask for one of the projects that have open buffers; the default is
+the project of the buffer on the current line."
+  (interactive
+   (progn
+     (unless (derived-mode-p 'ibuffer-mode)
+       (user-error "Not in the buffer list"))
+     (let* ((buffer (ibuffer-current-buffer))
+            (default (and (buffer-live-p buffer)
+                          (fff-ibuffer--project-root buffer)))
+            (roots (delete-dups
+                    (delq nil (mapcar #'fff-ibuffer--project-root
+                                      (buffer-list))))))
+       (unless roots
+         (user-error "No open buffer is in a project"))
+       (list (completing-read (format-prompt "Project" default)
+                              roots nil t nil nil default))))
+   ibuffer-mode)
+  (ibuffer-push-filter (cons 'fff-project root))
+  (ibuffer-update nil t))
 
 (defun fff-consult-open-projects ()
   "Select an open project using Consult."

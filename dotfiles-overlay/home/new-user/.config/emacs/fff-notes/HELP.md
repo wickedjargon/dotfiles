@@ -57,6 +57,30 @@ Commands I use often. Run them with `M-x`.
 | `C-x r b` | `bookmark-jump`             | Go to a bookmark; also on the home page           |
 | `C-x r l` | `list-bookmarks`            | List the bookmarks, to rename or delete them      |
 
+## Buffer list
+
+The `s` keys work in the buffer list, and filters add up.
+
+| Key           | Command                           | What it does                                           |
+|---------------|-----------------------------------|--------------------------------------------------------|
+| `SPC x SPC b` | `ibuffer`                         | Open the buffer list                                   |
+| `SPC x SPC B` | `fff-project-ibuffer`             | Open the buffer list of the current project            |
+| `s ?`         |                                   | List all the filter keys                               |
+| `s m`         | `ibuffer-filter-by-used-mode`     | Show only the buffers in one mode                      |
+| `s n`         | `ibuffer-filter-by-name`          | Show only the names that match a regexp                |
+| `s c`         | `ibuffer-filter-by-content`       | Show only the buffers that contain a regexp            |
+| `s f`         | `ibuffer-filter-by-filename`      | Show only the file paths that match a regexp           |
+| `s i`         | `ibuffer-filter-by-modified`      | Show only the buffers with unsaved changes             |
+| `s v`         | `ibuffer-filter-by-visiting-file` | Show only the buffers that visit a file                |
+|               | `fff-ibuffer-filter-by-project`   | Show only the buffers of a project                     |
+|               | `ibuffer-filter-by-directory`     | Show only the buffers whose directory matches a regexp |
+|               | `ibuffer-filter-by-process`       | Show only the buffers with a running process           |
+| `s !`         | `ibuffer-negate-filter`           | Reverse the last filter: hide what it showed           |
+| `s p`         | `ibuffer-pop-filter`              | Remove the last filter                                 |
+| `s /`         | `ibuffer-filter-disable`          | Remove all the filters                                 |
+| `s s`         | `ibuffer-save-filters`            | Save the current filters under a name                  |
+| `s r`         | `ibuffer-switch-to-saved-filters` | Use saved filters                                      |
+
 ## Claude
 
 | Key       | Command                                   | What it does                                    |
