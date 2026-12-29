@@ -10,6 +10,8 @@ file, so you can answer with "do 9, 19 and 40".
 - **Part D**: things of Prot's I looked at and would not copy.
 - **Part E**: ideas for later.
 - **Part F**: changes made but not yet confirmed in a real Emacs.
+- **Part G** (91-115): things Doom Emacs does that this config does
+  not.
 
 Prot's config is the copy in `/tmp/dotfiles` (`emacs/.emacs.d`): his
 `early-init.el`, `init.el` and the essentials, completion, window,
@@ -55,7 +57,17 @@ this file; the numbers of the rest are unchanged, so there are gaps.
 | 26 | Done: `kill-do-not-save-duplicates` is on |
 | 27 | Not needed: the full-screen rule already makes Help links reuse the window |
 | 30 | Done: a nested minibuffer shows its depth before the prompt, in the stock `[2]` style |
-| 28-90 | Not answered yet (except 30, 35, 46 and 86) |
+| 28-90 | Not answered yet (except 30, 35, 46, 82 and 86) |
+| 82, 95, 106, 113 | Chosen 2026-12-29: to do |
+| 97 | Done 2026-12-29: `h` or `l` at the edge of a line no longer stops a macro. `j` and `k` at the edge of the buffer still do |
+| 102 | Done 2026-12-29: a new script gets its mode when saved with its `#!` line (`fff-set-script-mode-after-save`). Not Doom's version, which sets the mode again at every save of a Fundamental-mode file and so removes its buffer-local settings |
+| 103 | Done 2026-12-29: `SPC` in a y/n prompt gets "Please answer y or n". The longer prompts with more choices, such as "Save file?" on exit, still take `SPC` as yes |
+| 104 | Done 2026-12-29, in part: a new build stops the one still running (`compilation-always-kill`). The other two settings were not asked for |
+| 109 | Done 2026-12-29: an empty commit message opens in insert state and wraps at 72 |
+| 112 | Done 2026-12-29: recentf keeps 200 files. The Dired directories and the reordering were not asked for |
+| 111 | Chosen 2026-12-29, without the three bidi settings |
+| 92 | Added 2026-12-29 (`kkp`, in `fff-emacs-shell.el`), not committed. Worked on a virtual display in Alacritty; to confirm in a real terminal |
+| 91-115 | The rest: not answered yet |
 
 ---
 
@@ -442,3 +454,205 @@ a line once it is confirmed.
 - **Package list links** (`fff-find-packages-with-categories`): RET
   anywhere on a line opens that package's `use-package` form in the
   same window. Checked in batch only.
+
+Made on 2026-12-29, not committed. Checked in batch and in a terminal
+Emacs on a virtual display, not yet by hand:
+
+- **92, `kkp`**: in a new `emacs -nw` in Alacritty, `C-;`, `C-/`,
+  `C-<backspace>` and `C-SPC` should work as in the GUI. `C-[` no
+  longer leaves insert state there (Escape does).
+- **102**: make a new file with no extension, write `#!/bin/sh`, save:
+  the mode should change at once, and the evil state should not.
+- **103**: `SPC` at a y/n prompt should answer nothing.
+- **104**: `SPC c c` while a build runs should start the new one
+  without asking.
+- **109**: a new commit message should open in insert state; an amend
+  in normal state.
+- **Rust errors in a compilation buffer** (`fff-emacs-ide.el`): after
+  `rustc` or `cargo build` fails, RET on an error should go to its
+  line and column, and `next-error` should step through them. In a
+  terminal Emacs they are not links yet: there rustc colors its
+  output, and the color codes stay in the buffer. Item 65 fixes that.
+
+---
+
+## Part G: what Doom Emacs does that this config does not
+
+Written 2026-12-29 from Doom's source: `doomemacs/core` at `49213b4`
+(2026-12-12) and `doomemacs/modules` at `faf4152` (2026-12-13). Read:
+the core defaults (`lisp/doom-emacs.el`) and the evil, default-keys,
+vertico, corfu, undo, lsp, lookup, magit, vc, vc-gutter, dired,
+emacs-lisp, tty and tree-sitter modules. Best first within each
+group. Nothing here was tried in this config, except where noted.
+
+### The top five
+
+91. Live search of the project. `consult-ripgrep` is installed but no
+    key runs it; `HELP.md` lists `rgrep`. Doom's keys: `SPC /` searches
+    the project as you type, `SPC *` does the same for the symbol under
+    the cursor, `SPC s s` searches the lines of this buffer
+    (`consult-line`), `SPC '` reopens the last search
+    (`vertico-repeat`). `SPC /`, `SPC *` and `SPC '` are free in
+    `fff-leader-map`. With 35 and 46 the results can be edited in
+    place.
+92. The GUI's keys in a terminal: the `kkp` package (Kitty keyboard
+    protocol), which Doom's tty module turns on. With it a terminal
+    sends `C-;`, `C-<return>`, `S-<return>` and `C-<backspace>` as
+    themselves, so most of `fff-tty-keys` would not be needed. The
+    terminal must speak the protocol: Alacritty 0.15.1 is installed
+    and should, but check first. Doom's code says Emacs 32 has this
+    built in.
+93. A lockfile in the dotfiles repo. Doom pins 562 of its 594 package
+    declarations to a commit. `emsync` snapshots stay on this machine
+    (`~/.local/state/emsync/snapshots`) and the repo holds no
+    lockfile, so `emsync install` on a new machine clones the newest
+    commit of everything: versions never run here. To do: a command
+    that writes one snapshot into the repo, and `emsync install`
+    checking out those commits.
+94. Keys for the changes shown in the fringe. git-gutter is on, but
+    none of its commands has a key. Doom: `]d` and `[d` go to the next
+    and the previous change, `SPC g s` stages the one at point,
+    `SPC g r` reverts it. git-gutter has all four
+    (`git-gutter:next-hunk`, `git-gutter:previous-hunk`,
+    `git-gutter:stage-hunk`, `git-gutter:revert-hunk`), and
+    `git-gutter:popup-hunk` to show the old text.
+95. Undo history that survives closing a file or restarting Emacs:
+    `undo-fu-session`. It works with the built-in undo this config
+    uses. Doom compresses the history with zstd (installed here),
+    skips commit messages and `.gpg` files, and raises the undo limits
+    to 256 kB, 2 MB and 36 MB (`undo-limit`, `undo-strong-limit`,
+    `undo-outer-limit`; the defaults are 160 kB, 240 kB and 24 MB).
+    Goes with 85 (`vundo`), which Doom installs too.
+
+### Evil
+
+96. `evil-visual-update-x-selection-p nil`. It is `t` in the running
+    Emacs: each cursor move in visual state copies the selection to
+    the X primary selection. Doom turns it off, for speed (xclip.el
+    starts a process per copy in a terminal) and because it floods
+    clipboard managers. Cost: a visual selection can no longer be
+    pasted into another program with the middle mouse button.
+97. `evil-kbd-macro-suppress-motion-error t`: a macro no longer stops
+    when a motion such as `l` or `j` hits the end of the line or of
+    the buffer.
+98. Text objects. Doom adds `a` (function argument, from `evil-args`),
+    `c` (comment), `f` (function), `g` (whole buffer), `i`
+    (indentation level, from `evil-indent-plus`), `q` (any quote) and
+    `u` (URL): `cia` changes an argument, `yig` copies the buffer,
+    `vaf` selects a function. `f`, `g`, `q` and `u` are a few lines
+    each in Doom's `editor/evil/autoload/textobjects.el`.
+99. Operators: `gc` comments what a motion covers (`gcip`, `gc3j`;
+    from `evil-nerd-commenter`), `gx` swaps two pieces of text
+    (`evil-exchange`), `gl` and `gL` align lines on a character
+    (`evil-lion`).
+100. Bracket pairs, after Vim's unimpaired: `]e` `[e` next and
+     previous error, `]t` `[t` next and previous TODO (hl-todo is
+     installed), `] SPC` `[ SPC` a blank line below or above, `]b`
+     `[b` next and previous buffer. The `]d` `[d` of 94 belong with
+     these.
+101. Three fixes Doom makes with advice: `<` and `>` keep the visual
+     selection, `=` leaves the cursor where it was, and `o` or `O` on
+     a comment line continues the comment.
+
+### Files, prompts and builds
+
+102. A new script gets its mode when it is saved. A new file with no
+     extension opens in Fundamental mode and stays in it after the
+     `#!` line is written and saved (checked in Emacs 30.1 with `-Q`).
+     Doom runs `set-auto-mode` after a Fundamental-mode buffer is
+     saved. `~/.local/bin` has 41 Python scripts with no extension.
+103. `SPC` no longer answers "yes". In a y/n prompt `SPC` means `y`,
+     and `SPC` is also the leader key, so a stray press confirms.
+     Doom: `(define-key y-or-n-p-map " " nil)`.
+104. Compile: `compilation-always-kill t` (a new build stops the one
+     still running, without asking), `compilation-ask-about-save nil`
+     (it saves the buffers itself) and `compilation-scroll-output
+     'first-error` (the window follows the output and stops at the
+     first error). With 65.
+105. Auto-revert without a watcher per file.
+     `global-auto-revert-mode` watches the file of every buffer, and
+     this config buries buffers instead of killing them. Doom reverts
+     only the buffers on screen (when a file is saved or Emacs gets
+     the focus) and a buried one when it is switched to. About 40
+     lines: `doom-auto-revert-mode` in `lisp/doom-emacs.el`. The gain
+     was not measured here.
+
+### Code and Git
+
+106. Eglot. Doom's settings agree with 61, 62 and 82. Two more: a
+     server is shut down 3 seconds after its last buffer closes, not
+     at once, so reopening or reverting a file does not restart it;
+     and `consult-eglot-symbols` jumps to any symbol of the project by
+     name.
+107. Emacs Lisp checks with less noise (77 is unanswered). Doom keeps
+     the checker on in config files but turns off three kinds of
+     byte-compiler warning, `free-vars`, `noruntime` and `unresolved`,
+     which are most of the false alarms in a config. Those include
+     "function is not known to be defined", so this does not replace
+     87 and 88.
+108. `git-link`: copy or open the web address of the current file and
+     line on GitHub or Codeberg (Doom: `SPC g y` and `SPC g o o`).
+109. A commit message opens in insert state when it is empty, and its
+     `fill-column` is 72. With 56.
+110. A doctor command. `doom doctor` runs each module's `doctor.el`,
+     which checks that the outside programs the module needs exist.
+     `emsync test` checks that the config loads, not that
+     `rust-analyzer`, `clangd`, `csharp-ls` or `rg` can be found. An
+     `emsync doctor` could, and here it could also say whether a
+     program is on the host or only in archbox.
+
+### Lower value
+
+111. Display settings Doom makes for speed: left-to-right text only
+     (`bidi-display-reordering`, `bidi-paragraph-direction`,
+     `bidi-inhibit-bpa`), `fast-but-imprecise-scrolling`,
+     `redisplay-skip-fontification-on-input`,
+     `cursor-in-non-selected-windows nil` and
+     `auto-window-vscroll nil`. Not measured here. The three bidi
+     settings break the display of right-to-left text (Persian,
+     Arabic, Hebrew); the others are safe.
+112. recentf: 200 files (71 says 100; it is 25 now), Dired directories
+     are added to the list, and a file moves to the top each time its
+     buffer is switched to.
+113. savehist also keeps the registers and the search history
+     (`register-alist`, `search-ring`, `regexp-search-ring`). Doom
+     saves the kill ring as well, which this config leaves out on
+     purpose.
+114. Loading when idle. Doom's core has a loader that requires a list
+     of packages one at a time while Emacs is idle, and stops as soon
+     as a key is pressed. Here it could take the wait out of the first
+     `SPC m m` (Magit). Doom itself uses it only for small built-in
+     libraries and Org.
+115. Ediff: Doom puts the window layout back when Ediff quits. With
+     57.
+
+### On this list already, and Doom does the same
+
+Seen in Doom's source: 29 (which-key, turned on at the first key
+press), 35 (`C-c C-e` in the minibuffer exports to a buffer that can
+be edited), 37, 47, 55, 56, 57, 61, 62, 65, 67 (the read-only
+prompt), 68, 71, 75, 80, 81, 82 and 85.
+
+From `FUTURE_FEATURES.md`: `apheleia` is Doom's formatter (its
+`+onsave` flag formats on save), and `evil-snipe` is on by default in
+Doom. Doom's debugger is `dape`.
+
+### Looked at, not recommended
+
+- **Popup rules, workspaces, mode line, dashboard**: this config has
+  its own full-screen rule, tabs, mode line and home page.
+- **lsp-mode, projectile, diff-hl, orderless, dirvish**: Doom's
+  choices where this config already chose Eglot, project.el,
+  git-gutter, Prescient and plain Dired.
+- **`doom/escape` and its hook**: `fff-keyboard-quit-dwim` does this
+  job.
+- **No backup files** (`make-backup-files nil`): this config keeps
+  numbered backups on purpose.
+- **A cursor shape per evil state**: the box in every state was chosen
+  here.
+- **`evil-escape`** (leave insert state with a key pair): `key-chord`,
+  which did this, was removed (item 7).
+- **Tree-sitter text objects**: commented out in Doom itself, as a
+  TODO.
+- **The module system, the `doom` command and profiles**: these are
+  the framework, not something to copy.
