@@ -33,11 +33,12 @@ Commands I use often. Run them with `M-x`.
 
 ## Search
 
-| Key | Command           | What it does                                                |
-|-----|-------------------|-------------------------------------------------------------|
-|     | `rgrep`           | Search file contents for a regexp, in a directory and below |
-|     | `find-name-dired` | Find files by name pattern, in a directory and below        |
-|     | `occur`           | List the lines of this buffer that match a regexp           |
+| Key   | Command           | What it does                                                |
+|-------|-------------------|-------------------------------------------------------------|
+|       | `rgrep`           | Search file contents for a regexp, in a directory and below |
+|       | `find-name-dired` | Find files by name pattern, in a directory and below        |
+|       | `occur`           | List the lines of this buffer that match a regexp           |
+| `M-%` | `query-replace`   | Replace text from here on, asking at each match             |
 
 ## Files
 
@@ -87,6 +88,8 @@ Commands I use often. Run them with `M-x`.
 |           | `eglot-rename`                       | Rename the symbol everywhere                               |
 |           | `consult-flymake`                    | Pick an error or warning in this file                      |
 |           | `flymake-show-project-diagnostics`   | List the errors and warnings of the project                |
+| `SPC c c` | `compile`                            | Run a build command                                        |
+| `SPC m m` | `magit`                              | Show the Git status of this repository                     |
 |           | `fff-playground`                     | Open a file to write and run code in                       |
 
 ## Devdocs
@@ -112,11 +115,18 @@ In a devdocs buffer:
 | `SPC c c` | `fff-devdocs-run-block`  | Compile and run the code block under the cursor      |
 | `SPC c '` | `fff-devdocs-edit-block` | Copy the code block under the cursor to a new buffer |
 
+## Music
+
+| Key | Command | What it does            |
+|-----|---------|-------------------------|
+|     | `emms`  | Open the music playlist |
+
 ## Config
 
 | Key | Command             | What it does                                                     |
 |-----|---------------------|------------------------------------------------------------------|
 |     | `fff-reload-config` | Load init.el and every fff-lisp and fff-modules file again       |
+|     | `restart-emacs`     | Restart Emacs                                                    |
 |     | `fff-usage-report`  | Show which keys, functions and packages of my config I use       |
 |     | `fff-home-add`      | Add the current file, directory or devdocs book to the home page |
 |     | `fff-home-remove`   | Remove an item from the home page                                |

@@ -252,9 +252,7 @@
 
   ;; f: shortcut to file or dired buffer
   "f b" #'fff-access-bookmarks
-  "f n" #'fff-access-notes
   "f B" #'fff-access-books
-  "f h" #'fff-access-hosts
 
   ;; home page: switch to it, or make it again if it was killed
   "h h" #'fff-home

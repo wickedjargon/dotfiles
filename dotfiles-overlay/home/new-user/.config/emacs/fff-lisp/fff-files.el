@@ -69,18 +69,6 @@ The projects directory itself (\".\") is always the first candidate."
   (interactive)
   (find-file (expand-file-name "init.el" user-emacs-directory)))
 
-(defun fff-access-pass()
-  (interactive)
-  (find-file "~/d/p"))
-
-(defun fff-access-sched ()
-  (interactive)
-  (find-file "~/d/notes/personal-notes.md"))
-
-(defun fff-access-notes ()
-  (interactive)
-  (find-file "~/d/notes/exercise_routine.md"))
-
 (defun fff-access-functions-file ()
   (interactive)
   (find-file (expand-file-name "fff-lisp" user-emacs-directory)))
@@ -118,10 +106,6 @@ file, ask for one."
 (defun fff-access-hosts ()
   (interactive)
   (find-file "/sudo:root@localhost:/etc/hosts"))
-
-(defun fff-access-phonebook ()
-  (interactive)
-  (find-file "~/d/notes/contacts.csv"))
 
 (defun fff-go-to-git-root-dir ()
   (interactive)
