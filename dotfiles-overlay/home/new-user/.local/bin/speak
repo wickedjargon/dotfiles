@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""speak - Speak text aloud with edge-tts, or espeak-ng when offline.
+"""speak - Speak text aloud with edge-tts, Kokoro or espeak-ng.
 
 Usage:
   speak                 Speak the current selection (the X PRIMARY selection,
@@ -11,8 +11,8 @@ Usage:
 Options (for this run only):
   --voice NAME          Speak with a different voice, e.g. en-GB-RyanNeural.
   --rate RATE           Speak faster or slower, e.g. +25% or -10%.
-  --engine NAME         Speak with a specific engine, skipping the automatic
-                        choice: edge (online), kokoro, or espeak.
+  --engine NAME         Speak with a specific engine, whatever the engine
+                        setting says: edge (online), kokoro, or espeak.
   -u, --unwrap          Undo PDF-style hard line wrapping before speaking, so
                         soft-wrapped lines don't cause pauses mid-sentence.
                         Real paragraph breaks are preserved, and each list
@@ -31,8 +31,12 @@ including keybindings):
                           voice    voice name, e.g. en-GB-RyanNeural
                           rate     speech speed, e.g. +25% or -10%
                           unwrap   on|off (default: on)
-                          offline  offline engine: espeak (default) or
-                                   kokoro (natural; see kokoro --install)
+                          engine   auto (default): edge-tts when online,
+                                   the offline engine otherwise. Or always
+                                   one engine: edge, kokoro or espeak.
+                          offline  what engine=auto uses when offline:
+                                   espeak (default) or kokoro (natural;
+                                   see kokoro --install)
                           clipboard_apps
                                    comma-separated window classes whose
                                    selection is read from the CLIPBOARD
@@ -62,6 +66,12 @@ SPEAK_RATE environment variables.
 edge-tts (Microsoft's TTS) synthesizes the audio server-side, so it needs an
 internet connection; without one, speak uses the configured offline engine:
 espeak-ng by default, or Kokoro after `speak --set offline=kokoro`.
+
+Every caller that names no engine (the super+s key, Emacs's SPC s s) follows
+the engine setting, so `speak --set engine=kokoro` switches them all to the
+local voice and `speak --set engine=auto` switches them back. The dotfiles
+ship ~/.config/speak/config with engine=auto, and dsync leaves that file
+alone afterwards, so the choice made on a machine stays.
 """
 
 import os
@@ -98,7 +108,9 @@ VOICES_CACHE = (
 )
 
 DEFAULTS = {"voice": "en-US-AvaNeural", "rate": "+0%", "unwrap": "on",
-            "offline": "espeak", "clipboard_apps": "zathura"}
+            "engine": "auto", "offline": "espeak",
+            "clipboard_apps": "zathura"}
+ENGINES = ("edge", "kokoro", "espeak")
 ENV_VARS = {"voice": "SPEAK_VOICE", "rate": "SPEAK_RATE"}
 
 # Track the player so a second keypress can stop it.
@@ -236,9 +248,11 @@ def validate_setting(key, value):
         return f"unknown setting '{key}' (valid: {', '.join(sorted(DEFAULTS))})"
     if key == "unwrap" and value not in ("on", "off"):
         return "unwrap must be 'on' or 'off'"
-    if key == "offline":
-        if value not in ("espeak", "kokoro"):
-            return "offline must be 'espeak' or 'kokoro'"
+    if key == "engine" and value not in ("auto",) + ENGINES:
+        return "engine must be 'auto', 'edge', 'kokoro' or 'espeak'"
+    if key == "offline" and value not in ("espeak", "kokoro"):
+        return "offline must be 'espeak' or 'kokoro'"
+    if key in ("engine", "offline"):
         if value == "kokoro" and not kokoro_ready():
             print("speak: warning: kokoro is not installed yet "
                   "(run: kokoro --install)", file=sys.stderr)
@@ -621,7 +635,7 @@ def main(argv):
             if err:
                 print(f"speak: {err}", file=sys.stderr)
                 sys.exit(2)
-    if engine is not None and engine not in ("edge", "kokoro", "espeak"):
+    if engine is not None and engine not in ENGINES:
         print("speak: --engine must be 'edge', 'kokoro' or 'espeak'",
               file=sys.stderr)
         sys.exit(2)
@@ -634,9 +648,12 @@ def main(argv):
     # Pick the engine: edge-tts when its endpoint is reachable, else the
     # configured offline engine. No fallback chain beyond that -- if the
     # chosen engine is unusable, say so rather than silently degrade.
-    # --engine skips the automatic choice for this run.
+    # The engine setting names one engine for every run instead, and
+    # --engine does for this run.
     edge = edge_tts_cmd()
     online_ready = edge is not None and which("mpv")
+    if engine is None and effective_setting("engine", cfg)[0] != "auto":
+        engine = effective_setting("engine", cfg)[0]
     auto = engine is None
     if auto:
         engine = ("edge" if online_ready and online()
@@ -655,8 +672,8 @@ def main(argv):
             notify("espeak-ng not found in PATH", "critical")
             sys.exit(1)
     else:  # a hand-edited config can hold anything
-        notify(f"unknown offline engine '{engine}' in config "
-               "(use espeak or kokoro)", "critical")
+        notify(f"unknown engine '{engine}' in config "
+               "(use edge, kokoro or espeak)", "critical")
         sys.exit(1)
 
     if voice is None:

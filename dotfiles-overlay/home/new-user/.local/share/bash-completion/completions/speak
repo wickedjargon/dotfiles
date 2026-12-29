@@ -30,6 +30,9 @@ _speak() {
             offline)
                 COMPREPLY=( $(compgen -W "espeak kokoro" -- "$cur") )
                 ;;
+            engine)
+                COMPREPLY=( $(compgen -W "auto edge kokoro espeak" -- "$cur") )
+                ;;
         esac
         return
     fi
@@ -50,7 +53,7 @@ _speak() {
             ;;
         --set)
             compopt -o nospace 2>/dev/null
-            COMPREPLY=( $(compgen -W "voice= rate= unwrap= offline= clipboard_apps=" \
+            COMPREPLY=( $(compgen -W "voice= rate= unwrap= engine= offline= clipboard_apps=" \
                 -- "$cur") )
             return
             ;;

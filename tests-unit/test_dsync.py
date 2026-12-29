@@ -37,6 +37,10 @@ class TestExcluded:
         assert dsync.excluded(".config/theme-mode")
         assert dsync.excluded(".config/theme-mode/current")
 
+    def test_speak_config_excluded(self):
+        assert dsync.excluded(".config/speak/config")
+        assert not dsync.excluded(".config/speak/other")
+
     def test_similar_prefix_not_excluded(self):
         assert not dsync.excluded(".config/theme-mode-extra")
 

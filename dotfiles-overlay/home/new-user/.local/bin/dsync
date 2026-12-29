@@ -45,8 +45,10 @@ OVERLAY_REL = "dotfiles-overlay/home/new-user"
 STATE_DIR = Path(os.environ.get("XDG_STATE_HOME")
                  or Path.home() / ".local/state") / "dsync"
 MANIFEST = STATE_DIR / "manifest"
-# Live state the repo deliberately doesn't own.
-EXCLUDES = (".config/theme-mode",)
+# Live state the repo deliberately doesn't own: a new machine gets the
+# repo's copy from deploy.py, and after that the file belongs to the
+# command that changes it (theme, speak --set).
+EXCLUDES = (".config/theme-mode", ".config/speak/config")
 
 
 def excluded(rel):
@@ -354,8 +356,9 @@ The overlay is dotfiles-overlay/home/new-user in the dotfiles repo
 tracks plus untracked-but-not-ignored, so ignored junk never lands in
 $HOME. Deployed files are recorded in ~/.local/state/dsync/manifest;
 sync removes a file only when it was in the manifest, left the
-overlay, and still exists in $HOME. .config/theme-mode is never
-touched, and apply-theme runs after each sync.
+overlay, and still exists in $HOME. .config/theme-mode and
+.config/speak/config are never touched, and apply-theme runs after
+each sync.
 
 examples:
   dsync                         what would a sync do?

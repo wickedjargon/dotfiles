@@ -227,6 +227,67 @@ class TestStdinLaunch:
         assert not (tmp_path / "speak.pid").exists()
 
 
+class TestEngineSetting:
+    """One setting picks the engine for every caller that names none."""
+
+    @pytest.fixture
+    def run(self, tmp_path, monkeypatch):
+        """Run speak with fake kokoro and espeak-ng; return which one spoke."""
+        used = tmp_path / "used"
+        for name in ("kokoro", "espeak-ng"):
+            fake = tmp_path / name
+            fake.write_text(f"#!/bin/sh\n[ \"$1\" = --ready ] && exit 0\n"
+                            f"cat >/dev/null\necho {name} > {used}\n")
+            fake.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+        monkeypatch.setattr(speak, "RUNTIME", str(tmp_path))
+        monkeypatch.setattr(speak, "PIDFILE", tmp_path / "speak.pid")
+        monkeypatch.setattr(speak, "LOGFILE", tmp_path / "speak.log")
+        monkeypatch.setattr(speak, "CONFIG_FILE", tmp_path / "cfg" / "config")
+        monkeypatch.setattr(speak, "notify", lambda *a, **k: None)
+        # "Online", with edge-tts usable: auto would pick edge.
+        monkeypatch.setattr(speak, "online", lambda *a, **k: True)
+        monkeypatch.setattr(speak, "edge_tts_cmd", lambda: ["false"])
+        real_which = speak.which
+        monkeypatch.setattr(
+            speak, "which", lambda c: "/usr/bin/mpv" if c == "mpv" else real_which(c))
+
+        def run(*argv):
+            speak.main(list(argv))
+            os.waitpid(int((tmp_path / "speak.pid").read_text()), 0)
+            return used.read_text().strip() if used.exists() else None
+        return run
+
+    def test_setting_picks_the_engine_while_online(self, run):
+        speak.set_setting("engine=kokoro")
+        assert run("hello") == "kokoro"
+
+    def test_toggle_caller_follows_the_setting_too(self, run, monkeypatch):
+        """Emacs calls `speak --toggle -` with the text on stdin."""
+        import io
+        speak.set_setting("engine=kokoro")
+        monkeypatch.setattr("sys.stdin", io.StringIO("hello"))
+        assert run("--toggle", "-") == "kokoro"
+
+    def test_flag_beats_the_setting(self, run):
+        speak.set_setting("engine=kokoro")
+        assert run("--engine", "espeak", "hello") == "espeak-ng"
+
+    def test_auto_is_edge_while_online(self, run):
+        speak.set_setting("engine=auto")
+        assert run("hello") is None   # neither local engine spoke
+
+    def test_shipped_config_is_auto(self):
+        shipped = os.path.join(os.path.dirname(get_bin_path("speak")),
+                               "..", "..", ".config", "speak", "config")
+        assert open(shipped).read() == "engine=auto\n"
+
+    def test_bad_engine_is_refused(self, run, capsys):
+        with pytest.raises(SystemExit):
+            speak.set_setting("engine=festival")
+        assert "engine must be" in capsys.readouterr().err
+
+
 class TestStop:
     @pytest.fixture
     def pidfile(self, tmp_path, monkeypatch):

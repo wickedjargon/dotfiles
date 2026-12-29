@@ -28,6 +28,10 @@
 
 `speak --set {{voice=en-GB-RyanNeural}}`
 
+- Make every caller (super+s, Emacs) use the local Kokoro voice; `engine=auto` goes back to edge-tts when online:
+
+`speak --set engine=kokoro`
+
 - Use Kokoro neural TTS when offline instead of espeak (see `kokoro --install`):
 
 `speak --set offline=kokoro`
