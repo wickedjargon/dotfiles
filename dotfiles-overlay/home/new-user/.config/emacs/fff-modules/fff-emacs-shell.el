@@ -31,6 +31,15 @@
   :hook
   (fff-first-input . xclip-mode))
 
+;; The GUI's keys in a terminal: with the Kitty keyboard protocol a
+;; terminal sends C-;, C-<return>, C-<backspace> and the like as
+;; themselves.  The terminal must speak the protocol (Alacritty does);
+;; elsewhere, such as the Linux console, this does nothing and the tty
+;; alternatives in `fff-tty-keys' are what works.
+;; Drop in Emacs 32, which has this built in.
+(use-package kkp :straight t :defer t
+  :hook (tty-setup . global-kkp-mode))
+
 (use-package eshell
   :ensure nil
   :hook ((eshell-mode . fff-eshell-clear-1-binding)
