@@ -277,6 +277,14 @@
      :map evil-insert-state-map :after evil)
     (:gui "C-/" :tty "M-/" :command fff-comment
      :map evil-visual-state-map :after evil)
+    ;; Most terminals (kmscon, Alacritty without the Kitty protocol) send
+    ;; C-/ as C-_, which is `undo' globally.  Evil undoes with u.
+    (:gui "C-/" :tty "C-_" :command fff-comment
+     :map evil-normal-state-map :after evil)
+    (:gui "C-/" :tty "C-_" :command fff-comment
+     :map evil-insert-state-map :after evil)
+    (:gui "C-/" :tty "C-_" :command fff-comment
+     :map evil-visual-state-map :after evil)
     (:gui "C-<backspace>" :tty "M-DEL" :command fff-delete-till-beginning-of-line
      :map evil-normal-state-map :after evil)
     (:gui "C-<backspace>" :tty "M-DEL" :command fff-delete-till-beginning-of-line
