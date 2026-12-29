@@ -80,4 +80,16 @@ TTY frames (standalone non-daemon only) get tty-dark."
               (lambda ()
                 (load-theme 'fogus t))))))
 
+(defun fff-theme-show ()
+  "Show the name of the current theme and put it in the kill ring.
+With several themes enabled, they are listed with the one on top first.
+The kill ring is also the clipboard on a graphical frame; in a terminal
+the name can be yanked with \\[yank]."
+  (interactive)
+  (if (null custom-enabled-themes)
+      (message "No theme is enabled")
+    (let ((names (mapconcat #'symbol-name custom-enabled-themes " ")))
+      (kill-new names)
+      (message "Theme: %s (copied)" names))))
+
 (provide 'fff-emacs-themes)
