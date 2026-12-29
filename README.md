@@ -46,20 +46,11 @@ Select `Advanced options` → `Automated install`. On the `Download debconf prec
 https://raw.githubusercontent.com/wickedjargon/dotfiles/main/packages/preseed.cfg
 ```
 
-NOTE: Unfortunately, the installer will not prompt for a `hostname` and will be set to its default, `debian`. Once install is complete, you can change it. See [Rename the machine (optional)](#rename-the-machine-optional).
+NOTE: Unfortunately, the installer will not prompt for a `hostname` and will be set to its default, `debian`. Once install is complete, you can change it. See [Rename the machine (optional)](#1-rename-the-machine-optional).
 
 ### During the install
 
 Answer wifi, hostname (Option A only), and user name and password. At `Partition disks`, select `Guided - use entire disk and set up encrypted LVM`.
-
-### Rename the machine (optional)
-
-After an Option B install, replace `debian` with your hostname:
-
-```bash
-sudo hostnamectl set-hostname NAME
-sudo sed -i 's/\bdebian\b/NAME/g' /etc/hosts
-```
 
 ## Deployment
 
@@ -74,19 +65,29 @@ sudo python3 deploy.py --username "$USER" --yes --with-archbox
 
 ## Post-Deployment
 
-### 1. Verify Deployment
+### 1. Rename the machine (optional)
+
+After an Option B install (Option B: Regular netinst ISO, preseed by URL),
+your hostname will be `debian`. Update it with:
+
+```bash
+sudo hostnamectl set-hostname NAME
+sudo sed -i 's/\bdebian\b/NAME/g' /etc/hosts
+```
+
+### 2. Verify Deployment
 
 ```bash
 sudo ~/d/projects/dotfiles/tests-live/run_tests.sh "$USER"
 ```
 
-### 2. Run `update` script
+### 3. Run `update` script
 
 ```bash
 update
 ```
 
-### 3. Restore Keys
+### 4. Restore Keys
 
 Log in to GitHub (choose **Skip** for the SSH key), then restore the SSH and GPG keys, syncthing's identity, rclone's config, the Mullvad key, the app signing keys, Google Calendar's login, the API keys of `upload` and `shorten-url` and the git identity, and clone the password store and `~/d/notes`:
 
@@ -95,7 +96,7 @@ gh auth login
 secrets pull
 ```
 
-### 4. Verify Keyring Unlock
+### 5. Verify Keyring Unlock
 
 Log out and back in, then confirm the login keyring unlocks without a prompt:
 
@@ -111,7 +112,7 @@ If prompted for a keyring password, delete stale keyrings and log in again:
 rm -rf ~/.local/share/keyrings/*
 ```
 
-### 5. Claude Code
+### 6. Claude Code
 
 Log in on first run:
 
@@ -119,7 +120,7 @@ Log in on first run:
 claude
 ```
 
-### 6. SSH Remotes
+### 7. SSH Remotes
 
 Convert the cloned repos from HTTPS to SSH remotes:
 
@@ -127,7 +128,7 @@ Convert the cloned repos from HTTPS to SSH remotes:
 ~/d/projects/dotfiles/scripts/setup-ssh-repos.py
 ```
 
-### 7. Android Password Sync
+### 8. Android Password Sync
 
 Install [Password Store](https://f-droid.org/packages/dev.msfjarvis.aps/) from F-Droid.
 
@@ -152,7 +153,7 @@ ssh -p 8022 pixel-8 'rm storage/downloads/private-key.asc storage/downloads/id_e
 shred -u /tmp/private-key.asc
 ```
 
-### 8. Tailscale & psync
+### 9. Tailscale & psync
 
 Join the tailnet on the laptop:
 
@@ -177,7 +178,7 @@ ssh-copy-id -p 8022 pixel-8
 psync status
 ```
 
-### 9. Bluetooth Setup
+### 10. Bluetooth Setup
 
 Pair (and trust) your Bluetooth devices with `bt`:
 
@@ -188,7 +189,7 @@ bt pair XX:XX:XX:XX:XX:XX
 bt connect XX:XX:XX:XX:XX:XX
 ```
 
-### 10. Vimium Key Mappings
+### 11. Vimium Key Mappings
 
 I set `Custom key mappings` in the Vimium extension to the below so that i only have a small subset of the keybindings the extension uses.
 
@@ -210,14 +211,14 @@ map H goBack
 map L goForward
 ```
 
-### 11. Install Offline Speech Models
+### 12. Install Offline Speech Models
 
 ```bash
 kokoro --install   # ~380 MB
 stt --install      # ~200 MB
 ```
 
-### 12. Prefetch Emacs Packages
+### 13. Prefetch Emacs Packages
 
 Pre-clone all straight.el packages so Emacs's first launch is instant:
 
@@ -225,7 +226,9 @@ Pre-clone all straight.el packages so Emacs's first launch is instant:
 emsync install
 ```
 
-### 13. Email
+### 14. Email
+
+Download mail and build the search index:
 
 ```
 M-x fff-mail
