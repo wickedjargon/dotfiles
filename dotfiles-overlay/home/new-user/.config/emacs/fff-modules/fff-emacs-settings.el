@@ -147,6 +147,7 @@
   ;; stray press would confirm.  Now it gets "Please answer y or n", as
   ;; any other key does.
   (define-key y-or-n-p-map (kbd "SPC") #'ignore)
+  (setq compilation-always-kill t)                        ;; a new build stops the one still running, without asking
   (blink-cursor-mode -1)                                  ;; don't blink my cursor
   (set-default 'truncate-lines t)                         ;; long lines run off the edge (Dired, lists, logs...); code and prose wrap instead
   (setq custom-file (locate-user-emacs-file "custom.el")) ;; separate custom.el file
