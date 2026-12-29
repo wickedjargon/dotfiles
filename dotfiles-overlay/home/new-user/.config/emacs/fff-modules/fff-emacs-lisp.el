@@ -65,6 +65,10 @@
 
   :config
   (define-key lisp-mode-map (kbd "C-j") #'sly-eval-print-last-expression)
+  ;; In the normal state too, where C-j is otherwise the next section.
+  (with-eval-after-load 'evil
+    (evil-define-key 'normal lisp-mode-map
+      (kbd "C-j") #'sly-eval-print-last-expression))
   (define-key lisp-mode-map (kbd "C-<return>") #'sly-eval-print-last-expression)
   (evil-set-initial-state 'sly-mrepl-mode 'normal)
 

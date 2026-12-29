@@ -108,6 +108,8 @@ The `s` keys work in the buffer list, and filters add up.
 |           | `eglot-find-typeDefinition`          | Go to the definition of the symbol's type                  |
 |           | `eglot-find-implementation`          | Go to the implementations of a trait or method             |
 | `SPC i m` | `consult-imenu`                      | Jump to a function or type in this file                    |
+| `C-j`     | `fff-next-section`                   | Go to the next function, type or heading; in every mode    |
+| `C-k`     | `fff-previous-section`               | Go to the previous function, type or heading               |
 |           | `eglot-code-actions`                 | List the fixes and refactorings offered here               |
 |           | `eglot-rename`                       | Rename the symbol everywhere                               |
 |           | `consult-flymake`                    | Pick an error or warning in this file                      |

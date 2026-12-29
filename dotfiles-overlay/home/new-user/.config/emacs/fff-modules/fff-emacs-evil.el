@@ -117,6 +117,18 @@
     (define-key evil-insert-state-map (kbd "C-/") #'fff-comment)
     (define-key evil-insert-state-map (kbd "C-k") #'kill-line)
 
+    ;; C-j and C-k go to the next and the previous section in every
+    ;; mode (fff-lisp/fff-evil.el).  A mode's own pair, such as
+    ;; evil-collection's for Info and Magit, comes before these.  They
+    ;; are motions: d C-j deletes up to the next section, and C-o goes
+    ;; back.  The insert state keeps C-j (newline) and C-k (kill-line).
+    (evil-declare-motion #'fff-next-section)
+    (evil-declare-motion #'fff-previous-section)
+    (evil-add-command-properties #'fff-next-section :jump t)
+    (evil-add-command-properties #'fff-previous-section :jump t)
+    (define-key evil-motion-state-map (kbd "C-j") #'fff-next-section)
+    (define-key evil-motion-state-map (kbd "C-k") #'fff-previous-section)
+
     (define-key evil-normal-state-map (kbd "C-<backspace>") #'fff-delete-till-beginning-of-line)
     (define-key evil-normal-state-map (kbd "C-a") #'beginning-of-line)
     (define-key evil-normal-state-map (kbd "C-e") #'move-end-of-line)
