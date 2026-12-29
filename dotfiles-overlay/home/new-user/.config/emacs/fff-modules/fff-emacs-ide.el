@@ -76,6 +76,22 @@
        nil
        (1 compilation-error-face)))
     (add-to-list 'compilation-error-regexp-alist 'rust-panic))
+  ;; Three more, after rust-mode (rust-compile.el), all as notes: the
+  ;; "::: file:line:col" line of an error that points into a second
+  ;; file, the "at file:line:col" lines of a backtrace, and the
+  ;; "[file:line:col]" that dbg! prints.  Two are narrower than
+  ;; rust-mode's: no "(" in a backtrace's file, which a Node.js trace
+  ;; has ("at f (file.js:1:2)"), and only .rs files for dbg!, so that a
+  ;; time in a log, as "[12:30:05]", is not a link.
+  (let ((place ":\\([0-9]+\\):\\([0-9]+\\)\\)"))
+    (dolist (entry
+             `((rustc-colon ,(concat "^ *::: \\(\\([^\n]+\\)" place) 2 3 4 0 1)
+               (rustc-backtrace ,(concat "^ +at \\(\\([^\n(]+\\)" place) 2 3 4 0 1)
+               (rust-dbg! ,(concat "\\[\\(\\([^]\n]+\\.rs\\)" place "\\]")
+                          2 3 4 0 1)))
+      (unless (assq (car entry) compilation-error-regexp-alist-alist)
+        (add-to-list 'compilation-error-regexp-alist-alist entry)
+        (add-to-list 'compilation-error-regexp-alist (car entry)))))
   (add-to-list
    'compilation-error-regexp-alist-alist
    `(fff-rust-arrow

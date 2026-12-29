@@ -122,7 +122,12 @@ CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
             "index out of bounds\n"
             ;; The line that says error or warning was not seen with it.
             "\n"
-            "  --> src/lib.rs:7:1\n")
+            "  --> src/lib.rs:7:1\n"
+            ;; A second file, a backtrace and dbg!; not a time.
+            " ::: src/other.rs:1:1\n"
+            "             at ./src/run.rs:2:66\n"
+            "[src/run.rs:2:21] 2 + 3 = 5\n"
+            "[12:30:05] started\n")
     (compilation-mode)
     (compilation--ensure-parse (point-max))
     (let ((pos (point-min)) seen found)
@@ -247,5 +252,6 @@ def test_rust_errors_are_links_in_a_compilation_buffer(startup_output):
     # (type file line column); type 2 is an error, 1 a warning, 0 a note.
     assert ('RUST-ERRORS ((2 "src/main.rs" 11 34) (0 "src/main.rs" 1 4)'
             ' (1 "src/main.rs" 2 9) (2 "src/main.rs" 4 21)'
-            ' (2 "src/lib.rs" 7 1))') in startup_output.stderr, (
+            ' (2 "src/lib.rs" 7 1) (0 "src/other.rs" 1 1)'
+            ' (0 "./src/run.rs" 2 66) (0 "src/run.rs" 2 21))') in startup_output.stderr, (
         startup_output.stderr[-4000:])
