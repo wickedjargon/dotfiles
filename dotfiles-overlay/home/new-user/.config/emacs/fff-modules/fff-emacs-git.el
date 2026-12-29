@@ -50,7 +50,10 @@
   (define-fringe-bitmap 'git-gutter-fr:modified [224] nil nil '(center repeated))
   (define-fringe-bitmap 'git-gutter-fr:deleted [128 192 224 240] nil nil 'bottom))
 
-(use-package consult-gh :straight t :defer t)
+;; Only the latest commit: old demo GIFs make the full history 460 MB.
+(use-package consult-gh
+  :straight (:depth (1 single-branch))
+  :defer t)
 
 (use-package gitignore-mode
   :straight (:host github :repo "magit/git-modes")
