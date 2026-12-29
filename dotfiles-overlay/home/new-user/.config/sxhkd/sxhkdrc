@@ -145,6 +145,10 @@ super + s
 F12
     instant-screenshot
 
+# Lock and hibernate (turns caffeine off first, so it can't block)
+F1
+    slock & sleep 0.2; power hibernate
+
 # Xmouseless
 super + x
     xmouseless
