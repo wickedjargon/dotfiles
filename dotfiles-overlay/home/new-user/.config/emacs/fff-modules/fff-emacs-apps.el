@@ -215,6 +215,23 @@ The spot goes on `nov-history', for `nov-history-back'."
         (setq destination nov-documents-index))
       (setq nov-documents-index destination
             nov-history (cons origin history))))
-  (advice-add 'nov-imenu-goto-function :override #'fff-nov-imenu-goto))
+  (advice-add 'nov-imenu-goto-function :override #'fff-nov-imenu-goto)
+  ;; Some books (those converted with Calibre, often) have no <p>: every
+  ;; paragraph is a <div>, set apart by the book's stylesheet, which shr
+  ;; does not read.  The paragraphs then come out with no line between
+  ;; them.  Draw a <div> that holds text and no block of its own as the
+  ;; paragraph it is; one that only wraps other blocks stays as it was.
+  (defun fff-nov-render-div (dom)
+    "Render the <div> DOM as a paragraph if it holds no block element."
+    (if (seq-some (lambda (child)
+                    (and (consp child)
+                         (memq (dom-tag child)
+                               '(div p ul ol dl table blockquote pre
+                                 section article figure
+                                 h1 h2 h3 h4 h5 h6))))
+                  (dom-children dom))
+        (shr-tag-div dom)
+      (shr-tag-p dom)))
+  (add-to-list 'nov-shr-rendering-functions '(div . fff-nov-render-div)))
 
 (provide 'fff-emacs-apps)
