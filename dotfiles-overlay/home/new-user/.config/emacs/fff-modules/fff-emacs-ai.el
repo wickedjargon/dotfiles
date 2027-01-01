@@ -69,4 +69,38 @@
   (advice-add 'agent-shell-restart :around
               #'fff-agent-shell-restart-without-offer))
 
+;; Every other row of a table has a background of its own.  agent-shell
+;; takes it from `lazy-highlight', the face of search matches: a strong
+;; color (cyan in the ef themes) that coloured text, red most of all, is
+;; hard to read on.  Use the theme's own background instead, moved a
+;; little towards its foreground: a quiet band in a dark theme and in a
+;; light one.  A frame with no background color of its own, such as a
+;; terminal's, gets no band.
+(defvar fff-agent-shell-table-stripe-strength 0.1
+  "How far the striped rows of a table go from the background color.
+From 0, the background itself, to 1, the foreground color.")
+
+(defun fff-agent-shell-table-stripe (&rest _)
+  "Give the striped rows of agent-shell's tables a quiet background.
+On `enable-theme-functions', so the color follows the theme."
+  (when (facep 'agent-shell-markdown-table-zebra)
+    (require 'color)
+    (let* ((background (color-name-to-rgb (face-background 'default nil t)))
+           (foreground (color-name-to-rgb (face-foreground 'default nil t)))
+           (strength fff-agent-shell-table-stripe-strength)
+           (stripe (and background foreground
+                        (apply #'color-rgb-to-hex
+                               (append
+                                (cl-mapcar (lambda (b f)
+                                             (+ b (* strength (- f b))))
+                                           background foreground)
+                                '(2))))))
+      (set-face-attribute 'agent-shell-markdown-table-zebra nil
+                          :inherit 'agent-shell-markdown-table
+                          :background (or stripe 'unspecified)))))
+
+(add-hook 'enable-theme-functions #'fff-agent-shell-table-stripe)
+(with-eval-after-load 'agent-shell-markdown
+  (fff-agent-shell-table-stripe))
+
 (provide 'fff-emacs-ai)
