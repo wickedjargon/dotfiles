@@ -160,14 +160,14 @@ since the header line shows one path only."
       '((file "~/d/projects/tgtg-development-project/")
         (file "~/d/projects/dotfiles/")
         (file "~/d/notes/life/")
-        (file "~/d/books/ultralearning.pdf")
         (devdocs "rust-book" "The Rust Programming Language")
         (devdocs "rust-by-example" "Rust by Example")
         (command "fff-switch-or-create-claude" "Claude")
         (mail "tag:inbox and tag:unread" "Email")
         (command "fff-erc" "ERC")
         (command "bookmark-jump" "Bookmarks")
-        (file "~/.config/emacs/fff-notes/HELP.md" "Help")))
+        (file "~/.config/emacs/fff-notes/HELP.md" "Help")
+        (file "~/d/books/ultralearning.epub")))
 
 ;; The Bookmarks item asks for a bookmark and goes to it.
 (defvar bookmark-alist)
