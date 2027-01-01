@@ -35,9 +35,14 @@ if [ -f "$SCRIPT_DIR/scripts/install-debian-tor-browser.sh" ]; then
             FAILED=1
         fi
 
-        if [ ! -L "$HOME_DIR/.local/bin/tor-browser" ] && \
-           [ ! -f "$HOME_DIR/.local/bin/tor-browser" ]; then
-            echo "  [FAIL] tor-browser not in ~/.local/bin/"
+        # The command is the overlay's wrapper, in scripts and not in bin.
+        if [ ! -x "$HOME_DIR/.local/scripts/tor-browser" ]; then
+            echo "  [FAIL] tor-browser not in ~/.local/scripts/"
+            FAILED=1
+        fi
+        if [ -e "$HOME_DIR/.local/bin/tor-browser" ] || \
+           [ -L "$HOME_DIR/.local/bin/tor-browser" ]; then
+            echo "  [FAIL] tor-browser is in ~/.local/bin/ too"
             FAILED=1
         fi
     fi

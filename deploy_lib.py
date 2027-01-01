@@ -1848,7 +1848,7 @@ def install_tor_browser(username, script_dir, tui, row):
     """Install Tor Browser for the target user
 
     Runs the install-debian-tor-browser.sh script as the target user to ensure
-    correct ownership of ~/.local/src/tor-browser and symlink.
+    correct ownership of ~/.local/src/tor-browser.
     """
     install_script = script_dir / "scripts/install-debian-tor-browser.sh"
 

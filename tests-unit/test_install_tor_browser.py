@@ -53,7 +53,9 @@ def test_adds_a_launcher_entry(install):
     home, result = install(REGISTER)
     assert result.returncode == 0, result.stderr
     assert (home / ".local/share/applications/start-tor-browser.desktop").exists()
-    assert (home / ".local/bin/tor-browser").exists()
+    # The command is the overlay's ~/.local/scripts/tor-browser: the
+    # installer leaves no other one in ~/.local/bin.
+    assert not (home / ".local/bin/tor-browser").exists()
     assert "installed successfully" in result.stdout
 
 
