@@ -17,6 +17,14 @@
   :defer nil
   :straight t
   :init
+  ;; No border on the mode line.  The themes draw it as a box, and in a
+  ;; terminal, which has no boxes, as an underline instead: a line under
+  ;; the whole mode line, its blank parts too, in a terminal that can
+  ;; draw one (kmscon, Alacritty).  The mode line's background sets it
+  ;; apart without either.
+  (setq modus-themes-common-palette-overrides
+        '((border-mode-line-active unspecified)
+          (border-mode-line-inactive unspecified)))
   (modus-themes-include-derivatives-mode 1)
   :config
   (add-to-list 'custom-theme-load-path (expand-file-name "fff-lisp/tty-dark-theme" user-emacs-directory))
