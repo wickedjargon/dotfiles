@@ -232,6 +232,28 @@ The spot goes on `nov-history', for `nov-history-back'."
                   (dom-children dom))
         (shr-tag-div dom)
       (shr-tag-p dom)))
-  (add-to-list 'nov-shr-rendering-functions '(div . fff-nov-render-div)))
+  (add-to-list 'nov-shr-rendering-functions '(div . fff-nov-render-div))
+  ;; A terminal cannot draw an image.  nov puts the image's alternative
+  ;; text there instead, with nothing to say it stands for an image, and
+  ;; many images have none: those leave no trace.  Mark each one.
+  (defvar fff-nov-image-placeholder "[image]"
+    "What a terminal frame shows where a book has an image, or nil.
+An image with alternative text shows it too, as in \"[image: a
+map]\".  With nil nov shows the alternative text alone, and nothing
+for an image without any.")
+
+  (defun fff-nov-image-placeholder (insert path alt)
+    "Mark the image at PATH with `fff-nov-image-placeholder' in a terminal.
+In a graphical frame, or with no placeholder set, call INSERT with
+PATH and ALT."
+    (if (or (display-graphic-p) (not fff-nov-image-placeholder))
+        (funcall insert path alt)
+      (let ((alt (string-trim (or alt ""))))
+        (insert (if (string-empty-p alt)
+                    fff-nov-image-placeholder
+                  (format "%s: %s]"
+                          (string-remove-suffix "]" fff-nov-image-placeholder)
+                          alt))))))
+  (advice-add 'nov-insert-image :around #'fff-nov-image-placeholder))
 
 (provide 'fff-emacs-apps)
