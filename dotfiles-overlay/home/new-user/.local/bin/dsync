@@ -256,6 +256,47 @@ def cmd_diff(args):
         ok("$HOME is up to date")
 
 
+# Where the X server of display :N listens.
+X11_SOCKETS = "/tmp/.X11-unix"
+
+
+def can_notify():
+    """Return True if a desktop notification can be shown.
+
+    Not outside a graphical session, such as on a console: notify-send
+    would wait there for a notification service that cannot start, then
+    print an error.  A graphical session is one with a display set whose
+    server is there: a display can be set, left over, with no server.
+    """
+    if not which("notify-send"):
+        return False
+    wayland = os.environ.get("WAYLAND_DISPLAY")
+    if wayland:
+        return os.path.exists(os.path.join(
+            os.environ.get("XDG_RUNTIME_DIR", ""), wayland))
+    display = os.environ.get("DISPLAY", "")
+    if display.startswith(":"):
+        number = display[1:].split(".")[0]
+        return os.path.exists(os.path.join(X11_SOCKETS, "X" + number))
+    # A display on another machine: no way to look, so try.
+    return bool(display)
+
+
+def send_notification(args):
+    """Run notify-send with ARGS if a notification can be shown.
+
+    Return True if it was sent.  Its own output is not shown, and it is
+    not waited for longer than a few seconds.
+    """
+    if not can_notify():
+        return False
+    try:
+        subprocess.run(["notify-send", *args], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return True
+
+
 def cmd_sync():
     """Deploy the overlay: copy new/changed, remove stale, record."""
     ensure_overlay()
@@ -292,8 +333,8 @@ def cmd_sync():
         subprocess.run(["apply-theme"], stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL)
     # Callers like rofi-system run without a terminal; notify there.
-    if not sys.stdout.isatty() and which("notify-send"):
-        subprocess.run(["notify-send", "dsync", summary])
+    if not sys.stdout.isatty():
+        send_notification(["dsync", summary])
 
 
 def cmd_prune():

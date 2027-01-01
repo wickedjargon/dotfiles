@@ -174,7 +174,10 @@ class TestUpload(unittest.TestCase):
     @patch('subprocess.run')
     def test_notify(self, mock_run):
         mock_run.return_value = MagicMock(returncode=0)
-        self.script.notify("Title", "Message")
+        # As in a graphical session, whatever the tests run in;
+        # test_notify_guard.py covers when a notification is sent.
+        with patch.object(self.script, 'can_notify', return_value=True):
+            self.script.notify("Title", "Message")
         mock_run.assert_called_once_with(
             ["notify-send", "Title", "Message"],
             capture_output=True, timeout=5,

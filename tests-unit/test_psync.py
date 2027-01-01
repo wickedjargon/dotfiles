@@ -371,9 +371,12 @@ class TestNotification:
         psync.notify("psync", "test")
         assert len(calls) == 0
 
-    def test_with_display_and_notify_send(self, monkeypatch):
+    def test_with_display_and_notify_send(self, monkeypatch, tmp_path):
         monkeypatch.setenv("DISPLAY", ":0")
         monkeypatch.setattr("shutil.which", lambda cmd: "/usr/bin/notify-send" if cmd == "notify-send" else None)
+        # Display :0 has a server, whatever the tests run in.
+        monkeypatch.setattr(psync, "X11_SOCKETS", str(tmp_path))
+        (tmp_path / "X0").write_text("")
 
         calls = []
 

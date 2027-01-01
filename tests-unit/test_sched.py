@@ -178,6 +178,12 @@ class TestParseTime:
 class TestFireAlarm:
     """Tests for fire_alarm (alarm execution path)."""
 
+    @pytest.fixture(autouse=True)
+    def _graphical_session(self, monkeypatch):
+        """Fire as in a graphical session, whatever the tests run in.
+        test_notify_guard.py covers when a notification is sent."""
+        monkeypatch.setattr(cal_mod, "can_notify", lambda: True)
+
     def test_fire_reads_label_and_notifies(self, tmp_path):
         alarm_file = tmp_path / "abc123.json"
         alarm_file.write_text(json.dumps({
