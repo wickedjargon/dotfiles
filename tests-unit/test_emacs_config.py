@@ -50,6 +50,23 @@ CHECK_ELISP = """;;; -*- lexical-binding: t; -*-
                 (equal (face-attribute 'mode-line :family)
                        (face-attribute 'fff-header-line :family))
                 (floatp (face-attribute 'mode-line :height))))
+  ;; The mode line names the tab, once the frame has more than one.
+  ;; Batch Emacs draws no mode line, so no window is the selected one
+  ;; of a mode line: say which is, as redisplay does.
+  (cl-letf* ((selected t)
+             ((symbol-function 'mode-line-window-selected-p)
+              (lambda () selected)))
+    (let ((one (fff-mode-line--tab)))
+      (tab-bar-new-tab)
+      (tab-bar-rename-tab "notes")
+      (message "MODE-LINE-TAB %s %s %s %s" one
+               (substring-no-properties (or (fff-mode-line--tab) "none"))
+               (and (string-search
+                     "notes" (substring-no-properties (fff-mode-line-right)))
+                    t)
+               ;; Not in a window that is not selected.
+               (progn (setq selected nil) (fff-mode-line--tab)))
+      (tab-bar-close-tab)))
   ;; The home page is the first buffer, and its item keys are bound.
   (message "HOME-PAGE %s %s"
            initial-buffer-choice
@@ -232,6 +249,15 @@ def test_header_line_shows_project_path_in_any_mode(startup_output):
 def test_mode_line_takes_header_line_font(startup_output):
     assert "MODE-LINE-FONT t" in startup_output.stderr.splitlines(), (
         startup_output.stderr[-4000:])
+
+
+def test_mode_line_names_the_tab_when_there_are_several(startup_output):
+    lines = [line for line in startup_output.stderr.splitlines()
+             if line.startswith("MODE-LINE-TAB ")]
+    assert len(lines) == 1, startup_output.stderr[-4000:]
+    # Nothing with one tab; the name with two, on the right side; and
+    # nothing in a window that is not the selected one.
+    assert lines[0] == "MODE-LINE-TAB nil notes t nil"
 
 
 def test_window_stool_uses_outline_context_in_markdown(startup_output):

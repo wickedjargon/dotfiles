@@ -458,12 +458,15 @@ Colors are looked up in the current theme by face (`default', `shadow',
 ;; A short mode line, as tall as the path header line and in its font:
 ;;
 ;;   ▌ NORMAL  RECORDING @q  3/12  MODIFIED NARROWED  *name*  @host  3 lines
-;;                                         2 errors 1 warning  Page 3/9  ELisp
+;;                                  2 errors 1 warning  Page 3/9  notes  ELisp
 ;;
 ;; The bar on the left shows where the window is in the buffer.  Everything
 ;; but the bar, the evil state and the major mode is left out when there is
 ;; nothing to say.  No minor modes, version control, language server,
 ;; battery or clock.
+;;
+;; "notes" is the name of the tab, shown when the frame has other tabs:
+;; the tab bar is never drawn (fff-emacs-buffers.el).
 
 (defface fff-mode-line-normal '((t :inherit success))
   "Face of the NORMAL evil state in the mode line.")
@@ -483,6 +486,8 @@ Colors are looked up in the current theme by face (`default', `shadow',
   "Face of the buffer name in the mode line.")
 (defface fff-mode-line-mode nil
   "Face of the major mode in the mode line.")
+(defface fff-mode-line-tab '((t :inherit font-lock-constant-face))
+  "Face of the tab's name in the mode line.")
 (defface fff-mode-line-bar '((t :inherit mode-line-emphasis))
   "Face whose text color the position bar of the selected window takes.")
 
@@ -736,6 +741,17 @@ A count of zero is left out; nil with nothing to report."
       (fff-mode-line--text (format "Page %d/%d" (pdf-view-current-page)
                                    (pdf-cache-number-of-pages))))))
 
+(defun fff-mode-line--tab ()
+  "Return the name of the current tab, if the frame has other tabs.
+With one tab there is nothing to tell apart.  In the selected window
+only: every window has a mode line, and all would say the same."
+  (when (and (mode-line-window-selected-p)
+             (fboundp 'tab-bar-tabs))
+    (let ((tabs (tab-bar-tabs (window-frame))))
+      (when (cdr tabs)
+        (fff-mode-line--text (alist-get 'name (assq 'current-tab tabs))
+                             'fff-mode-line-tab)))))
+
 (defun fff-mode-line--major-mode ()
   "Return the name of the major mode."
   (fff-mode-line--text (format-mode-line mode-name) 'fff-mode-line-mode))
@@ -762,6 +778,7 @@ A count of zero is left out; nil with nothing to report."
   (concat (fff-mode-line--join
            (list (fff-mode-line--flymake)
                  (fff-mode-line--page)
+                 (fff-mode-line--tab)
                  (fff-mode-line--major-mode)))
           (fff-mode-line--gap)))
 
