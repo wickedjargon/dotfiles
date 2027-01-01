@@ -165,6 +165,56 @@ Errors become messages, so a broken PDF cannot interrupt a theme switch."
 
 (use-package nov :straight t :defer t
   :init
-  (add-to-list 'auto-mode-alist '("\\.epub\\'" . nov-mode)))
+  (add-to-list 'auto-mode-alist '("\\.epub\\'" . nov-mode))
+  :config
+  ;; Look something up and come back, as with a PDF's outline: t (the
+  ;; contents page) or SPC i m (the chapters as a list) to go, C-o to
+  ;; return to the spot left.  nov has this history on l and r, which
+  ;; are evil's own in normal state, so it is on evil's jump keys here.
+  ;;
+  ;; A terminal sends the same key for C-i and for <tab>, the next link
+  ;; there, so C-i goes forward in a graphical frame only; gf does in
+  ;; both.
+  (with-eval-after-load 'evil
+    (evil-define-key 'normal nov-mode-map
+      (kbd "C-o") #'nov-history-back
+      (kbd "gf") #'nov-history-forward
+      (kbd "C-i") `(menu-item "" nov-history-forward
+                              :filter ,(lambda (command)
+                                         (if (display-graphic-p)
+                                             command
+                                           #'shr-next-link)))))
+  ;; On a link nov's own keys came first, ahead of evil's: a link had a
+  ;; copy of every key of `nov-mode-map'.  There SPC scrolled, so SPC s s
+  ;; showed the page's HTML (s is `nov-view-source'), g redrew the page
+  ;; and TAB was the next link whatever the keys above say.  Leave a
+  ;; link only its own keys, the rest work on one as anywhere else.
+  ;;
+  ;; nov's map also inherits `shr-map', which on a link has w and u copy
+  ;; its address and v open it, in place of evil's keys; so not that
+  ;; either.  <follow-link> is from it: a click follows the link.
+  (setq nov-button-map
+        (let ((map (make-sparse-keymap)))
+          (define-key map (kbd "<follow-link>") 'mouse-face)
+          (define-key map (kbd "RET") #'nov-browse-url)
+          (define-key map (kbd "<mouse-2>") #'nov-browse-url)
+          (define-key map (kbd "c") #'nov-copy-url)
+          map))
+  ;; nov's imenu jump pretends to be on the contents page while it finds
+  ;; the chapter.  That leaves the history saying the jump came from
+  ;; there, so C-o went to the contents page, and leaves nov counting
+  ;; from the chapter left, so the next chapter was the wrong one.
+  (defun fff-nov-imenu-goto (_name filename target)
+    "Go to FILENAME and TARGET of an imenu item, keeping the spot left.
+The spot goes on `nov-history', for `nov-history-back'."
+    (let ((origin (list nov-documents-index (point)))
+          (history nov-history)
+          destination)
+      (let ((nov-documents-index 0))
+        (nov-visit-relative-file filename target)
+        (setq destination nov-documents-index))
+      (setq nov-documents-index destination
+            nov-history (cons origin history))))
+  (advice-add 'nov-imenu-goto-function :override #'fff-nov-imenu-goto))
 
 (provide 'fff-emacs-apps)
