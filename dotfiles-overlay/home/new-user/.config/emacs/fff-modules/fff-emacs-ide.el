@@ -17,6 +17,15 @@
                        (unless (derived-mode-p 'emacs-lisp-mode)
                          (flymake-mode +1)))))
 
+;; Flymake runs its checkers, Eglot's among them, only in files Emacs
+;; trusts (Debian's Emacs 30.1 since 1:30.1+1-6+deb13u3): elsewhere the
+;; server connects but no error is shown, and *Messages* says "Disabling
+;; eglot-flymake-backend in FILE (untrusted content)".  Every file is
+;; trusted here, so that no list of directories has to be kept.  The
+;; price: Emacs may run code found in any file it opens (expanding the
+;; macros of an Emacs Lisp file from someone else, for one).
+(setq trusted-content :all)
+
 ;; rust-ts-mode adds its own Flymake backend (clippy-driver).  Eglot
 ;; replaces it with rust-analyzer's diagnostics as soon as it connects;
 ;; a clippy run still in flight then reports to a Flymake that has
