@@ -171,7 +171,10 @@ flash in the echo area."
 ;; Count the keys, functions and packages I use, to find the ones I
 ;; don't: M-x fff-usage-report.  Turned on before anything else is
 ;; loaded, so that what only runs during init is counted too.
-(unless noninteractive
+;;
+;; Not for an Emacs started by a script or a test, which is not me using
+;; it: start that one with FFF_USAGE_OFF set (to anything).
+(unless (or noninteractive (getenv "FFF_USAGE_OFF"))
   (fff-require 'fff-usage)
   (fff-configure (fff-usage-mode 1)))
 

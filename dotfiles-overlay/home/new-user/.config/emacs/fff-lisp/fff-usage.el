@@ -53,6 +53,13 @@ directories fff-lisp and fff-modules.")
 (defvar fff-usage-save-idle-seconds 60
   "Seconds of idle time after which the session's usage is written.")
 
+(defvar fff-usage-minimum-session-seconds 120
+  "A session shorter than this many seconds is not counted.
+Its usage is not written, and the report leaves out the files of such
+sessions that are there already.  They are Emacs started to look at
+one thing, or by a script: counted, they would make a package look
+less used than it is (\"loaded in 3 of 40 sessions\").")
+
 ;;; Recording
 
 (defconst fff-usage--definers
@@ -73,7 +80,19 @@ KEYS is a key description, or nil when no keys ran COMMAND.")
   "Non-nil when something was recorded since the last save.")
 
 (defvar fff-usage--pending nil
-  "Alist of (RECURSION-DEPTH . COMMAND): the command now running.")
+  "Alist of (RECURSION-DEPTH . COMMAND): the commands now running.
+Each is the last command that keys ran at that depth.  There is more
+than one while a command reads from the minibuffer: the command, and
+the last one run in the minibuffer.")
+
+(defvar fff-usage--other nil
+  "Alist of (RECURSION-DEPTH . COMMAND): commands run with no keys.
+COMMAND is what the command pending at that depth ran in its place,
+as M-x does.  It is counted once, and noted here so as not to be
+counted again.")
+
+(defvar fff-usage--last nil
+  "The last command that keys ran, at any depth.")
 
 (defvar fff-usage--names nil
   "What `fff-usage--scan-names' found when `fff-usage-mode' was turned on.")
@@ -97,21 +116,56 @@ Typed text is one entry, not one per character."
       ""
     (key-description (this-single-command-keys))))
 
+(defun fff-usage--forget-deeper (depth)
+  "Forget the commands noted at a recursion depth of more than DEPTH."
+  (setq fff-usage--pending
+        (seq-remove (lambda (entry) (> (car entry) depth))
+                    fff-usage--pending)
+        fff-usage--other
+        (seq-remove (lambda (entry) (> (car entry) depth))
+                    fff-usage--other)))
+
 (defun fff-usage--pre-command ()
   "Record the command about to run, with its keys."
-  (let ((command real-this-command))
-    (setf (alist-get (recursion-depth) fff-usage--pending) command)
+  (let ((command real-this-command)
+        (depth (recursion-depth)))
+    (fff-usage--forget-deeper depth)
+    (setf (alist-get depth fff-usage--pending) command
+          (alist-get depth fff-usage--other) nil)
+    (setq fff-usage--last command)
     (when (and command (symbolp command))
       (fff-usage--count command (fff-usage--keys command)))))
 
+(defun fff-usage--minibuffer-exit ()
+  "Forget the commands run in the minibuffer that is being left.
+The next minibuffer is at the same depth, and is another one."
+  (fff-usage--forget-deeper (1- (recursion-depth))))
+
 (defun fff-usage--post-command ()
-  "Record the command that ran, if it is not the one the keys ran.
+  "Record the command that ran, if it is not one that keys ran.
 That is the case after M-x: the keys ran `execute-extended-command',
-which ran another command."
-  (let ((command real-this-command))
+which ran another command.
+
+This hook runs at other times than the end of a command, with a
+command that keys did run and that is counted already:
+- when a command starts to read from the minibuffer (or enters
+  another recursive edit), with that command;
+- after C-g in a minibuffer, with the command that quit.
+A command run with no keys is seen more than once too, if it reads
+from the minibuffer.  It is counted the first time."
+  (let* ((command real-this-command)
+         (depth (recursion-depth))
+         ;; The depth of the command that keys ran, and that ran this
+         ;; one: here, or one up when a recursive edit just began.
+         (owner (if (assq depth fff-usage--pending) depth (1- depth))))
     (when (and command (symbolp command)
-               (not (eq command (alist-get (recursion-depth)
-                                           fff-usage--pending))))
+               (not (eq command fff-usage--last))
+               (not (seq-some (lambda (entry)
+                                (and (<= (car entry) depth)
+                                     (eq (cdr entry) command)))
+                              fff-usage--pending))
+               (not (eq command (alist-get owner fff-usage--other))))
+      (setf (alist-get owner fff-usage--other) command)
       (fff-usage--count command nil))))
 
 (defun fff-usage--advise (function)
@@ -180,9 +234,17 @@ which does no harm here.  The report reads the files properly, with
                       (gethash (symbol-name package) built)))
                 (cdr fff-usage--names))))
 
+(defun fff-usage--long-enough-p (start end)
+  "Return non-nil if a session from START to END is one to count."
+  (>= (- end start) fff-usage-minimum-session-seconds))
+
 (defun fff-usage-save ()
-  "Write this session's usage to its file, if there is anything new."
-  (when fff-usage--dirty
+  "Write this session's usage to its file, if there is anything new.
+Not while the session is shorter than
+`fff-usage-minimum-session-seconds': what it recorded is kept, and
+written once it is long enough."
+  (when (and fff-usage--dirty
+             (fff-usage--long-enough-p fff-usage--start (float-time)))
     (let (commands calls)
       (maphash (lambda (entry count)
                  (push (list (car entry) (cdr entry) count) commands))
@@ -217,6 +279,7 @@ See `fff-usage-report'."
     (mapc #'fff-usage--advise (car fff-usage--names))
     (add-hook 'pre-command-hook #'fff-usage--pre-command)
     (add-hook 'post-command-hook #'fff-usage--post-command)
+    (add-hook 'minibuffer-exit-hook #'fff-usage--minibuffer-exit)
     (add-hook 'kill-emacs-hook #'fff-usage-save)
     (setq fff-usage--timer
           (run-with-idle-timer fff-usage-save-idle-seconds t
@@ -227,6 +290,7 @@ See `fff-usage-report'."
       (advice-remove function 'fff-usage))
     (remove-hook 'pre-command-hook #'fff-usage--pre-command)
     (remove-hook 'post-command-hook #'fff-usage--post-command)
+    (remove-hook 'minibuffer-exit-hook #'fff-usage--minibuffer-exit)
     (remove-hook 'kill-emacs-hook #'fff-usage-save))))
 
 ;;; Reading the Config
@@ -420,7 +484,10 @@ POS is where the top-level form that holds the definition starts."
     (dolist (file (and (file-directory-p fff-usage-directory)
                        (directory-files fff-usage-directory t "\\.eld\\'")))
       (when-let* ((data (fff-usage--read-file file))
-                  ((plist-get data :start)))
+                  ((plist-get data :start))
+                  ((plist-get data :end))
+                  ((fff-usage--long-enough-p (plist-get data :start)
+                                             (plist-get data :end))))
         (cl-incf sessions)
         (setq start (min (or start (plist-get data :start))
                          (plist-get data :start))

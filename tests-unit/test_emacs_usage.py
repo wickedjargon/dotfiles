@@ -61,8 +61,10 @@ def run(tmp_path, elisp):
     shutil.copy(FFF_LISP / "fff-usage.el", config / "fff-lisp")
     result = subprocess.run(
         ["emacs", "--batch", "-L", str(FFF_LISP), "-l", "fff-usage",
+         # A test's session lasts no time: count it all the same.
          "--eval", f'(setq fff-usage-config-directory "{config}/"'
-                   f' fff-usage-directory "{tmp_path}/usage/")',
+                   f' fff-usage-directory "{tmp_path}/usage/"'
+                   ' fff-usage-minimum-session-seconds 0)',
          "--eval", f"(progn {elisp})"],
         capture_output=True, text=True, timeout=60,
     )
@@ -164,6 +166,59 @@ def test_commands_are_recorded_with_their_keys(tmp_path):
     ]
 
 
+# A command that reads from the minibuffer enters a recursive edit, where
+# the command loop runs the hooks again with the command that entered.
+# Batch Emacs has no minibuffer to type in, so the stand-ins enter the
+# recursive edit themselves; C-M-c leaves it.
+RECURSIVE = """
+  (defun my-reader ()
+    "Read, as a command that asks in the minibuffer does."
+    (interactive)
+    (recursive-edit)
+    (recursive-edit))
+  (defun my-m-x-reader ()
+    "Run `my-unused' as M-x does, a `my-unused' that reads twice."
+    (interactive)
+    (setq this-command 'my-unused real-this-command 'my-unused)
+    (recursive-edit)
+    (recursive-edit))
+  (global-set-key (kbd "C-c r") #'my-reader)
+  (global-set-key (kbd "C-c R") #'my-m-x-reader)
+"""
+
+
+def recorded(tmp_path, keys):
+    """Return what is recorded for KEYS, as "command|keys|count" lines."""
+    out = run(tmp_path, STUBS + "(fff-usage-mode 1)" + RECORD + RECURSIVE + f"""
+      (clrhash fff-usage--commands)
+      (execute-kbd-macro (kbd "{keys}"))
+      (let (rows)
+        (maphash (lambda (entry count)
+                   (push (format "%s|%s|%d" (car entry) (cdr entry) count)
+                         rows))
+                 fff-usage--commands)
+        (princ (string-join (sort rows #'string<) "\n")))""")
+    return out.splitlines()
+
+
+def test_a_command_that_reads_is_counted_once(tmp_path):
+    assert recorded(tmp_path, "C-c r a C-M-c b C-M-c C-c z") == [
+        "exit-recursive-edit|C-M-c|2",
+        "my-reader|C-c r|1",       # and not again with no keys
+        "my-top|C-c z|1",
+        "self-insert-command||2",
+    ]
+
+
+def test_a_command_run_with_no_keys_that_reads_is_counted_once(tmp_path):
+    assert recorded(tmp_path, "C-c R a C-M-c b C-M-c C-c R C-M-c C-M-c") == [
+        "exit-recursive-edit|C-M-c|4",
+        "my-m-x-reader|C-c R|2",
+        "my-unused|nil|2",         # once for each C-c R
+        "self-insert-command||2",
+    ]
+
+
 def test_calls_are_counted_also_of_functions_defined_later(tmp_path):
     out = run(tmp_path, STUBS + "(fff-usage-mode 1)" + RECORD + """
       (my-module-fn) (my-module-fn) (my-macro)
@@ -190,6 +245,30 @@ def test_turning_the_mode_off_removes_the_advice_and_saves(tmp_path):
 def test_nothing_is_written_when_nothing_was_recorded(tmp_path):
     run(tmp_path, "(fff-usage-mode 1) (fff-usage-save)")
     assert not (tmp_path / "usage").exists()
+
+
+def test_a_short_session_is_not_written_until_it_is_long_enough(tmp_path):
+    out = run(tmp_path, STUBS + "(fff-usage-mode 1)" + RECORD + """
+      (setq fff-usage-minimum-session-seconds 120)
+      (fff-usage-save)
+      (princ (file-directory-p fff-usage-directory))
+      (setq fff-usage--start (- (float-time) 200))
+      (fff-usage-save)
+      (princ (length (directory-files fff-usage-directory nil
+                                      "\\\\.eld\\\\'")))""")
+    assert out == "nil1"
+
+
+def test_report_leaves_out_short_sessions(tmp_path):
+    write_sessions(tmp_path)
+    (tmp_path / "usage" / "short.eld").write_text(
+        SESSION.format(start=5000.0, end=5060.0))
+    out = run(tmp_path, """
+      (setq fff-usage-minimum-session-seconds 120)
+      (let ((totals (fff-usage--totals)))
+        (princ (list (plist-get totals :sessions)
+                     (fff-usage--command-count 'my-top totals))))""")
+    assert out == "(2 16)"
 
 
 SESSION = """(:start {start} :end {end}
